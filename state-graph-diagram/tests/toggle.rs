@@ -1,5 +1,7 @@
 //! The Toggle machine's diagram: stable ids, ordinals, plain labels, and the golden file.
 
+#![allow(clippy::expect_used)]
+
 use state_graph::{machine, Machine};
 use state_graph_diagram::{assert_diagram_current, to_diag_json};
 
@@ -32,10 +34,19 @@ machine! {
 
 /// The text of one edge object, from its key to the closing brace at edge depth.
 fn edge_block<'a>(json: &'a str, id: &str) -> &'a str {
-    let start = json.find(&format!("\"{id}\": {{")).unwrap_or_default();
+    let start = json
+        .find(&format!("\"{id}\": {{"))
+        .expect("edge id present");
     let rest = &json[start..];
     let end = rest.find("\n      }").unwrap_or(rest.len());
     &rest[..end]
+}
+
+#[test]
+#[should_panic(expected = "edge id present")]
+fn missing_edge_id_fails_the_test() {
+    let json = to_diag_json(Toggle::GRAPH);
+    let _ = edge_block(&json, "No__Such__edge");
 }
 
 #[test]
