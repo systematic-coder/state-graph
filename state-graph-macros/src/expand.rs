@@ -85,6 +85,12 @@ fn field_ident(name: &Ident) -> Ident {
     }
 }
 
+/// A local the generated code binds. Mixed-site spans keep it apart from the
+/// names the user writes, so a user's path cannot be shadowed by a generated local.
+fn local(name: &str) -> Ident {
+    Ident::new(name, Span::mixed_site())
+}
+
 /// The type exactly as the field string records it, e.g. `Vec < u8 >`.
 fn type_text(ty: &Type) -> String {
     ty.to_token_stream().to_string()

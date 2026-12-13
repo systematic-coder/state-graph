@@ -1,7 +1,7 @@
 //! The body of `transition`: one arm per row, matched on (state kind, input kind),
-//! with no wildcard. Parts an arm does not use are bound as `_s` / `_i`.
+//! with no wildcard. Parts an arm does not use are bound as `_`.
 
-use super::{refusal_variant, row_enum};
+use super::{local, refusal_variant, row_enum};
 use crate::model::{RowDecl, Table};
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -29,14 +29,15 @@ fn plain_arm(row: &RowDecl) -> TokenStream {
     let (state, input) = (&row.state, &row.input);
     match (row.targets.as_slice(), row.refusals.as_slice()) {
         ([target], []) => quote! {
-            (State::#state(_s), Input::#input(_i)) =>
+            (State::#state(_), Input::#input(_)) =>
                 ::state_graph::Step::Moved(State::#target(#target)),
         },
         ([], [reason]) => {
             let variant = refusal_variant(&reason.to_string());
+            let s = local("s");
             quote! {
-                (State::#state(s), Input::#input(_i)) =>
-                    ::state_graph::Step::Refused(State::#state(s), Refusal::#variant),
+                (State::#state(#s), Input::#input(_)) =>
+                    ::state_graph::Step::Refused(State::#state(#s), Refusal::#variant),
             }
         }
         _ => Error::new(
@@ -51,23 +52,27 @@ fn plain_arm(row: &RowDecl) -> TokenStream {
 fn function_arm(row: &RowDecl, function: &syn::Path) -> TokenStream {
     let (state, input) = (&row.state, &row.input);
     let result = row_enum(&row.state, &row.input);
+    let (s, i, t) = (local("s"), local("i"), local("t"));
+    let reason = local("reason");
     let outcomes: Vec<TokenStream> = if row.targets.is_empty() {
-        vec![quote! { Ok(never) => match never {}, }]
+        let never = local("never");
+        vec![quote! { ::core::result::Result::Ok(#never) => match #never {}, }]
     } else {
         row.targets
             .iter()
             .map(|target| {
                 quote! {
-                    Ok(#result::#target(t)) =>
-                        ::state_graph::Step::Moved(State::#target(t)),
+                    ::core::result::Result::Ok(#result::#target(#t)) =>
+                        ::state_graph::Step::Moved(State::#target(#t)),
                 }
             })
             .collect()
     };
     quote! {
-        (State::#state(s), Input::#input(i)) => match #function(s, &i) {
+        (State::#state(#s), Input::#input(#i)) => match #function(#s, &#i) {
             #(#outcomes)*
-            Err((s, reason)) => ::state_graph::Step::Refused(State::#state(s), reason.into()),
+            ::core::result::Result::Err((#s, #reason)) =>
+                ::state_graph::Step::Refused(State::#state(#s), #reason.into()),
         },
     }
 }

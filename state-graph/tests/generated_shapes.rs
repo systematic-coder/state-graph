@@ -189,3 +189,51 @@ mod keyword_reason {
         assert_eq!(Refusal::Final.code(), "app.latch.final");
     }
 }
+
+mod result_state_names {
+    use super::*;
+
+    // Unit states named like the prelude `Result` variants. The helpers below
+    // spell the prelude names out in full, as generated code must.
+    machine! {
+        name: Swap;
+        refusals: "app.swap";
+
+        states { Ok, Err }
+        inputs { Go, Hold }
+
+        start: Ok;
+        final: [];
+
+        transitions {
+            Ok  + Go   => Err by go;
+            Ok  + Hold => refused(busy) by hold;
+            Err + Go   => refused(busy);
+            Err + Hold => Ok;
+        }
+    }
+
+    fn go(_s: Ok, _i: &Go) -> ::core::result::Result<OkGo, (Ok, OkGoRefusal)> {
+        ::core::result::Result::Ok(OkGo::Err(Err))
+    }
+
+    fn hold(s: Ok, _i: &Hold) -> ::core::result::Result<OkHold, (Ok, OkHoldRefusal)> {
+        ::core::result::Result::Err((s, OkHoldRefusal::Busy))
+    }
+
+    #[test]
+    fn states_named_ok_and_err_transition() {
+        assert!(matches!(
+            Swap::transition(State::Ok(Ok), Input::Go(Go)),
+            Step::Moved(State::Err(_))
+        ));
+        assert!(matches!(
+            Swap::transition(State::Ok(Ok), Input::Hold(Hold)),
+            Step::Refused(State::Ok(_), Refusal::Busy)
+        ));
+        assert!(matches!(
+            Swap::transition(State::Err(Err), Input::Hold(Hold)),
+            Step::Moved(State::Ok(_))
+        ));
+    }
+}

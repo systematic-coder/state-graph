@@ -95,8 +95,7 @@ fn matches_request(
 - Refusal codes come from the machine's `refusals:` namespace, such as
   `"app.toggle"`. It needs two or more dot-separated segments of
   `[a-z][a-z0-9_]*`. Each reason adds one more segment.
-- Do not name a state or input `Ok` or `Err` (generated code uses the prelude
-  names), nor `State`, `Input`, `Refusal`, `Step` or `Machine`.
+- Do not name a state or input `State`, `Input`, `Refusal`, `Step` or `Machine`.
 - The `GRAPH` constant keeps field and function text as the raw tokens you wrote.
   `Vec<u8>` appears as `Vec < u8 >`, and `a::b` as `a :: b`.
 
