@@ -23,6 +23,8 @@ pub fn expand(table: &Table) -> TokenStream {
 
         pub struct #machine;
 
+        impl ::state_graph::__private::Sealed for #machine {}
+
         impl ::state_graph::Machine for #machine {
             type State = State;
             type Input = Input;
