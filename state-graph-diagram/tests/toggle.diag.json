@@ -1,0 +1,228 @@
+{
+  "graph": {
+    "edges": {
+      "Off__Failed__refused": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Failed: not\\_saving"
+          }
+        ],
+        "ordinal": 1,
+        "source": "Off",
+        "tags": {
+          "kind": "refused",
+          "reasons": "not_saving"
+        },
+        "target": "Off"
+      },
+      "Off__Saved__refused": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Saved: not\\_saving"
+          }
+        ],
+        "source": "Off",
+        "tags": {
+          "kind": "refused",
+          "reasons": "not_saving"
+        },
+        "target": "Off"
+      },
+      "Off__Tap__TurningOn": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Tap"
+          }
+        ],
+        "source": "Off",
+        "tags": {
+          "kind": "transition"
+        },
+        "target": "TurningOn"
+      },
+      "On__Failed__refused": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Failed: not\\_saving"
+          }
+        ],
+        "ordinal": 1,
+        "source": "On",
+        "tags": {
+          "kind": "refused",
+          "reasons": "not_saving"
+        },
+        "target": "On"
+      },
+      "On__Saved__refused": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Saved: not\\_saving"
+          }
+        ],
+        "source": "On",
+        "tags": {
+          "kind": "refused",
+          "reasons": "not_saving"
+        },
+        "target": "On"
+      },
+      "On__Tap__TurningOff": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Tap"
+          }
+        ],
+        "source": "On",
+        "tags": {
+          "kind": "transition"
+        },
+        "target": "TurningOff"
+      },
+      "TurningOff__Failed__On": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Failed"
+          }
+        ],
+        "source": "TurningOff",
+        "tags": {
+          "kind": "transition"
+        },
+        "target": "On"
+      },
+      "TurningOff__Saved__Off": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Saved"
+          }
+        ],
+        "source": "TurningOff",
+        "tags": {
+          "kind": "transition"
+        },
+        "target": "Off"
+      },
+      "TurningOff__Tap__refused": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Tap: busy"
+          }
+        ],
+        "source": "TurningOff",
+        "tags": {
+          "kind": "refused",
+          "reasons": "busy"
+        },
+        "target": "TurningOff"
+      },
+      "TurningOn__Failed__Off": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Failed"
+          }
+        ],
+        "source": "TurningOn",
+        "tags": {
+          "kind": "transition"
+        },
+        "target": "Off"
+      },
+      "TurningOn__Saved__On": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Saved"
+          }
+        ],
+        "source": "TurningOn",
+        "tags": {
+          "kind": "transition"
+        },
+        "target": "On"
+      },
+      "TurningOn__Tap__refused": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Tap: busy"
+          }
+        ],
+        "source": "TurningOn",
+        "tags": {
+          "kind": "refused",
+          "reasons": "busy"
+        },
+        "target": "TurningOn"
+      }
+    },
+    "elements": {
+      "Off": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Off"
+          }
+        ],
+        "tags": {
+          "kind": "state",
+          "start": "true"
+        }
+      },
+      "On": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "On"
+          }
+        ],
+        "tags": {
+          "kind": "state"
+        }
+      },
+      "TurningOff": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "TurningOff"
+          }
+        ],
+        "tags": {
+          "kind": "state"
+        }
+      },
+      "TurningOn": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "TurningOn"
+          }
+        ],
+        "tags": {
+          "kind": "state"
+        }
+      }
+    }
+  },
+  "id": "Toggle",
+  "metadata": {
+    "generator": "state-graph-diagram"
+  },
+  "schemaVersion": 2,
+  "title": [
+    {
+      "locale": "en",
+      "source": "Toggle"
+    }
+  ]
+}

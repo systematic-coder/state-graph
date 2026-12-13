@@ -209,6 +209,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "state-graph-diagram"
+version = "0.1.0"
+dependencies = [
+ "coded-error",
+ "state-graph",
+]
+
+[[package]]
 name = "state-graph-macros"
 version = "0.1.0"
 dependencies = [
