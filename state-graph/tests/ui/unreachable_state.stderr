@@ -1,0 +1,5 @@
+error: unreachable state: `C` cannot be reached from start `A`
+ --> tests/ui/unreachable_state.rs:7:20
+  |
+7 |     states { A, B, C }
+  |                    ^

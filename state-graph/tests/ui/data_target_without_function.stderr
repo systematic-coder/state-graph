@@ -1,0 +1,5 @@
+error: row needs a function: `A + X` has no `by`, so it must go to one unit state or be one refusal
+  --> tests/ui/data_target_without_function.rs:14:9
+   |
+14 |         A + X => B;
+   |         ^

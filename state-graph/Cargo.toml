@@ -12,3 +12,4 @@ workspace = true
 
 [dev-dependencies]
 coded-error = { path = "../../coded-error/coded-error", default-features = false }
+trybuild = "1"

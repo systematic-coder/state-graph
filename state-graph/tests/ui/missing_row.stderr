@@ -1,0 +1,5 @@
+error: missing row: B + X
+ --> tests/ui/missing_row.rs:7:17
+  |
+7 |     states { A, B }
+  |                 ^

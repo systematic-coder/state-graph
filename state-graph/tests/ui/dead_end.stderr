@@ -1,0 +1,5 @@
+error: dead end: `B` is not final and has no row that moves to another state
+ --> tests/ui/dead_end.rs:7:17
+  |
+7 |     states { A, B }
+  |                 ^

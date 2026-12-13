@@ -1,0 +1,5 @@
+error: bad refusal namespace: `app` needs two or more dot-separated segments of `[a-z][a-z0-9_]*`
+ --> tests/ui/bad_namespace.rs:5:15
+  |
+5 |     refusals: "app";
+  |               ^^^^^

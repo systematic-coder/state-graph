@@ -1,0 +1,5 @@
+error: final state has a way out: row `B + X` has a target
+  --> tests/ui/final_with_way_out.rs:15:9
+   |
+15 |         B + X => A;
+   |         ^

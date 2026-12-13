@@ -1,0 +1,19 @@
+error[E0599]: no variant, associated function, or constant named `C` found for enum `AX` in the current scope
+  --> tests/ui/undeclared_target_from_function.rs:24:12
+   |
+ 3 | / machine! {
+ 4 | |     name: M;
+ 5 | |     refusals: "app.m";
+...  |
+13 | |     transitions {
+14 | |         A + X => B by pick;
+   | |_________- variant, associated function, or constant `C` not found for this enum
+...
+24 |       Ok(AX::C(C))
+   |              ^ variant, associated function, or constant not found in `AX`
+   |
+help: there is a variant with a similar name
+   |
+24 -     Ok(AX::C(C))
+24 +     Ok(AX::B(C))
+   |

@@ -1,0 +1,5 @@
+error: cycle under acyclic: A -> B -> A
+ --> tests/ui/cycle_under_acyclic.rs:4:11
+  |
+4 |     name: M;
+  |           ^
