@@ -11,4 +11,4 @@ state-graph = { path = "../state-graph", version = "0.1.0" }
 workspace = true
 
 [dev-dependencies]
-coded-error = { path = "../../coded-error/coded-error", default-features = false }
+coded-error = { workspace = true }
