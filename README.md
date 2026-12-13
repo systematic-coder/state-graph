@@ -8,8 +8,8 @@ saves to a server it has more states (`TurningOn`) and inputs people forget to
 handle (a tap while `TurningOn`), and the slower reply wins. Here you declare
 the states, the inputs and one row per (state, input) pair. The `machine!` macro
 turns that table into types and a `transition(state, input)` function. A missing
-pair is a compile error. A refused input returns the state unchanged with a coded
-reason; nothing is silently ignored.
+pair is a compile error. A refused input hands the state back with a coded reason;
+nothing is silently ignored.
 
 ## Example: the Toggle
 
@@ -57,6 +57,10 @@ Refusal::Busy)`, whose code is `app.toggle.busy`.
 - `transitions` has one row per (state, input) pair. A row names its targets
   (`=> A` or `=> A | B`), its refusals (`=> refused(reason)`), and optionally a
   row function (`by f`).
+- `derive:` (optional) applies to the state and input structs, the `State` and
+  `Input` enums and each row's result enum. Without it nothing is derived, so
+  `assert_eq!` on a `Step` needs `Debug, PartialEq`. Refusal enums always derive
+  `Debug, Clone, Copy, PartialEq, Eq`.
 - `start` is the first state, `final` lists states with no way out. The build
   fails on unreachable states and dead ends; `reach_final;` and `acyclic;` add
   checks. There are no wildcard rows.
@@ -83,7 +87,9 @@ fn matches_request(
 - It takes the old state by value, so data such as `text` moves and is never
   cloned. It takes the input by reference.
 - It returns one of the row's declared targets, or one of its declared refusals
-  with the state handed back. The types prevent anything else.
+  with the state handed back. A refusal must return the state as it came. The
+  types only guarantee the same state kind, not unchanged data, so the story and
+  property tests assert the value too.
 - It sees only the state and the input. A value to compare against must be a
   field of one of them.
 - It must not read a clock, a global or a thread-local. Rust cannot stop that,
@@ -120,7 +126,8 @@ enums to states with exhaustive matches, so a new stored value fails to compile.
 
 - The consumer depends on `coded-error`, pinned by git rev and https URL, since
   the generated `Refusal` derives `CodedError`. The consumer also links `std`.
-  The core crate is `#![no_std]` with no dependencies.
+  The core crate is `#![no_std]` with no outside dependency (only its own macro
+  crate).
 - Add a `clippy.toml` to keep clock and thread-local reads out of machine code:
 
   ```toml

@@ -15,9 +15,10 @@ Words used in the code, the README and the diagrams.
 - **Target**: a state a row may move to, such as `Answered` in
   `Sending + Answer => Answered | refused(stale_answer)`. A row declares its
   targets; its row function must return one of them.
-- **Refusal**: an input that the machine turns down. The state comes back
-  unchanged with a coded reason, such as `structmux.compose.stale_answer`. A
-  refusal is an expected outcome, not a crash, so its class is `Logical`.
+- **Refusal**: an input that the machine turns down. The state comes back with
+  a coded reason, such as `structmux.compose.stale_answer`, and a row function
+  must return it as it came. A refusal is an expected outcome, not a crash, so
+  its class is `Logical`.
 - **Row function**: the function a consumer writes for a row that carries data
   into a target or decides between targets and refusals. It takes the old state
   by value and the input by reference.
