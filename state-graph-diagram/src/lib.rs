@@ -48,16 +48,11 @@ pub fn to_diag_json(graph: &Graph) -> String {
             let reasons = row.refusals.join(",");
             let ordinal = next_ordinal(&mut ordinals, (row.state, row.state));
             let id = format!("{}__{}__refused", row.state, row.input);
-            edges.insert(
-                id,
-                edge(
-                    row.state,
-                    row.state,
-                    &label,
-                    ordinal,
-                    &[("kind", "refused"), ("reasons", reasons.as_str())],
-                ),
-            );
+            let mut tags = vec![("kind", "refused"), ("reasons", reasons.as_str())];
+            if let Some(function) = row.function {
+                tags.push(("function", function));
+            }
+            edges.insert(id, edge(row.state, row.state, &label, ordinal, &tags));
         }
     }
 
@@ -171,6 +166,42 @@ mod tests {
         let json = to_diag_json(&GRAPH);
         assert!(json.contains("\"A\\\"\\u000a\": {"));
         assert!(json.contains("\"source\": \"A\\\"\\u000a { x: Vec<&'static str> }\""));
+    }
+
+    const FN_STATES: &[StateInfo] = &[
+        StateInfo {
+            name: "A",
+            fields: &[],
+        },
+        StateInfo {
+            name: "B",
+            fields: &[],
+        },
+    ];
+    const FN_ROWS: &[Row] = &[Row {
+        state: "A",
+        input: "Go",
+        targets: &["B"],
+        refusals: &["busy"],
+        function: Some("decide"),
+    }];
+    const FN_GRAPH: Graph = Graph {
+        name: "Decide",
+        refusal_namespace: "app.decide",
+        states: FN_STATES,
+        inputs: &["Go"],
+        rows: FN_ROWS,
+        start: "A",
+        finals: &["B"],
+        acyclic: false,
+        reach_final: false,
+    };
+
+    #[test]
+    fn refusal_edge_of_a_function_row_has_the_function_tag() {
+        let json = to_diag_json(&FN_GRAPH);
+        // Once on the target edge, once on the refusal self-loop.
+        assert_eq!(json.matches("\"function\": \"decide\"").count(), 2);
     }
 
     #[test]
