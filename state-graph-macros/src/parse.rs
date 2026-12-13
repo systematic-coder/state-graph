@@ -206,11 +206,11 @@ impl Parse for RowDecl {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use quote::quote;
 
-    fn toggle() -> Table {
+    pub(crate) fn toggle() -> Table {
         syn::parse2::<Table>(quote! {
             name: Toggle;
             refusals: "app.toggle";
@@ -346,13 +346,6 @@ mod tests {
         assert_eq!(names(&t.finals), ["Off"]);
         assert!(t.acyclic);
         assert!(t.reach_final);
-    }
-
-    #[test]
-    fn keeps_each_row_span() {
-        let t = toggle();
-        let span = row(&t, "Off", "Tap").span;
-        assert!(!format!("{span:?}").is_empty());
     }
 
     #[test]

@@ -2,6 +2,8 @@ use proc_macro::TokenStream;
 
 // Not wired into `machine` until Task 4; allowed as dead code until then.
 #[cfg_attr(not(test), allow(dead_code))]
+mod checks;
+#[cfg_attr(not(test), allow(dead_code))]
 mod model;
 #[cfg_attr(not(test), allow(dead_code))]
 mod parse;
