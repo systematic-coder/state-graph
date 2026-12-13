@@ -9,3 +9,6 @@ state-graph-macros = { path = "../state-graph-macros", version = "0.1.0" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+coded-error = { path = "../../coded-error/coded-error", default-features = false }

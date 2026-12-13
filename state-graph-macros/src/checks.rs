@@ -2,6 +2,7 @@
 //! returned as one combined `syn::Error`.
 
 use crate::model::{Kind, RowDecl, Table};
+use crate::names::upper_camel;
 use proc_macro2::Span;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Display;
@@ -62,21 +63,6 @@ fn is_word(s: &str) -> bool {
 fn valid_namespace(s: &str) -> bool {
     let segments: Vec<&str> = s.split('.').collect();
     segments.len() >= 2 && segments.iter().all(|segment| is_word(segment))
-}
-
-/// `stale_answer` becomes `StaleAnswer`: split on `_`, capitalise each part, join.
-fn upper_camel(reason: &str) -> String {
-    reason
-        .split('_')
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let mut chars = part.chars();
-            match chars.next() {
-                Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
-                None => String::new(),
-            }
-        })
-        .collect()
 }
 
 /// Every name that is used more than once, each reported once beyond its first use.

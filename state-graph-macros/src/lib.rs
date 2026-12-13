@@ -1,17 +1,19 @@
 use proc_macro::TokenStream;
+use syn::parse_macro_input;
 
-// Not wired into `machine` until Task 4; allowed as dead code until then.
-#[cfg_attr(not(test), allow(dead_code))]
 mod checks;
-#[cfg_attr(not(test), allow(dead_code))]
+mod expand;
 mod model;
-#[cfg_attr(not(test), allow(dead_code))]
+mod names;
 mod parse;
 
-/// Stub until the `machine!` table is implemented.
+/// Declares a state machine: parses the table, checks it, and generates the
+/// types, `transition`, `Refusal` and the graph.
 #[proc_macro]
-pub fn machine(_input: TokenStream) -> TokenStream {
-    "compile_error!(\"not implemented\");"
-        .parse()
-        .unwrap_or_default()
+pub fn machine(input: TokenStream) -> TokenStream {
+    let table = parse_macro_input!(input as model::Table);
+    if let Err(error) = checks::check(&table) {
+        return error.to_compile_error().into();
+    }
+    expand::expand(&table).into()
 }

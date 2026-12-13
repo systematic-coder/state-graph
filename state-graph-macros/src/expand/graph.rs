@@ -1,0 +1,63 @@
+//! The graph as constant data: `&'static ::state_graph::Graph`, built from the table.
+
+use super::{lit, type_text};
+use crate::model::{RowDecl, Table};
+use proc_macro2::TokenStream;
+use quote::{quote, ToTokens};
+
+pub fn graph(table: &Table) -> TokenStream {
+    let name = lit(&table.name.to_string());
+    let namespace = &table.namespace;
+    let states = table.states.iter().map(|kind| {
+        let kind_name = lit(&kind.name.to_string());
+        let fields = kind
+            .fields
+            .iter()
+            .map(|field| lit(&format!("{}: {}", field.name, type_text(&field.ty))));
+        quote! {
+            ::state_graph::StateInfo { name: #kind_name, fields: &[#(#fields),*] },
+        }
+    });
+    let inputs = table.inputs.iter().map(|kind| lit(&kind.name.to_string()));
+    let rows = table.rows.iter().map(row);
+    let finals = table.finals.iter().map(|name| lit(&name.to_string()));
+    let start = lit(&table.start.to_string());
+    let acyclic = table.acyclic;
+    let reach_final = table.reach_final;
+    quote! {
+        &::state_graph::Graph {
+            name: #name,
+            refusal_namespace: #namespace,
+            states: &[#(#states)*],
+            inputs: &[#(#inputs),*],
+            rows: &[#(#rows)*],
+            start: #start,
+            finals: &[#(#finals),*],
+            acyclic: #acyclic,
+            reach_final: #reach_final,
+        }
+    }
+}
+
+fn row(row: &RowDecl) -> TokenStream {
+    let state = lit(&row.state.to_string());
+    let input = lit(&row.input.to_string());
+    let targets = row.targets.iter().map(|target| lit(&target.to_string()));
+    let refusals = row.refusals.iter().map(|reason| lit(&reason.to_string()));
+    let function = match &row.function {
+        Some(path) => {
+            let text = lit(&path.to_token_stream().to_string());
+            quote! { ::core::option::Option::Some(#text) }
+        }
+        None => quote! { ::core::option::Option::None },
+    };
+    quote! {
+        ::state_graph::Row {
+            state: #state,
+            input: #input,
+            targets: &[#(#targets),*],
+            refusals: &[#(#refusals),*],
+            function: #function,
+        },
+    }
+}

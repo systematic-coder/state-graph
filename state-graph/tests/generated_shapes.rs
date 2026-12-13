@@ -1,0 +1,162 @@
+//! Shapes the generated code must take: no derives forced on user types, one
+//! code per shared reason, separate machines per module, and a machine with no
+//! refusal at all.
+
+use coded_error::{CodeCatalog, CodedError};
+use state_graph::{machine, Machine, Step};
+
+struct Editor(#[allow(dead_code)] String);
+
+mod non_clone {
+    use super::*;
+
+    machine! {
+        name: Typer;
+        refusals: "app.typing";
+
+        states { Idle, Typing { editor: Editor } }
+        inputs { Start, Stop }
+
+        start: Idle;
+        final: [];
+
+        transitions {
+            Idle   + Start => Typing by open;
+            Idle   + Stop  => refused(not_running);
+            Typing + Start => refused(busy);
+            Typing + Stop  => Idle;
+        }
+    }
+
+    fn open(_s: Idle, _i: &Start) -> Result<IdleStart, (Idle, IdleStartRefusal)> {
+        Ok(IdleStart::Typing(Typing {
+            editor: Editor(String::new()),
+        }))
+    }
+
+    #[test]
+    fn state_holding_a_non_clone_field_transitions() {
+        let step = Typer::transition(State::Idle(Idle), Input::Start(Start));
+        assert!(matches!(step, Step::Moved(State::Typing(_))));
+    }
+}
+
+mod shared_reason {
+    use super::*;
+
+    machine! {
+        name: Gate;
+        refusals: "app.gate";
+
+        states { A, B }
+        inputs { Go, Stop }
+
+        start: A;
+        final: [];
+
+        transitions {
+            A + Go   => refused(busy) by refuse_a;
+            A + Stop => B;
+            B + Go   => refused(busy) by refuse_b;
+            B + Stop => A;
+        }
+    }
+
+    fn refuse_a(s: A, _i: &Go) -> Result<AGo, (A, AGoRefusal)> {
+        Err((s, AGoRefusal::Busy))
+    }
+
+    fn refuse_b(s: B, _i: &Go) -> Result<BGo, (B, BGoRefusal)> {
+        Err((s, BGoRefusal::Busy))
+    }
+
+    #[test]
+    fn row_function_refusal_reaches_transition() {
+        let step = Gate::transition(State::A(A), Input::Go(Go));
+        assert!(matches!(step, Step::Refused(State::A(_), Refusal::Busy)));
+    }
+
+    #[test]
+    fn both_row_refusals_convert_to_the_one_busy_code() {
+        assert_eq!(Refusal::from(AGoRefusal::Busy), Refusal::Busy);
+        assert_eq!(Refusal::from(BGoRefusal::Busy), Refusal::Busy);
+        assert_eq!(Refusal::Busy.code(), "app.gate.busy");
+    }
+
+    #[test]
+    fn refusal_enum_has_one_variant_per_distinct_reason() {
+        assert_eq!(<Refusal as CodeCatalog>::codes().len(), 1);
+    }
+}
+
+mod two_machines_a {
+    use super::*;
+
+    machine! {
+        name: Lamp;
+        refusals: "test.a";
+        states { Off, On }
+        inputs { Flip }
+        start: Off;
+        final: [];
+        transitions {
+            Off + Flip => On;
+            On  + Flip => Off;
+        }
+    }
+
+    #[test]
+    fn first_machine_has_its_own_namespace() {
+        assert_eq!(Lamp::GRAPH.refusal_namespace, "test.a");
+    }
+}
+
+mod two_machines_b {
+    use super::*;
+
+    machine! {
+        name: Lamp;
+        refusals: "test.b";
+        states { Off, On }
+        inputs { Flip }
+        start: Off;
+        final: [];
+        transitions {
+            Off + Flip => On;
+            On  + Flip => Off;
+        }
+    }
+
+    #[test]
+    fn second_machine_has_its_own_namespace() {
+        assert_eq!(Lamp::GRAPH.refusal_namespace, "test.b");
+    }
+}
+
+mod no_refusal {
+    use super::*;
+
+    machine! {
+        name: Blink;
+        refusals: "app.blink";
+        states { On, Off }
+        inputs { Tick }
+        start: On;
+        final: [];
+        transitions {
+            On  + Tick => Off;
+            Off + Tick => On;
+        }
+    }
+
+    #[test]
+    fn machine_with_no_refusal_has_an_empty_catalog() {
+        assert!(<Refusal as CodeCatalog>::codes().is_empty());
+    }
+
+    #[test]
+    fn machine_with_no_refusal_still_transitions() {
+        let step = Blink::transition(State::On(On), Input::Tick(Tick));
+        assert!(matches!(step, Step::Moved(State::Off(Off))));
+    }
+}
