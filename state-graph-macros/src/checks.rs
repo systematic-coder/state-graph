@@ -95,6 +95,16 @@ fn check_names(table: &Table, errors: &mut Errors) {
                 format!("reserved name: `{name}` cannot name a state or input"),
             );
         }
+        // The diagram writes edge ids as `from__input__target`, so `__` inside a name
+        // could make two different edges share an id.
+        if name.contains("__") {
+            errors.push(
+                kind.name.span(),
+                format!(
+                    "bad name: `{name}` cannot contain `__`, since ids in the diagram use `__` as separator"
+                ),
+            );
+        }
     }
     if RESERVED.contains(&machine.as_str()) {
         errors.push(
@@ -607,6 +617,25 @@ mod tests {
             );
             fails_with(&t, "reserved name");
         }
+    }
+
+    #[test]
+    fn double_underscore_in_state_or_input_name() {
+        fails_with(
+            &machine(
+                "A__B, C",
+                "X",
+                "A__B",
+                "",
+                "",
+                "A__B + X => C; C + X => A__B;",
+            ),
+            "bad name",
+        );
+        fails_with(
+            &machine("A, C", "X__Y", "A", "", "", "A + X__Y => C; C + X__Y => A;"),
+            "bad name",
+        );
     }
 
     #[test]
