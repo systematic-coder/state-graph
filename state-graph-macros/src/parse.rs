@@ -158,7 +158,8 @@ impl Parse for Alt {
         if word == "refused" && input.peek(token::Paren) {
             let body;
             parenthesized!(body in input);
-            let reason = body.parse::<Ident>()?;
+            // A reason may be a keyword (`refused(final)`), so read it with `parse_any`.
+            let reason = Ident::parse_any(&body)?;
             if !body.is_empty() {
                 return Err(body.error("expected one refusal reason"));
             }
@@ -346,6 +347,16 @@ pub(crate) mod tests {
         assert_eq!(names(&t.finals), ["Off"]);
         assert!(t.acyclic);
         assert!(t.reach_final);
+    }
+
+    #[test]
+    fn parses_keyword_refusal_reason() {
+        let t = syn::parse_str::<Table>(
+            "name: M; refusals: \"app.m\"; states { A } inputs { X } start: A; \
+             final: []; transitions { A + X => refused(final); }",
+        )
+        .unwrap();
+        assert_eq!(names(&row(&t, "A", "X").refusals), ["final"]);
     }
 
     #[test]

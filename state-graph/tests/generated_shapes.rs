@@ -160,3 +160,32 @@ mod no_refusal {
         assert!(matches!(step, Step::Moved(State::Off(Off))));
     }
 }
+
+mod keyword_reason {
+    use super::*;
+
+    machine! {
+        name: Latch;
+        refusals: "app.latch";
+
+        states { A, B }
+        inputs { X, Y }
+
+        start: A;
+        final: [B];
+
+        transitions {
+            A + X => B;
+            A + Y => refused(final);
+            B + X => refused(done);
+            B + Y => refused(done);
+        }
+    }
+
+    #[test]
+    fn keyword_reason_is_a_refusal_with_its_code() {
+        let step = Latch::transition(State::A(A), Input::Y(Y));
+        assert!(matches!(step, Step::Refused(State::A(_), Refusal::Final)));
+        assert_eq!(Refusal::Final.code(), "app.latch.final");
+    }
+}

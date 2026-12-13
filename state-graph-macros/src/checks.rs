@@ -147,7 +147,14 @@ fn check_refusals(table: &Table, errors: &mut Errors) {
     let mut camel_first: BTreeMap<String, String> = BTreeMap::new();
     for reason in table.rows.iter().flat_map(|row| row.refusals.iter()) {
         let raw = reason.to_string();
-        if !is_word(&raw) {
+        if upper_camel(&raw) == "Self" {
+            errors.push(
+                reason.span(),
+                format!(
+                    "bad refusal reason: `{raw}` cannot be a reason, since it would name `Self`"
+                ),
+            );
+        } else if !is_word(&raw) {
             errors.push(
                 reason.span(),
                 format!("bad refusal reason: `{raw}` must match `[a-z][a-z0-9_]*`"),
@@ -675,6 +682,14 @@ mod tests {
     fn bad_refusal_reason() {
         fails_with(
             &machine("A", "X", "A", "", "", "A + X => refused(Busy);"),
+            "bad refusal reason",
+        );
+    }
+
+    #[test]
+    fn refusal_reason_self_is_rejected() {
+        fails_with(
+            &machine("A", "X", "A", "", "", "A + X => refused(self);"),
             "bad refusal reason",
         );
     }
