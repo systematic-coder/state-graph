@@ -103,6 +103,23 @@ fn check_names(table: &Table, errors: &mut Errors) {
         );
     }
 
+    // A field becomes a Rust identifier in the generated struct, and these four
+    // cannot be written as one (they are paths or the keywords `self`/`Self`).
+    for kind in table.states.iter().chain(table.inputs.iter()) {
+        for field in &kind.fields {
+            let name = field.name.to_string();
+            if ["self", "Self", "super", "crate"].contains(&name.as_str()) {
+                errors.push(
+                    field.name.span(),
+                    format!(
+                        "reserved name: `{name}` cannot name a field of `{}`",
+                        kind.name
+                    ),
+                );
+            }
+        }
+    }
+
     // Each row with a function generates a result enum and a refusal enum. Those
     // names share one namespace with the states, inputs and reserved names.
     let mut generated: BTreeMap<String, String> = BTreeMap::new();
@@ -575,6 +592,21 @@ mod tests {
             ),
             "reserved name",
         );
+    }
+
+    #[test]
+    fn reserved_field_name() {
+        for field in ["self", "Self", "super", "crate"] {
+            let t = machine(
+                &format!("A {{ {field}: u8 }}"),
+                "X",
+                "A",
+                "",
+                "",
+                "A + X => A by f;",
+            );
+            fails_with(&t, "reserved name");
+        }
     }
 
     #[test]
