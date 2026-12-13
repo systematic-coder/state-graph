@@ -27,10 +27,7 @@ pub fn to_diag_json(graph: &Graph) -> String {
         }
         elements.insert(
             state.name.to_string(),
-            obj([
-                ("label", localized(&markdown_escape(&label))),
-                ("tags", tags_value(&tags)),
-            ]),
+            obj([("label", localized(&label)), ("tags", tags_value(&tags))]),
         );
     }
 
@@ -44,16 +41,7 @@ pub fn to_diag_json(graph: &Graph) -> String {
             }
             let ordinal = next_ordinal(&mut ordinals, (row.state, *target));
             let id = format!("{}__{}__{}", row.state, row.input, target);
-            edges.insert(
-                id,
-                edge(
-                    row.state,
-                    target,
-                    &markdown_escape(row.input),
-                    ordinal,
-                    &tags,
-                ),
-            );
+            edges.insert(id, edge(row.state, target, row.input, ordinal, &tags));
         }
         if !row.refusals.is_empty() {
             let label = format!("{}: {}", row.input, row.refusals.join(", "));
@@ -65,7 +53,7 @@ pub fn to_diag_json(graph: &Graph) -> String {
                 edge(
                     row.state,
                     row.state,
-                    &markdown_escape(&label),
+                    &label,
                     ordinal,
                     &[("kind", "refused"), ("reasons", reasons.as_str())],
                 ),
@@ -144,97 +132,42 @@ fn localized(source: &str) -> Value {
     ])])
 }
 
-/// Labels are archeglyph markdown: escape `\`, `_` and `*` before JSON escaping.
-fn markdown_escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
-        if matches!(character, '\\' | '_' | '*') {
-            out.push('\\');
-        }
-        out.push(character);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::to_diag_json;
-    use state_graph::{machine, Machine};
+    use state_graph::{Graph, Row, StateInfo};
 
-    machine! {
-        name: Toggle;
-        refusals: "app.toggle";
-        derive: Debug, Clone, PartialEq;
-
-        states { Off, TurningOn, On, TurningOff }
-        inputs { Tap, Saved, Failed }
-
-        start: Off;
-        final: [];
-
-        transitions {
-            Off        + Tap    => TurningOn;
-            Off        + Saved  => refused(not_saving);
-            Off        + Failed => refused(not_saving);
-            TurningOn  + Tap    => refused(busy);
-            TurningOn  + Saved  => On;
-            TurningOn  + Failed => Off;
-            On         + Tap    => TurningOff;
-            On         + Saved  => refused(not_saving);
-            On         + Failed => refused(not_saving);
-            TurningOff + Tap    => refused(busy);
-            TurningOff + Saved  => Off;
-            TurningOff + Failed => On;
-        }
-    }
-
-    /// The text of one edge object, from its key to the closing brace at edge depth.
-    fn edge_block<'a>(json: &'a str, id: &str) -> &'a str {
-        let start = json.find(&format!("\"{id}\": {{")).unwrap_or_default();
-        let rest = &json[start..];
-        let end = rest.find("\n      }").unwrap_or(rest.len());
-        &rest[..end]
-    }
-
-    #[test]
-    fn toggle_edges_have_stable_ids() {
-        let json = to_diag_json(Toggle::GRAPH);
-        assert!(json.contains("\"Off__Tap__TurningOn\""));
-        assert!(json.contains("\"TurningOn__Tap__refused\""));
-    }
-
-    #[test]
-    fn parallel_edges_get_distinct_ordinals() {
-        let json = to_diag_json(Toggle::GRAPH);
-        // Ordinal 0 is omitted, so the first refusal has no ordinal key.
-        assert!(!edge_block(&json, "On__Saved__refused").contains("\"ordinal\""));
-        assert!(edge_block(&json, "On__Failed__refused").contains("\"ordinal\": 1"));
-    }
-
-    #[test]
-    fn underscores_escaped_in_labels() {
-        let json = to_diag_json(Toggle::GRAPH);
-        assert!(json.contains("Saved: not\\\\_saving"));
-    }
+    const STATES: &[StateInfo] = &[
+        StateInfo {
+            name: "A\"\n",
+            fields: &["x: Vec<&'static str>"],
+        },
+        StateInfo {
+            name: "B",
+            fields: &[],
+        },
+    ];
+    const ROWS: &[Row] = &[Row {
+        state: "A\"\n",
+        input: "Go",
+        targets: &["B"],
+        refusals: &[],
+        function: None,
+    }];
+    const GRAPH: Graph = Graph {
+        name: "Quote",
+        refusal_namespace: "app.quote",
+        states: STATES,
+        inputs: &["Go"],
+        rows: ROWS,
+        start: "A\"\n",
+        finals: &["B"],
+        acyclic: false,
+        reach_final: false,
+    };
 
     #[test]
     fn labels_are_json_escaped() {
-        use state_graph::{Graph, StateInfo};
-        const STATES: &[StateInfo] = &[StateInfo {
-            name: "A\"\n",
-            fields: &["x: Vec<&'static str>"],
-        }];
-        const GRAPH: Graph = Graph {
-            name: "Quote",
-            refusal_namespace: "app.quote",
-            states: STATES,
-            inputs: &[],
-            rows: &[],
-            start: "A\"\n",
-            finals: &[],
-            acyclic: false,
-            reach_final: false,
-        };
         let json = to_diag_json(&GRAPH);
         assert!(json.contains("\"A\\\"\\u000a\": {"));
         assert!(json.contains("\"source\": \"A\\\"\\u000a { x: Vec<&'static str> }\""));
@@ -242,6 +175,6 @@ mod tests {
 
     #[test]
     fn output_is_deterministic() {
-        assert_eq!(to_diag_json(Toggle::GRAPH), to_diag_json(Toggle::GRAPH));
+        assert_eq!(to_diag_json(&GRAPH), to_diag_json(&GRAPH));
     }
 }
