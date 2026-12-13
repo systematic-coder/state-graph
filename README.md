@@ -64,9 +64,10 @@ Refusal::Busy)`, whose code is `app.toggle.busy`.
 ### Row functions
 
 A row whose only target is a unit state (no data) needs no function. Every other
-row that can move names one:
+row that can move names one. This fragment relies on the `Sending` and `Answer`
+types of a larger machine, so it is not compiled:
 
-```rust
+```ignore
 fn matches_request(
     s: Sending,
     i: &Answer,
