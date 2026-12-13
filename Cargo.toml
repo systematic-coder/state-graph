@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["state-graph", "state-graph-macros"]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.89"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
