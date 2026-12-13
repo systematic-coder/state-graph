@@ -1,0 +1,375 @@
+//! Syntax of the `machine!` table. Meaning is checked later (Task 3).
+
+use crate::model::{Field, Kind, RowDecl, Table};
+use syn::ext::IdentExt;
+use syn::parse::{Parse, ParseStream};
+use syn::punctuated::Punctuated;
+use syn::{
+    braced, bracketed, parenthesized, token, Error, Ident, LitStr, Path, Result, Token, Type,
+};
+
+/// True when the next token is the bare word `word`. `final` is a Rust keyword, so
+/// words are read with `parse_any`.
+fn at_word(input: ParseStream, word: &str) -> bool {
+    input
+        .fork()
+        .call(Ident::parse_any)
+        .is_ok_and(|found| found == word)
+}
+
+fn expect_word(input: ParseStream, word: &str) -> Result<()> {
+    let found = Ident::parse_any(input)?;
+    if found == word {
+        Ok(())
+    } else {
+        Err(Error::new(
+            found.span(),
+            format!("expected `{word}`, found `{found}`"),
+        ))
+    }
+}
+
+/// `word:` for the header lines that take a value.
+fn header(input: ParseStream, word: &str) -> Result<()> {
+    expect_word(input, word)?;
+    input.parse::<Token![:]>()?;
+    Ok(())
+}
+
+/// An optional flag line such as `acyclic;`.
+fn flag(input: ParseStream, word: &str) -> Result<bool> {
+    if !at_word(input, word) {
+        return Ok(false);
+    }
+    expect_word(input, word)?;
+    input.parse::<Token![;]>()?;
+    Ok(true)
+}
+
+fn braced_kinds(input: ParseStream) -> Result<Vec<Kind>> {
+    let body;
+    braced!(body in input);
+    Ok(Punctuated::<Kind, Token![,]>::parse_terminated(&body)?
+        .into_iter()
+        .collect())
+}
+
+fn bracketed_idents(input: ParseStream) -> Result<Vec<Ident>> {
+    let body;
+    bracketed!(body in input);
+    Ok(
+        Punctuated::<Ident, Token![,]>::parse_terminated_with(&body, Ident::parse_any)?
+            .into_iter()
+            .collect(),
+    )
+}
+
+impl Parse for Table {
+    fn parse(input: ParseStream) -> Result<Self> {
+        header(input, "name")?;
+        let name = input.parse::<Ident>()?;
+        input.parse::<Token![;]>()?;
+
+        header(input, "refusals")?;
+        let namespace = input.parse::<LitStr>()?;
+        input.parse::<Token![;]>()?;
+
+        let mut derives = Vec::new();
+        if at_word(input, "derive") {
+            header(input, "derive")?;
+            derives = Punctuated::<Path, Token![,]>::parse_separated_nonempty(input)?
+                .into_iter()
+                .collect();
+            input.parse::<Token![;]>()?;
+        }
+
+        expect_word(input, "states")?;
+        let states = braced_kinds(input)?;
+        expect_word(input, "inputs")?;
+        let inputs = braced_kinds(input)?;
+
+        header(input, "start")?;
+        let start = input.parse::<Ident>()?;
+        input.parse::<Token![;]>()?;
+
+        header(input, "final")?;
+        let finals = bracketed_idents(input)?;
+        input.parse::<Token![;]>()?;
+
+        let acyclic = flag(input, "acyclic")?;
+        let reach_final = flag(input, "reach_final")?;
+
+        expect_word(input, "transitions")?;
+        let body;
+        braced!(body in input);
+        let mut rows = Vec::new();
+        while !body.is_empty() {
+            rows.push(body.parse::<RowDecl>()?);
+        }
+
+        Ok(Table {
+            name,
+            namespace,
+            derives,
+            states,
+            inputs,
+            start,
+            finals,
+            acyclic,
+            reach_final,
+            rows,
+        })
+    }
+}
+
+impl Parse for Kind {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let name = input.parse::<Ident>()?;
+        let mut fields = Vec::new();
+        if input.peek(token::Brace) {
+            let body;
+            braced!(body in input);
+            fields = Punctuated::<Field, Token![,]>::parse_terminated(&body)?
+                .into_iter()
+                .collect();
+        }
+        Ok(Kind { name, fields })
+    }
+}
+
+impl Parse for Field {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let name = Ident::parse_any(input)?;
+        input.parse::<Token![:]>()?;
+        let ty = input.parse::<Type>()?;
+        Ok(Field { name, ty })
+    }
+}
+
+/// One alternative on the right of `=>`: a target state, or `refused(reason)`.
+enum Alt {
+    Target(Ident),
+    Refusal(Ident),
+}
+
+impl Parse for Alt {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let word = input.parse::<Ident>()?;
+        if word == "refused" && input.peek(token::Paren) {
+            let body;
+            parenthesized!(body in input);
+            let reason = body.parse::<Ident>()?;
+            if !body.is_empty() {
+                return Err(body.error("expected one refusal reason"));
+            }
+            return Ok(Alt::Refusal(reason));
+        }
+        Ok(Alt::Target(word))
+    }
+}
+
+impl Parse for RowDecl {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let span = input.span();
+        let state = input.parse::<Ident>()?;
+        input.parse::<Token![+]>()?;
+        let event = input.parse::<Ident>()?;
+        input.parse::<Token![=>]>()?;
+        let alts = Punctuated::<Alt, Token![|]>::parse_separated_nonempty(input)?;
+
+        let mut function = None;
+        if at_word(input, "by") {
+            expect_word(input, "by")?;
+            function = Some(input.parse::<Path>()?);
+        }
+        input.parse::<Token![;]>()?;
+
+        let mut targets = Vec::new();
+        let mut refusals = Vec::new();
+        for alt in alts {
+            match alt {
+                Alt::Target(target) => targets.push(target),
+                Alt::Refusal(reason) => refusals.push(reason),
+            }
+        }
+
+        Ok(RowDecl {
+            state,
+            input: event,
+            targets,
+            refusals,
+            function,
+            span,
+        })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use quote::quote;
+
+    fn toggle() -> Table {
+        syn::parse2::<Table>(quote! {
+            name: Toggle;
+            refusals: "app.toggle";
+            states { Off, TurningOn, On, TurningOff }
+            inputs { Tap, Saved, Failed }
+            start: Off;
+            final: [];
+            transitions {
+                Off        + Tap    => TurningOn;
+                Off        + Saved  => refused(not_saving);
+                Off        + Failed => refused(not_saving);
+                TurningOn  + Tap    => refused(busy);
+                TurningOn  + Saved  => On;
+                TurningOn  + Failed => Off;
+                On         + Tap    => TurningOff;
+                On         + Saved  => refused(not_saving);
+                On         + Failed => refused(not_saving);
+                TurningOff + Tap    => refused(busy);
+                TurningOff + Saved  => Off;
+                TurningOff + Failed => On;
+            }
+        })
+        .unwrap()
+    }
+
+    fn compose_send() -> Table {
+        syn::parse2::<Table>(quote! {
+            name: ComposeSend;
+            refusals: "structmux.compose";
+            states {
+                Idle,
+                Editing  { text: String, cursor: usize },
+                Sending  { text: String, request: u64 },
+                Answered { request: u64 },
+            }
+            inputs {
+                KeyInput    { key: Key },
+                SendStarted { request: u64 },
+                Answer      { request: u64 },
+                Abandoned,
+            }
+            start: Idle;
+            final: [];
+            transitions {
+                Idle     + KeyInput    => Editing                           by start_editing;
+                Idle     + SendStarted => refused(not_editing);
+                Editing  + KeyInput    => Editing | Idle                    by edit;
+                Editing  + SendStarted => Sending                           by begin_send;
+                Sending  + Answer      => Answered | refused(stale_answer)  by matches_request;
+                Sending  + Abandoned   => Editing                           by back_to_editing;
+                Answered + KeyInput    => Editing                           by start_editing_after;
+            }
+        })
+        .unwrap()
+    }
+
+    fn names(idents: &[Ident]) -> Vec<String> {
+        idents.iter().map(|i| i.to_string()).collect()
+    }
+
+    fn row<'a>(table: &'a Table, state: &str, input: &str) -> &'a RowDecl {
+        table
+            .rows
+            .iter()
+            .find(|r| r.state == state && r.input == input)
+            .unwrap()
+    }
+
+    #[test]
+    fn parses_toggle() {
+        let t = toggle();
+        assert_eq!(t.name, "Toggle");
+        assert_eq!(t.namespace.value(), "app.toggle");
+        assert_eq!(t.states.len(), 4);
+        assert_eq!(t.inputs.len(), 3);
+        assert_eq!(t.rows.len(), 12);
+        assert_eq!(t.start, "Off");
+        assert!(t.finals.is_empty());
+        assert!(!t.acyclic && !t.reach_final);
+        assert!(t.derives.is_empty());
+        assert_eq!(names(&row(&t, "TurningOn", "Saved").targets), ["On"]);
+        assert!(row(&t, "TurningOn", "Saved").refusals.is_empty());
+        assert_eq!(names(&row(&t, "Off", "Saved").refusals), ["not_saving"]);
+        assert!(row(&t, "Off", "Saved").function.is_none());
+    }
+
+    #[test]
+    fn parses_compose_send() {
+        let t = compose_send();
+        let editing = t.states.iter().find(|k| k.name == "Editing").unwrap();
+        let fields: Vec<(String, String)> = editing
+            .fields
+            .iter()
+            .map(|f: &Field| {
+                let ty = &f.ty;
+                (f.name.to_string(), quote!(#ty).to_string())
+            })
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                ("text".to_string(), "String".to_string()),
+                ("cursor".to_string(), "usize".to_string()),
+            ]
+        );
+        let sending = row(&t, "Sending", "Answer");
+        assert_eq!(names(&sending.targets), ["Answered"]);
+        assert_eq!(names(&sending.refusals), ["stale_answer"]);
+        let function = sending.function.as_ref().unwrap();
+        assert_eq!(quote!(#function).to_string(), "matches_request");
+        let idle_key: &Kind = t.states.iter().find(|k| k.name == "Idle").unwrap();
+        assert!(idle_key.fields.is_empty());
+    }
+
+    #[test]
+    fn parses_flags_and_derive() {
+        let t = syn::parse2::<Table>(quote! {
+            name: Toggle;
+            refusals: "app.toggle";
+            derive: Debug, PartialEq;
+            states { Off }
+            inputs { Tap }
+            start: Off;
+            final: [Off];
+            acyclic;
+            reach_final;
+            transitions { Off + Tap => Off; }
+        })
+        .unwrap();
+        assert_eq!(t.derives.len(), 2);
+        let derives: Vec<String> = t.derives.iter().map(|p| quote!(#p).to_string()).collect();
+        assert_eq!(derives, ["Debug", "PartialEq"]);
+        assert_eq!(names(&t.finals), ["Off"]);
+        assert!(t.acyclic);
+        assert!(t.reach_final);
+    }
+
+    #[test]
+    fn keeps_each_row_span() {
+        let t = toggle();
+        let span = row(&t, "Off", "Tap").span;
+        assert!(!format!("{span:?}").is_empty());
+    }
+
+    #[test]
+    fn parses_empty_final() {
+        let t = toggle();
+        assert!(t.finals.is_empty());
+    }
+
+    #[test]
+    fn rejects_unknown_header() {
+        let err = syn::parse2::<Table>(quote! {
+            name: Toggle;
+            refusals: "app.toggle";
+            colour: Red;
+        })
+        .err()
+        .unwrap();
+        assert!(err.to_string().contains("expected"), "got: {err}");
+    }
+}
