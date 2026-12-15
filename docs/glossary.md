@@ -31,3 +31,14 @@ Words used in the code, the README and the diagrams.
   tests read it.
 - **Actions**: the consumer's pure function `actions(old, new)` that turns a
   change of state into commands. It is not part of the library.
+- **Tag**: a label of your choosing that travels with one input through a fold
+  (a request id, a line number) and comes back with its result.
+- **Run**: what a fold returns on success: the start state and every step that
+  moved, each with its position, tag and new state.
+- **Skipped**: an input that `fold_skip` refused and went past. The state
+  carries on as the step returned it with the refusal.
+- **Fold**: feeding a batch of inputs through a step one after another
+  (`fold_stop`, `fold_skip`).
+- **Settle**: working through a first-in-first-out queue of keys, where visiting
+  a key may queue more, until none are waiting or the visit cap is hit.
+- **Over cap**: `settle` used all its allowed visits with keys still waiting.

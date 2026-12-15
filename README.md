@@ -126,8 +126,8 @@ enums to states with exhaustive matches, so a new stored value fails to compile.
 
 - The consumer depends on `coded-error`, pinned by git rev and https URL, since
   the generated `Refusal` derives `CodedError`. The consumer also links `std`.
-  The core crate is `#![no_std]` with no outside dependency (only its own macro
-  crate).
+  The core crate is `#![no_std]` (it uses `alloc` for the fold helpers) with no
+  outside dependency (only its own macro crate).
 - Add a `clippy.toml` to keep clock and thread-local reads out of machine code:
 
   ```toml
@@ -151,6 +151,63 @@ enums to states with exhaustive matches, so a new stored value fails to compile.
   it rewrites the file and the test fails. Commit the regenerated file with the
   machine change. Keep `*.diag.json` out of CRLF conversion (`.gitattributes`
   pins it to LF), since the comparison is byte for byte.
+
+## Folding a batch
+
+`fold_stop`, `fold_skip` and `settle` are plain loops around a step you already
+have. They are not nesting and not a statechart, and `Machine` stays sealed.
+
+Each input in a batch carries a tag of your choosing (a request id, a line
+number). The tag comes back with the result, so you can tell which input moved
+or was refused.
+
+- `fold_stop(start, inputs, step)` feeds the inputs in order and stops at the
+  first refusal. You get either the whole `Run` (the start state and each
+  `Stepped { at, tag, new }`) or a `StoppedAt` with the position, tag, the state
+  before that input and the reason. Use it when a half-applied batch is useless.
+  `run.pairs()` yields `(old, tag, new)` for each step, which is what `actions`
+  wants.
+- `fold_skip(start, inputs, step)` records a refused input as `Skipped` and goes
+  on with the state the step returned with the refusal. Use it when inputs are independent and the odd
+  refusal should not lose the rest. `at` is the index in the input sequence, so
+  moved and skipped indices never collide.
+
+```rust
+use state_graph::{fold_skip, fold_stop, Step};
+
+// A step that adds even numbers and refuses odd ones.
+let add_even = |s: u32, i: u32| {
+    if i % 2 == 1 { Step::Refused(s, "odd") } else { Step::Moved(s + i) }
+};
+
+let run = fold_stop(0, [("a", 2), ("b", 4)], add_even).unwrap();
+assert_eq!(run.steps[1].new, 6);
+
+let stopped = fold_stop(0, [("a", 2), ("b", 3)], add_even).unwrap_err();
+assert_eq!((stopped.at, stopped.state), (1, 2));
+
+let (run, skipped) = fold_skip(0, [("a", 2), ("b", 3), ("c", 4)], add_even);
+assert_eq!(run.steps.len(), 2);
+assert_eq!(skipped[0].at, 1);
+```
+
+A `machine!` machine plugs in as `|s, i| Toggle::transition(s, i)`.
+
+### A keyed cascade
+
+`settle(world, start, cap, visit)` handles a change that causes more changes.
+It keeps a first-in-first-out queue of keys. For each key it calls
+`visit(world, &key)`, which returns the keys to look at next, or a refusal. The
+follow-ups are keys, not inputs, because a later visit must be computed from the
+state as it is then, not as it was when the follow-up was queued. A key is queued
+only if it is not already waiting; one visited earlier can be queued again. The
+world is whatever you pass in (`&mut W`); the library never looks inside it.
+
+Every visit is listed in `order`, and refused keys in `refused`. At most `cap`
+visits happen; if keys are still waiting then, you get `OverCap` naming the next
+one, so a cycle ends instead of looping forever. `OverCap.cap` is that cap, which
+equals the visits made. Keys must be `Ord` (and `Clone`): that is how the library
+keeps a deterministic set of waiting keys.
 
 ## Non-goals
 
