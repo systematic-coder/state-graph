@@ -1,9 +1,14 @@
 //! Folding a batch of inputs through a step function, and settling a keyed cascade.
 //!
+//! `settle` visits the smallest waiting key first, so `Ord` on the key is the
+//! visit order. A visit of key `k` may queue only keys greater than `k`; give each
+//! key `(depth, id)`, where depth is the longest-path depth from the roots, and
+//! every key is visited once, after everything it reads.
+//!
 //! These are plain loops over a step you already have. They have no effects and
 //! read no clock, so they are pure given their closures.
 
-use alloc::collections::{BTreeSet, VecDeque};
+use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
 use crate::Step;
@@ -117,8 +122,8 @@ pub struct Settled<K, R> {
     pub refused: Vec<(K, R)>,
 }
 
-/// `settle` ran out of visits with keys still waiting. `key` is the next one it
-/// would have visited.
+/// `settle` ran out of visits with keys still waiting. `key` is the smallest
+/// waiting key, the next one it would have visited.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverCap<K> {
     pub key: K,
@@ -126,46 +131,42 @@ pub struct OverCap<K> {
     pub cap: usize,
 }
 
-/// Visit keys first-in-first-out until none are waiting.
+/// Visit the smallest waiting key until none are waiting.
 ///
-/// `K: Ord` gives a deterministic set of waiting keys; `Clone` lets a key be
-/// both queued and recorded.
+/// `Ord` on `K` is the visit order. `Clone` lets a key be both waiting and
+/// recorded. Seed order does not matter: seeds sort, and duplicates collapse.
 ///
-/// The queue starts with `start` (duplicates collapsed). `visit` gets the world
-/// and a key. `Ok(next)` means the key moved: each key in `next` that is not
-/// already waiting is queued, even if it was visited before, since a later change
-/// can need a second visit. `Err(reason)` means refused: the key is recorded and
-/// nothing follows from it. At most `cap` visits happen; if keys are still waiting
-/// after that, the result is `OverCap`.
+/// Contract: a visit of key `k` may queue only keys strictly greater than `k`.
+/// For a dependency graph, give each key `(depth, id)`, where depth is the
+/// longest-path depth from the roots (greater than the depth of every key it
+/// reads). Then each key is visited once, after all of its changed inputs.
+/// Breaking the contract is not an error and does not panic: the smaller or
+/// equal key is simply visited again, so extra visits happen and a key can run
+/// while an input is stale. A cycle always breaks it and ends at the cap.
+///
+/// `visit` gets the world and a key. `Ok(next)` means the key moved: each key in
+/// `next` that is not already waiting is queued, even if it was visited before.
+/// `Err(reason)` means refused: the key is recorded and nothing follows from it.
+/// At most `cap` visits happen; if keys are still waiting after that, the result
+/// is `OverCap` naming the smallest waiting key.
 pub fn settle<W, K: Ord + Clone, R>(
     world: &mut W,
     start: impl IntoIterator<Item = K>,
     cap: usize,
     mut visit: impl FnMut(&mut W, &K) -> Result<Vec<K>, R>,
 ) -> Result<Settled<K, R>, OverCap<K>> {
-    let mut queue: VecDeque<K> = VecDeque::new();
-    let mut waiting: BTreeSet<K> = BTreeSet::new();
-    for key in start {
-        if waiting.insert(key.clone()) {
-            queue.push_back(key);
-        }
-    }
+    let mut waiting: BTreeSet<K> = start.into_iter().collect();
     let mut order = Vec::new();
     let mut refused = Vec::new();
-    while let Some(key) = queue.pop_front() {
+    while let Some(key) = waiting.pop_first() {
         if order.len() == cap {
             return Err(OverCap { key, cap });
         }
-        waiting.remove(&key);
         let result = visit(world, &key);
         order.push(key.clone());
         match result {
             Ok(next) => {
-                for k in next {
-                    if waiting.insert(k.clone()) {
-                        queue.push_back(k);
-                    }
-                }
+                waiting.extend(next);
             }
             Err(reason) => refused.push((key, reason)),
         }

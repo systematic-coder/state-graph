@@ -39,6 +39,10 @@ Words used in the code, the README and the diagrams.
   carries on as the step returned it with the refusal.
 - **Fold**: feeding a batch of inputs through a step one after another
   (`fold_stop`, `fold_skip`).
-- **Settle**: working through a first-in-first-out queue of keys, where visiting
-  a key may queue more, until none are waiting or the visit cap is hit.
+- **Settle**: visiting keys, smallest first, where visiting a key may queue
+  more, until none are waiting or the visit cap is hit.
+- **Key order**: the `Ord` of the key type is the visit order in `settle`. A key
+  must sort after everything it reads.
+- **Glitch**: a key visited while something it reads is stale (changed, but not
+  yet visited).
 - **Over cap**: `settle` used all its allowed visits with keys still waiting.

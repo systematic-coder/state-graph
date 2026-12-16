@@ -210,19 +210,66 @@ fn settle_diamond_visits_d_once() {
 }
 
 #[test]
-fn settle_requeues_a_key_after_its_visit() {
-    // B queues D then C; D is visited; C queues D again.
-    let mut world = ();
-    let out = settle(&mut world, ['A'], 10, |_, k| {
+fn settle_visits_a_key_after_everything_it_reads() {
+    // A->B, A->D, B->C, C->D: D reads A and C, so it must wait for C.
+    let mut log: Vec<char> = Vec::new();
+    let mut d_saw_c = Vec::new();
+    let out = settle(&mut log, ['A'], 10, |w, k| {
+        w.push(*k);
         Ok::<_, ()>(match k {
-            'A' => vec!['B'],
-            'B' => vec!['D', 'C'],
+            'A' => vec!['B', 'D'],
+            'B' => vec!['C'],
             'C' => vec!['D'],
+            _ => {
+                d_saw_c.push(w.contains(&'C'));
+                vec![]
+            }
+        })
+    })
+    .unwrap();
+    assert_eq!(out.order, vec!['A', 'B', 'C', 'D']);
+    assert_eq!(out.order.len(), 4);
+    assert_eq!(d_saw_c, vec![true]);
+}
+
+#[test]
+fn settle_requeues_a_key_after_its_visit() {
+    // C queues B, which is smaller than C: that breaks the contract on purpose,
+    // so B is visited a second time. Each key queues only on its first visit.
+    let mut log: Vec<char> = Vec::new();
+    let out = settle(&mut log, ['A'], 10, |w, k| {
+        let first = !w.contains(k);
+        w.push(*k);
+        Ok::<_, ()>(match (k, first) {
+            ('A', _) => vec!['B'],
+            ('B', true) => vec!['C'],
+            ('C', true) => vec!['B'],
             _ => vec![],
         })
     })
     .unwrap();
-    assert_eq!(out.order, vec!['A', 'B', 'D', 'C', 'D']);
+    assert_eq!(out.order, vec!['A', 'B', 'C', 'B']);
+}
+
+#[test]
+fn settle_seed_order_does_not_matter() {
+    let mut world = ();
+    let out = settle(&mut world, ['C', 'A', 'B'], 10, |_, _| Ok::<_, ()>(vec![])).unwrap();
+    assert_eq!(out.order, vec!['A', 'B', 'C']);
+}
+
+#[test]
+fn settle_revisits_a_smaller_key_queued_later() {
+    // B queues A, which is smaller: contract broken on purpose, not a cycle.
+    let mut world = ();
+    let out = settle(&mut world, ['A', 'B'], 10, |_, k| {
+        Ok::<_, ()>(match k {
+            'B' => vec!['A'],
+            _ => vec![],
+        })
+    })
+    .unwrap();
+    assert_eq!(out.order, vec!['A', 'B', 'A']);
 }
 
 #[test]

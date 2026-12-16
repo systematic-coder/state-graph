@@ -196,7 +196,7 @@ A `machine!` machine plugs in as `|s, i| Toggle::transition(s, i)`.
 ### A keyed cascade
 
 `settle(world, start, cap, visit)` handles a change that causes more changes.
-It keeps a first-in-first-out queue of keys. For each key it calls
+It visits the smallest waiting key first. For each key it calls
 `visit(world, &key)`, which returns the keys to look at next, or a refusal. The
 follow-ups are keys, not inputs, because a later visit must be computed from the
 state as it is then, not as it was when the follow-up was queued. A key is queued
@@ -206,8 +206,64 @@ world is whatever you pass in (`&mut W`); the library never looks inside it.
 Every visit is listed in `order`, and refused keys in `refused`. At most `cap`
 visits happen; if keys are still waiting then, you get `OverCap` naming the next
 one, so a cycle ends instead of looping forever. `OverCap.cap` is that cap, which
-equals the visits made. Keys must be `Ord` (and `Clone`): that is how the library
-keeps a deterministic set of waiting keys.
+equals the visits made, and `OverCap.key` is the smallest waiting key. Keys must
+be `Ord` (and `Clone`), and `Ord` is the visit order: the smallest waiting key
+goes first. Seed order does not matter.
+
+The contract: a visit of key `k` may queue only keys greater than `k`. For a
+dependency graph, give each key `(depth, id)`, where depth is the longest-path
+depth from the roots. Then every dependent sorts after what it reads, and each
+key is visited once, after all of its changed inputs. Breaking the contract is
+not an error: the smaller key is simply visited again, so there are extra visits
+and a key can run while an input is stale. A cycle always breaks it and ends in
+`OverCap`.
+
+```rust
+use std::collections::BTreeMap;
+use state_graph::settle;
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
+struct Key {
+    depth: u32,
+    id: u32,
+}
+
+// Edge (a, b) means b reads a. Depth is the longest path from a node with no
+// inputs. A cycle has no depth, so it is refused here, before `settle` runs.
+fn keys(edges: &[(u32, u32)]) -> Result<BTreeMap<u32, Key>, u32> {
+    let mut ids: Vec<u32> = edges.iter().flat_map(|&(a, b)| [a, b]).collect();
+    ids.sort();
+    ids.dedup();
+    let mut depth: BTreeMap<u32, u32> = ids.iter().map(|&i| (i, 0)).collect();
+    for _ in 0..=ids.len() {
+        let mut changed = false;
+        for &(a, b) in edges {
+            let want = depth[&a] + 1;
+            if depth[&b] < want {
+                depth.insert(b, want);
+                changed = true;
+            }
+        }
+        if !changed {
+            return Ok(depth.into_iter().map(|(id, d)| (id, Key { depth: d, id })).collect());
+        }
+    }
+    Err(ids[0])
+}
+
+let edges = [(1, 2), (1, 4), (2, 3), (3, 4)];
+let key = keys(&edges).unwrap();
+let mut world = ();
+let out = settle(&mut world, [key[&1].clone()], 10, |_, k| {
+    let next = edges.iter().filter(|e| e.0 == k.id).map(|e| key[&e.1].clone());
+    Ok::<_, ()>(next.collect())
+})
+.unwrap();
+let ids: Vec<u32> = out.order.iter().map(|k| k.id).collect();
+assert_eq!(ids, vec![1, 2, 3, 4]);
+
+assert!(keys(&[(1, 2), (2, 1)]).is_err());
+```
 
 ## Non-goals
 
