@@ -2,7 +2,7 @@
 //! when the machine moves.
 
 use state_graph::{machine, Applied, Machine, Running};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::cell::Cell;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Count {
@@ -22,7 +22,11 @@ pub struct Seen {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finished;
 
-static CALLS: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    /// Reaction calls made on this thread: each test runs on its own thread, so tests that run
+    /// at the same time do not count each other's calls.
+    static CALLS: Cell<usize> = const { Cell::new(0) };
+}
 
 mod gate {
     use super::*;
@@ -66,7 +70,7 @@ mod gate {
     }
 
     fn record(c: &Change<'_>) -> Vec<Seen> {
-        CALLS.fetch_add(1, Ordering::SeqCst);
+        CALLS.with(|calls| calls.set(calls.get() + 1));
         vec![Seen {
             event: format!("{:?}", c.event),
             old: format!("{:?}", c.old),
@@ -159,20 +163,20 @@ mod gate {
     #[test]
     fn refusal_runs_no_reaction() {
         let mut run = fresh();
-        let before = CALLS.load(Ordering::SeqCst);
+        let before = CALLS.with(Cell::get);
         assert!(matches!(
             run.apply(&Input::Add(Add { by: 1 })),
             Applied::Refused { .. }
         ));
-        assert_eq!(CALLS.load(Ordering::SeqCst), before);
+        assert_eq!(CALLS.with(Cell::get), before);
     }
 
     #[test]
     fn unchanged_runs_no_reaction() {
         let mut run = fresh();
-        let before = CALLS.load(Ordering::SeqCst);
+        let before = CALLS.with(Cell::get);
         assert!(matches!(run.apply(&Input::Note(Note)), Applied::Unchanged));
-        assert_eq!(CALLS.load(Ordering::SeqCst), before);
+        assert_eq!(CALLS.with(Cell::get), before);
     }
 }
 
