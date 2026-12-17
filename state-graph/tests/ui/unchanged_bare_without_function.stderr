@@ -1,0 +1,5 @@
+error: `| unchanged` needs a row function that decides: add `by f`
+  --> tests/ui/unchanged_bare_without_function.rs:18:9
+   |
+18 |         Showing + Refresh => Showing | unchanged;
+   |         ^^^^^^^

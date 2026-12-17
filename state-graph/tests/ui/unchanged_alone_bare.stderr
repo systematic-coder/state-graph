@@ -1,0 +1,5 @@
+error: row `Gone + Refresh` can only be unchanged: write `=> unchanged("why")`
+  --> tests/ui/unchanged_alone_bare.rs:19:9
+   |
+19 |         Gone + Refresh => unchanged;
+   |         ^^^^

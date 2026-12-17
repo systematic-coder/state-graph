@@ -1,7 +1,7 @@
 //! Graph checks on a parsed `machine!` table. Every failure is collected and
 //! returned as one combined `syn::Error`.
 
-use crate::model::{Kind, RowDecl, Table};
+use crate::model::{Kind, RowDecl, Table, Unchanged, UNCHANGED_ALONE};
 use crate::names::upper_camel;
 use proc_macro2::Span;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -242,7 +242,13 @@ fn check_rows(table: &Table, errors: &mut Errors) {
         }
         let mut unknown_target = false;
         for target in &row.targets {
-            if !declared(states, target) {
+            if target == "same" && !matches!(row.unchanged, Unchanged::Never) {
+                unknown_target = true;
+                errors.push(
+                    target.span(),
+                    "`same | unchanged` is not supported: no row needs it yet",
+                );
+            } else if !declared(states, target) {
                 unknown_target = true;
                 errors.push(
                     target.span(),
@@ -262,7 +268,12 @@ fn check_rows(table: &Table, errors: &mut Errors) {
                 ),
             );
         }
-        if row.function.is_none() && !unknown_target && !is_plain(row, states) {
+        check_unchanged(row, errors);
+        if row.function.is_none()
+            && !unknown_target
+            && matches!(row.unchanged, Unchanged::Never)
+            && !is_plain(row, states)
+        {
             errors.push(
                 row.span,
                 format!(
@@ -280,6 +291,36 @@ fn check_rows(table: &Table, errors: &mut Errors) {
                 errors.push(
                     state.name.span(),
                     format!("missing row: {} + {}", pair.0, pair.1),
+                );
+            }
+        }
+    }
+}
+
+/// The two forms of `unchanged`: `unchanged("why")` is a whole row on its own, and a bare
+/// `unchanged` is one answer among several that a row function chooses between.
+fn check_unchanged(row: &RowDecl, errors: &mut Errors) {
+    let alone = row.targets.is_empty() && row.refusals.is_empty();
+    match &row.unchanged {
+        Unchanged::Never => {}
+        Unchanged::Always(_) => {
+            if !alone || row.function.is_some() {
+                errors.push(row.span, UNCHANGED_ALONE);
+            }
+        }
+        Unchanged::Decided => {
+            if alone {
+                errors.push(
+                    row.span,
+                    format!(
+                        "row `{} + {}` can only be unchanged: write `=> unchanged(\"why\")`",
+                        row.state, row.input
+                    ),
+                );
+            } else if row.function.is_none() {
+                errors.push(
+                    row.span,
+                    "`| unchanged` needs a row function that decides: add `by f`",
                 );
             }
         }
@@ -341,7 +382,7 @@ fn check_shared(table: &Table, errors: &mut Errors) {
             errors.push(
                 row.span,
                 format!(
-                    "machine {machine}: `{}` has no shared data, so row `{} + {}` cannot use a row function: write `refused(..)`",
+                    "machine {machine}: `{}` has no shared data, so row `{} + {}` cannot use a row function: write `refused(..)` or `unchanged(..)`",
                     row.state, row.state, row.input
                 ),
             );
@@ -969,6 +1010,56 @@ mod tests {
                 "A + X => B; B + X => refused(r); C + X => refused(r);",
             ),
             "dead end",
+        );
+    }
+
+    #[test]
+    fn unchanged_alternative_adds_no_edge() {
+        // B can only answer unchanged, so it has no way out and is a dead end.
+        fails_with(
+            &machine(
+                "A, B",
+                "X",
+                "A",
+                "",
+                "",
+                "A + X => B; B + X => unchanged(\"quiet\");",
+            ),
+            "dead end",
+        );
+        // Next to a target, `| unchanged` keeps the target's edge and adds none.
+        passes(&machine(
+            "A, B",
+            "X",
+            "A",
+            "B",
+            "",
+            "A + X => B | unchanged by f; B + X => unchanged(\"quiet\");",
+        ));
+    }
+
+    #[test]
+    fn unchanged_forms_are_checked() {
+        let rows = |rows: &str| machine("A, B", "X", "A", "B", "", rows);
+        fails_with(
+            &rows("A + X => B; B + X => unchanged by f;"),
+            "row `B + X` can only be unchanged: write `=> unchanged(\"why\")`",
+        );
+        fails_with(
+            &rows("A + X => B | unchanged; B + X => unchanged(\"quiet\");"),
+            "`| unchanged` needs a row function that decides: add `by f`",
+        );
+        fails_with(
+            &rows("A + X => B; B + X => refused(r) | unchanged(\"quiet\");"),
+            "a row that says `unchanged(\"why\")` has no target and no function",
+        );
+        fails_with(
+            &rows("A + X => unchanged(\"quiet\") by f; B + X => refused(r);"),
+            "a row that says `unchanged(\"why\")` has no target and no function",
+        );
+        fails_with(
+            &rows("A + X => same | unchanged by f; B + X => refused(r);"),
+            "`same | unchanged` is not supported: no row needs it yet",
         );
     }
 

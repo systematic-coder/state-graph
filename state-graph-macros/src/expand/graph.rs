@@ -1,7 +1,7 @@
 //! The graph as constant data: `&'static ::state_graph::Graph`, built from the table.
 
 use super::{lit, type_text};
-use crate::model::{RowDecl, Table};
+use crate::model::{RowDecl, Table, Unchanged};
 use proc_macro2::TokenStream;
 use quote::{quote, ToTokens};
 
@@ -68,6 +68,11 @@ fn row(row: &RowDecl) -> TokenStream {
         }
         None => quote! { ::core::option::Option::None },
     };
+    let unchanged = match &row.unchanged {
+        Unchanged::Never => quote! { ::state_graph::RowUnchanged::Never },
+        Unchanged::Always(reason) => quote! { ::state_graph::RowUnchanged::Always(#reason) },
+        Unchanged::Decided => quote! { ::state_graph::RowUnchanged::Decided },
+    };
     quote! {
         ::state_graph::Row {
             state: #state,
@@ -75,7 +80,7 @@ fn row(row: &RowDecl) -> TokenStream {
             targets: &[#(#targets),*],
             refusals: &[#(#refusals),*],
             function: #function,
-            unchanged: ::state_graph::RowUnchanged::Never,
+            unchanged: #unchanged,
             no_effects: ::core::option::Option::None,
         },
     }

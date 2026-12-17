@@ -1,0 +1,5 @@
+error: a row that says `unchanged("why")` has no target and no function: it changes nothing. Name the state instead if the row should move
+  --> tests/ui/unchanged_with_target.rs:18:9
+   |
+18 |         Showing + Refresh => Gone | refused(r) | unchanged("why") by f;
+   |         ^^^^^^^

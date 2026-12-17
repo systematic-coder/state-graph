@@ -3,7 +3,7 @@
 
 use super::row_refusal_enum;
 use super::{derive_attr, field_ident, lit, refusal_reasons, refusal_variant, row_enum};
-use crate::model::{Kind, RowDecl, Table};
+use crate::model::{Kind, RowDecl, Table, Unchanged};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
@@ -117,6 +117,7 @@ fn row_items(row: &RowDecl, derive: &TokenStream) -> TokenStream {
         .targets
         .iter()
         .map(|target| quote! { #target(#target), });
+    let unchanged = matches!(row.unchanged, Unchanged::Decided).then(|| quote! { Unchanged, });
     let reasons: Vec<_> = row
         .refusals
         .iter()
@@ -133,7 +134,7 @@ fn row_items(row: &RowDecl, derive: &TokenStream) -> TokenStream {
     };
     quote! {
         #derive
-        pub enum #result { #(#targets)* }
+        pub enum #result { #(#targets)* #unchanged }
 
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum #refusal_enum { #(#reasons,)* }

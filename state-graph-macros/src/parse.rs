@@ -1,6 +1,6 @@
 //! Syntax of the `machine!` table. Meaning is checked later (Task 3).
 
-use crate::model::{Field, Kind, RowDecl, Shared, Table};
+use crate::model::{Field, Kind, RowDecl, Shared, Table, Unchanged, UNCHANGED_ALONE};
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
@@ -174,10 +174,12 @@ impl Parse for Field {
     }
 }
 
-/// One alternative on the right of `=>`: a target state, or `refused(reason)`.
+/// One alternative on the right of `=>`: a target state, `refused(reason)`, or `unchanged`
+/// (with a reason in quotes when it is the whole row).
 enum Alt {
     Target(Ident),
     Refusal(Ident),
+    Unchanged(Ident, Option<LitStr>),
 }
 
 impl Parse for Alt {
@@ -192,6 +194,19 @@ impl Parse for Alt {
                 return Err(body.error("expected one refusal reason"));
             }
             return Ok(Alt::Refusal(reason));
+        }
+        if word == "unchanged" {
+            if !input.peek(token::Paren) {
+                return Ok(Alt::Unchanged(word, None));
+            }
+            let body;
+            parenthesized!(body in input);
+            let needs_reason = || Error::new(word.span(), "`unchanged` needs a reason in quotes");
+            let reason = body.parse::<LitStr>().map_err(|_| needs_reason())?;
+            if reason.value().is_empty() || !body.is_empty() {
+                return Err(needs_reason());
+            }
+            return Ok(Alt::Unchanged(word, Some(reason)));
         }
         Ok(Alt::Target(word))
     }
@@ -248,17 +263,39 @@ fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
     if grouped && (function.is_some() || alts.len() != 1) {
         return Err(Error::new(
             arrow.spans[0],
-            "a grouped row takes one plain result: `refused(reason)` or one unit target. \
+            "a grouped row takes one plain result: `refused(reason)`, `unchanged(\"why\")` or one unit target. \
              Write rows that need a function or several results one by one",
         ));
     }
 
     let mut targets = Vec::new();
     let mut refusals = Vec::new();
+    let mut unchanged = Unchanged::Never;
     for alt in alts {
         match alt {
-            Alt::Target(target) => targets.push(target),
+            Alt::Target(target) => {
+                if !matches!(unchanged, Unchanged::Never) {
+                    return Err(Error::new(
+                        target.span(),
+                        "write the targets before `unchanged`",
+                    ));
+                }
+                targets.push(target);
+            }
             Alt::Refusal(reason) => refusals.push(reason),
+            Alt::Unchanged(word, reason) => {
+                match (&unchanged, &reason) {
+                    (Unchanged::Never, _) => {}
+                    (Unchanged::Decided, None) => {
+                        return Err(Error::new(word.span(), "`unchanged` is written twice"));
+                    }
+                    _ => return Err(Error::new(word.span(), UNCHANGED_ALONE)),
+                }
+                unchanged = match reason {
+                    Some(reason) => Unchanged::Always(reason),
+                    None => Unchanged::Decided,
+                };
+            }
         }
     }
 
@@ -280,6 +317,7 @@ fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
                 targets: targets.clone(),
                 refusals: refusals.clone(),
                 function: function.clone(),
+                unchanged: unchanged.clone(),
                 span: row_span,
             });
         }

@@ -6,7 +6,7 @@ mod json;
 pub use assert::assert_diagram_current;
 
 use json::Value;
-use state_graph::Graph;
+use state_graph::{Graph, RowUnchanged};
 use std::collections::BTreeMap;
 
 /// The diagram as archeglyph JSON: two-space indent, keys sorted, trailing newline.
@@ -49,6 +49,23 @@ pub fn to_diag_json(graph: &Graph) -> String {
             let ordinal = next_ordinal(&mut ordinals, (row.state, row.state));
             let id = format!("{}__{}__refused", row.state, row.input);
             let mut tags = vec![("kind", "refused"), ("reasons", reasons.as_str())];
+            if let Some(function) = row.function {
+                tags.push(("function", function));
+            }
+            edges.insert(id, edge(row.state, row.state, &label, ordinal, &tags));
+        }
+        if row.unchanged != RowUnchanged::Never {
+            // A self-loop like a refusal: the input is answered and nothing moves.
+            let ordinal = next_ordinal(&mut ordinals, (row.state, row.state));
+            let id = format!("{}__{}__unchanged", row.state, row.input);
+            let mut tags = vec![("kind", "unchanged")];
+            let label = match row.unchanged {
+                RowUnchanged::Always(reason) => {
+                    tags.push(("reason", reason));
+                    format!("{}: {reason}", row.input)
+                }
+                _ => row.input.to_string(),
+            };
             if let Some(function) = row.function {
                 tags.push(("function", function));
             }

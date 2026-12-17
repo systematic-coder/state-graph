@@ -1,0 +1,130 @@
+{
+  "graph": {
+    "edges": {
+      "Gone__Close__unchanged": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Close: already closed"
+          }
+        ],
+        "ordinal": 2,
+        "source": "Gone",
+        "tags": {
+          "kind": "unchanged",
+          "reason": "already closed"
+        },
+        "target": "Gone"
+      },
+      "Gone__Refresh__refused": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Refresh: gone"
+          }
+        ],
+        "source": "Gone",
+        "tags": {
+          "function": "late",
+          "kind": "refused",
+          "reasons": "gone"
+        },
+        "target": "Gone"
+      },
+      "Gone__Refresh__unchanged": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Refresh"
+          }
+        ],
+        "ordinal": 1,
+        "source": "Gone",
+        "tags": {
+          "function": "late",
+          "kind": "unchanged"
+        },
+        "target": "Gone"
+      },
+      "Showing__Close__Gone": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Close"
+          }
+        ],
+        "source": "Showing",
+        "tags": {
+          "kind": "transition"
+        },
+        "target": "Gone"
+      },
+      "Showing__Refresh__Showing": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Refresh"
+          }
+        ],
+        "source": "Showing",
+        "tags": {
+          "function": "update",
+          "kind": "transition"
+        },
+        "target": "Showing"
+      },
+      "Showing__Refresh__unchanged": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Refresh"
+          }
+        ],
+        "ordinal": 1,
+        "source": "Showing",
+        "tags": {
+          "function": "update",
+          "kind": "unchanged"
+        },
+        "target": "Showing"
+      }
+    },
+    "elements": {
+      "Gone": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Gone"
+          }
+        ],
+        "tags": {
+          "final": "true",
+          "kind": "state"
+        }
+      },
+      "Showing": {
+        "label": [
+          {
+            "locale": "en",
+            "source": "Showing"
+          }
+        ],
+        "tags": {
+          "kind": "state",
+          "start": "true"
+        }
+      }
+    }
+  },
+  "id": "Page",
+  "metadata": {
+    "generator": "state-graph-diagram"
+  },
+  "schemaVersion": 2,
+  "title": [
+    {
+      "locale": "en",
+      "source": "Page"
+    }
+  ]
+}

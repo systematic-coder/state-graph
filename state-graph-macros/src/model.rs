@@ -47,5 +47,20 @@ pub struct RowDecl {
     pub targets: Vec<Ident>,
     pub refusals: Vec<Ident>,
     pub function: Option<Path>,
+    pub unchanged: Unchanged,
     pub span: Span,
+}
+
+/// The build error for `unchanged("why")` next to any other alternative or a function.
+pub const UNCHANGED_ALONE: &str = "a row that says `unchanged(\"why\")` has no target and no function: it changes nothing. Name the state instead if the row should move";
+
+/// Whether a row says `unchanged`, and in which form.
+#[derive(Debug, Clone)]
+pub enum Unchanged {
+    /// The row does not mention it.
+    Never,
+    /// `unchanged("why")`: the whole row, with its reason.
+    Always(LitStr),
+    /// Bare `unchanged` among other alternatives: the row function decides.
+    Decided,
 }

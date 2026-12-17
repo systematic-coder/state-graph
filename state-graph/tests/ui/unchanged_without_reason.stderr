@@ -1,0 +1,5 @@
+error: `unchanged` needs a reason in quotes
+  --> tests/ui/unchanged_without_reason.rs:18:30
+   |
+18 |         Showing + Refresh => unchanged(why);
+   |                              ^^^^^^^^^

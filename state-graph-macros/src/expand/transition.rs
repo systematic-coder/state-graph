@@ -2,7 +2,7 @@
 //! by reference, with no wildcard. Parts an arm does not use are bound as `_`.
 
 use super::{local, refusal_variant, row_enum, row_refusal_enum};
-use crate::model::{RowDecl, Table};
+use crate::model::{RowDecl, Table, Unchanged};
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{Error, Type};
@@ -31,6 +31,9 @@ fn arm(row: &RowDecl, shared: Option<&Type>) -> TokenStream {
 fn plain_arm(row: &RowDecl) -> TokenStream {
     let (state, input) = (&row.state, &row.input);
     match (row.targets.as_slice(), row.refusals.as_slice()) {
+        ([], []) if matches!(row.unchanged, Unchanged::Always(_)) => quote! {
+            (State::#state(_), Input::#input(_)) => ::state_graph::Step::Unchanged,
+        },
         ([target], []) => quote! {
             (State::#state(_), Input::#input(_)) =>
                 ::state_graph::Step::Moved(State::#target(#target)),
@@ -59,20 +62,24 @@ fn function_arm(row: &RowDecl, function: &syn::Path, shared: Option<&Type>) -> T
     let refusal_enum = row_refusal_enum(&row.state, &row.input);
     let (s, i, t) = (local("s"), local("i"), local("t"));
     let (reason, pointer) = (local("reason"), local("row"));
-    let outcomes: Vec<TokenStream> = if row.targets.is_empty() {
+    let mut outcomes: Vec<TokenStream> = row
+        .targets
+        .iter()
+        .map(|target| {
+            quote! {
+                ::core::result::Result::Ok(#result::#target(#t)) =>
+                    ::state_graph::Step::Moved(State::#target(#t)),
+            }
+        })
+        .collect();
+    if matches!(row.unchanged, Unchanged::Decided) {
+        outcomes.push(quote! {
+            ::core::result::Result::Ok(#result::Unchanged) => ::state_graph::Step::Unchanged,
+        });
+    } else if row.targets.is_empty() {
         let never = local("never");
-        vec![quote! { ::core::result::Result::Ok(#never) => match #never {}, }]
-    } else {
-        row.targets
-            .iter()
-            .map(|target| {
-                quote! {
-                    ::core::result::Result::Ok(#result::#target(#t)) =>
-                        ::state_graph::Step::Moved(State::#target(#t)),
-                }
-            })
-            .collect()
-    };
+        outcomes.push(quote! { ::core::result::Result::Ok(#never) => match #never {}, });
+    }
     // The shared data, when declared, is the third parameter.
     let (shared_param, shared_arg) = match shared {
         Some(ty) => (quote! { , &mut #ty }, {
