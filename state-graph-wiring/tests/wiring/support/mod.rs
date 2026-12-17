@@ -11,6 +11,12 @@ pub mod turn {
     use super::*;
 
     #[derive(Clone, Debug, PartialEq)]
+    pub struct TurnEnded;
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct EndedNote;
+
+    #[derive(Clone, Debug, PartialEq)]
     pub struct Admit {
         pub id: CallId,
         pub title: String,
@@ -24,8 +30,7 @@ pub mod turn {
 
         states { Open, Ending, Closed }
         inputs { End, Close, Request { id: CallId, title: String, parent: Option<CallId> } }
-        given { open_calls: usize }
-        reactions { admit -> Admit; }
+        reactions { turn_ended -> TurnEnded; ended_note -> EndedNote; admit -> Admit; }
 
         start: Open;
         final: [Closed];
@@ -35,21 +40,23 @@ pub mod turn {
             Open + Close => refused(not_ending);
             Open + Request => Open;
             Ending + End => unchanged("already ending");
-            Ending + Close => Closed | refused(calls_open) by close_if_idle;
+            Ending + Close => Closed;
             Ending + Request => refused(turn_ending);
             Closed + [End, Close, Request] => refused(turn_closed);
         }
     }
 
-    fn close_if_idle(
-        _: &Ending,
-        _: &Close,
-        given: &Given,
-    ) -> Result<EndingClose, EndingCloseRefusal> {
-        if given.open_calls == 0 {
-            Ok(EndingClose::Closed(Closed))
-        } else {
-            Err(EndingCloseRefusal::CallsOpen)
+    fn turn_ended(change: &Change<'_>) -> Vec<TurnEnded> {
+        match (change.old, change.new) {
+            (State::Open(_), State::Ending(_)) => vec![TurnEnded],
+            _ => vec![],
+        }
+    }
+
+    fn ended_note(change: &Change<'_>) -> Vec<EndedNote> {
+        match (change.old, change.new) {
+            (State::Open(_), State::Ending(_)) => vec![EndedNote],
+            _ => vec![],
         }
     }
 
@@ -124,6 +131,43 @@ pub mod approval {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LedgerId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct JobId(pub u32);
+
+pub mod job {
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Launch;
+
+    state_graph::machine! {
+        name: Job;
+        refusals: "wiring.job";
+        derive: Debug, Clone, PartialEq;
+
+        states { Queued, Waiting, Running, Done }
+        inputs { Go, Started, Finish }
+        reactions { launch -> Launch; }
+
+        start: Queued;
+        final: [Done];
+
+        transitions {
+            Queued + Go => Waiting;
+            Queued + [Started, Finish] => refused(not_launched);
+            Waiting + Started => Running;
+            Waiting + [Go, Finish] => refused(not_running);
+            Running + Finish => Done;
+            Running + [Go, Started] => refused(already_running);
+            Done + [Go, Started, Finish] => unchanged("already over");
+        }
+    }
+
+    fn launch(change: &Change<'_>) -> Vec<Launch> {
+        match change.new {
+            State::Waiting(_) => vec![Launch],
+            _ => vec![],
+        }
+    }
+}
 
 /// Shared data beside a machine's state.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -140,7 +184,7 @@ pub mod ledger {
         derive: Debug, Clone, PartialEq;
 
         states { Open, Closed }
-        inputs { Close }
+        inputs { Close, Book }
         shared: Books except [Closed];
 
         start: Open;
@@ -148,14 +192,22 @@ pub mod ledger {
 
         transitions {
             Open + Close => Closed;
+            Open + Book => Open by book;
             Closed + Close => unchanged("already closed");
+            Closed + Book => refused(closed);
         }
+    }
+
+    fn book(_: &Open, _: &Book, books: &mut Books) -> Result<OpenBook, OpenBookRefusal> {
+        books.entries += 1;
+        Ok(OpenBook::Open(Open))
     }
 }
 
 #[derive(Default, Clone, Wiring)]
 pub struct App {
     pub ledgers: Machines<Ledger>,
+    pub jobs: Machines<Job>,
     pub turns: Machines<Turn>,
     pub calls: Machines<Call>,
     pub approvals: Machines<Approval>,
@@ -189,6 +241,11 @@ impl Wired<App> for Turn {
     type StartedBy = Outside;
     fn on_effect(&self, _id: &TurnId, out: &mut Outbox<App, Self>, effect: turn::Effect) {
         match effect {
+            turn::Effect::TurnEnded(_) => {
+                out.send::<Every<Call>>(call::Input::Cancel(call::Cancel));
+                out.emit(Output::Ended);
+            }
+            turn::Effect::EndedNote(_) => out.emit(Output::Note(7)),
             turn::Effect::Admit(admit) => out.spawn::<Call>(
                 admit.id,
                 call::State::Running(call::Running),
@@ -203,7 +260,7 @@ impl Wired<App> for Turn {
     }
 }
 
-#[derive(Clone, HoldsMachine)]
+#[derive(Clone, Debug, HoldsMachine)]
 #[machine(id = CallId)]
 pub struct Call {
     pub machine: Locked<call::Call>,
@@ -238,6 +295,44 @@ impl Wired<App> for Approval {
     }
 }
 
+#[derive(Clone, HoldsMachine)]
+#[machine(id = JobId)]
+pub struct Job {
+    pub machine: Locked<job::Job>,
+    pub handle: Option<u32>,
+}
+
+impl Wired<App> for Job {
+    type StartedBy = Outside;
+    fn on_effect(&self, id: &JobId, out: &mut Outbox<App, Self>, effect: job::Effect) {
+        match effect {
+            job::Effect::Launch(_) => out.emit(Output::Start(*id)),
+        }
+    }
+}
+
+/// What the app hands to the host.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Output {
+    Ended,
+    Note(u32),
+    Start(JobId),
+}
+
+/// Why a message found nobody; the host acts on `code`.
+#[derive(Debug)]
+pub enum Missing {
+    Call,
+}
+
+impl Code for Missing {
+    fn code(&self) -> &'static str {
+        match self {
+            Missing::Call => "call_missing",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Event {
     Begin(TurnId),
@@ -245,13 +340,130 @@ pub enum Event {
     BeginSwapped(TurnId),
     Restore(TurnId, turn::State),
     OpenLedger(LedgerId, Books),
+    Batch(Vec<Event>),
+    Request(TurnId, CallId),
+    End(TurnId),
+    Finish(CallId),
+    FinishOrReport(CallId),
+    Grant(CallId),
+    Cancel(CallId),
+    CancelAllThenFinish(CallId),
+    CancelAll,
+    Title(CallId, String),
+    PutInAnotherMachine(CallId),
+    PutInAnotherStruct(CallId, Call),
+    TradeMachines(CallId),
+    Say(u32, u32),
+    Book(LedgerId),
+    NewJob(JobId),
+    Launch(JobId),
+    Started(JobId, u32),
 }
 
 impl Door for App {
     type Event = Event;
-    type Out = ();
+    type Out = Output;
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
         match event {
+            Event::Batch(events) => {
+                for event in events {
+                    App::door(out, event);
+                }
+            }
+            Event::Request(turn, id) => out.send_to::<Turn>(
+                turn,
+                turn::Input::Request(turn::Request {
+                    id,
+                    title: "t".into(),
+                    parent: None,
+                }),
+                Gone::Ignore("no such turn"),
+            ),
+            Event::End(id) => out.send_to::<Turn>(
+                id,
+                turn::Input::End(turn::End),
+                Gone::Ignore("no such turn"),
+            ),
+            Event::Finish(id) => out.send_to::<Call>(
+                id,
+                call::Input::Finish(call::Finish),
+                Gone::Ignore("call removed before its retry"),
+            ),
+            Event::FinishOrReport(id) => out.send_to::<Call>(
+                id,
+                call::Input::Finish(call::Finish),
+                Gone::Report(&Missing::Call),
+            ),
+            Event::Grant(id) => out.send_to::<Call>(
+                id,
+                call::Input::Granted(call::Granted),
+                Gone::Ignore("no such call"),
+            ),
+            Event::Cancel(id) => out.send_to::<Call>(
+                id,
+                call::Input::Cancel(call::Cancel),
+                Gone::Ignore("no such call"),
+            ),
+            Event::CancelAll => out.send::<Every<Call>>(call::Input::Cancel(call::Cancel)),
+            Event::CancelAllThenFinish(id) => {
+                out.send::<Every<Call>>(call::Input::Cancel(call::Cancel));
+                out.send_to::<Call>(
+                    id,
+                    call::Input::Finish(call::Finish),
+                    Gone::Ignore("no such call"),
+                );
+            }
+            Event::Title(id, title) => {
+                out.edit::<Call>(id, Gone::Ignore("the call is gone"), move |call| {
+                    call.title = title
+                })
+            }
+            Event::PutInAnotherMachine(id) => {
+                out.edit::<Call>(id, Gone::Ignore("the call is gone"), |call| {
+                    call.machine = Locked::at(call::State::Finished(call::Finished), NoShared)
+                })
+            }
+            Event::PutInAnotherStruct(id, other) => {
+                out.edit::<Call>(id, Gone::Ignore("the call is gone"), move |call| {
+                    *call = other
+                })
+            }
+            Event::TradeMachines(id) => {
+                out.edit::<Call>(id, Gone::Ignore("the call is gone"), |call| {
+                    let mut mine = Locked::at(call::State::Finished(call::Finished), NoShared);
+                    core::mem::swap(&mut call.machine, &mut mine);
+                })
+            }
+            Event::Say(first, second) => {
+                out.emit(Output::Note(first));
+                out.emit(Output::Note(second));
+            }
+            Event::Book(id) => out.send_to::<Ledger>(
+                id,
+                ledger::Input::Book(ledger::Book),
+                Gone::Ignore("no such ledger"),
+            ),
+            Event::NewJob(id) => {
+                out.spawn::<Job>(id, job::State::Queued(job::Queued), NoShared, |machine| {
+                    Job {
+                        machine,
+                        handle: None,
+                    }
+                })
+            }
+            Event::Launch(id) => {
+                out.send_to::<Job>(id, job::Input::Go(job::Go), Gone::Ignore("no such job"))
+            }
+            Event::Started(id, handle) => {
+                out.edit::<Job>(id, Gone::Ignore("no such job"), move |job| {
+                    job.handle = Some(handle)
+                });
+                out.send_to::<Job>(
+                    id,
+                    job::Input::Started(job::Started),
+                    Gone::Ignore("no such job"),
+                );
+            }
             Event::Begin(id) => {
                 out.spawn::<Turn>(id, turn::State::Open(turn::Open), NoShared, |machine| {
                     Turn { machine }

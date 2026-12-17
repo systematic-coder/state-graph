@@ -1,0 +1,342 @@
+//! Effects become messages: sending, editing, emitting, and what the report lists.
+
+use crate::support::*;
+use state_graph_wiring::*;
+
+fn call_state(program: &Program<App>, id: u32) -> &call::State {
+    match program.app().calls.get(&CallId(id)) {
+        Some(call) => call.machine().get().state(),
+        None => panic!("no call {id}"),
+    }
+}
+
+fn turn_state(program: &Program<App>, id: u32) -> &turn::State {
+    match program.app().turns.get(&TurnId(id)) {
+        Some(turn) => turn.machine().get().state(),
+        None => panic!("no turn {id}"),
+    }
+}
+
+fn running() -> call::State {
+    call::State::Running(call::Running)
+}
+
+fn cancelled() -> call::State {
+    call::State::Cancelled(call::Cancelled)
+}
+
+/// A turn 1 with one call for each given id, all running.
+fn turn_with_calls(calls: &[u32]) -> Program<App> {
+    let mut program = Program::<App>::new();
+    let _ = program.send(Event::Begin(TurnId(1)));
+    let requests = calls
+        .iter()
+        .map(|id| Event::Request(TurnId(1), CallId(*id)))
+        .collect::<Vec<_>>();
+    let report = program.send_all(requests);
+    assert_eq!(report.added::<Call>().len(), calls.len());
+    program
+}
+
+#[test]
+fn ending_a_turn_cancels_every_call() {
+    let mut program = turn_with_calls(&[1, 2, 3]);
+    let report = program.send(Event::End(TurnId(1)));
+    for id in 1..=3 {
+        assert_eq!(call_state(&program, id), &cancelled());
+    }
+    assert_eq!(report.moved::<Call>(), [CallId(1), CallId(2), CallId(3)]);
+    assert_eq!(report.moved::<Turn>(), [TurnId(1)]);
+}
+
+#[test]
+fn every_reaches_a_machine_whose_start_was_already_waiting() {
+    let mut program = turn_with_calls(&[1]);
+    let report = program.send(Event::Batch(vec![
+        Event::Request(TurnId(1), CallId(2)),
+        Event::End(TurnId(1)),
+    ]));
+    assert_eq!(call_state(&program, 1), &cancelled());
+    assert_eq!(call_state(&program, 2), &cancelled());
+    assert_eq!(report.moved::<Call>(), [CallId(1), CallId(2)]);
+}
+
+#[test]
+fn a_message_sent_after_every_arrives_after_it() {
+    let mut program = turn_with_calls(&[1]);
+    let report = program.send(Event::CancelAllThenFinish(CallId(1)));
+    // Cancel first, so the finish that follows finds a call that is already over.
+    assert_eq!(call_state(&program, 1), &cancelled());
+    assert_eq!(report.moved::<Call>(), [CallId(1)]);
+}
+
+#[test]
+fn every_with_no_machines_does_nothing() {
+    let mut program = Program::<App>::new();
+    let _ = program.send(Event::Begin(TurnId(1)));
+    let report = program.send(Event::End(TurnId(1)));
+    assert!(report.moved::<Call>().is_empty());
+    assert!(report.gone::<Call>().is_empty());
+    assert!(report.ignored::<Call>().is_empty());
+    // the end itself, and the one `send` that turned into no messages
+    assert_eq!(report.steps, 2);
+}
+
+#[test]
+fn the_door_can_send_to_every_machine() {
+    let mut program = turn_with_calls(&[1, 2]);
+    let report = program.send(Event::CancelAll);
+    assert_eq!(call_state(&program, 1), &cancelled());
+    assert_eq!(call_state(&program, 2), &cancelled());
+    assert_eq!(report.moved::<Call>(), [CallId(1), CallId(2)]);
+    assert!(report.moved::<Turn>().is_empty());
+}
+
+#[test]
+fn a_message_to_a_missing_target_is_ignored_with_its_reason() {
+    let mut program = turn_with_calls(&[1]);
+    let report = program.send(Event::Finish(CallId(9)));
+    assert_eq!(
+        report.ignored::<Call>(),
+        [(Some(CallId(9)), "call removed before its retry")]
+    );
+    assert!(report.moved::<Call>().is_empty());
+    assert!(report.gone::<Call>().is_empty());
+}
+
+#[test]
+fn a_message_to_a_missing_target_can_be_reported_as_a_code() {
+    let mut program = turn_with_calls(&[1]);
+    let report = program.send(Event::FinishOrReport(CallId(9)));
+    let codes = report
+        .gone::<Call>()
+        .iter()
+        .map(|(id, code)| (*id, code.code()))
+        .collect::<Vec<_>>();
+    assert_eq!(codes, [(Some(CallId(9)), "call_missing")]);
+    assert!(report.ignored::<Call>().is_empty());
+}
+
+#[test]
+fn an_edit_of_a_missing_struct_follows_its_gone() {
+    let mut program = turn_with_calls(&[1]);
+    let report = program.send(Event::Title(CallId(7), "x".into()));
+    assert_eq!(
+        report.ignored::<Call>(),
+        [(Some(CallId(7)), "the call is gone")]
+    );
+    assert!(report.edited::<Call>().is_empty());
+}
+
+#[test]
+fn the_effects_of_one_move_are_routed_in_reaction_order() {
+    let mut program = turn_with_calls(&[]);
+    let report = program.send(Event::End(TurnId(1)));
+    // `turn_ended` is declared before `ended_note`.
+    assert_eq!(report.out, [Output::Ended, Output::Note(7)]);
+}
+
+#[test]
+fn a_refused_input_is_reported_with_the_machines_own_code() {
+    let mut program = turn_with_calls(&[1]);
+    let report = program.send(Event::Grant(CallId(1)));
+    assert_eq!(report.refused::<Call>(), [(CallId(1), "not_asking")]);
+    assert!(report.moved::<Call>().is_empty());
+    assert_eq!(call_state(&program, 1), &running());
+}
+
+#[test]
+fn an_unchanged_answer_changes_nothing_and_is_not_listed() {
+    let mut program = turn_with_calls(&[1]);
+    let _ = program.send(Event::Cancel(CallId(1)));
+    let report = program.send(Event::Cancel(CallId(1)));
+    assert!(report.moved::<Call>().is_empty());
+    assert!(report.refused::<Call>().is_empty());
+    assert!(report.ignored::<Call>().is_empty());
+    assert_eq!(call_state(&program, 1), &cancelled());
+}
+
+#[test]
+fn a_move_that_only_changes_shared_data_counts_as_a_change() {
+    let (mut program, _) = Program::<App>::restored(|out| {
+        out.restore::<Ledger>(
+            LedgerId(1),
+            Ledger {
+                machine: Locked::at(ledger::State::Open(ledger::Open), Books { entries: 0 }),
+            },
+        );
+    });
+    let report = program.send(Event::Book(LedgerId(1)));
+    assert_eq!(report.moved::<Ledger>(), [LedgerId(1)]);
+    let entries = program
+        .app()
+        .ledgers
+        .get(&LedgerId(1))
+        .map(|ledger| ledger.machine().get().shared().map(|books| books.entries));
+    assert_eq!(entries, Some(Some(1)));
+}
+
+#[test]
+fn edit_changes_data_and_lists_edited_not_moved() {
+    let mut program = turn_with_calls(&[3]);
+    let report = program.send(Event::Title(CallId(3), "x".into()));
+    assert_eq!(report.edited::<Call>(), [CallId(3)]);
+    assert!(report.moved::<Call>().is_empty());
+    let title = program
+        .app()
+        .calls
+        .get(&CallId(3))
+        .map(|call| call.title.clone());
+    assert_eq!(title.as_deref(), Some("x"));
+}
+
+#[test]
+fn edit_cannot_swap_in_another_machine() {
+    let mut program = turn_with_calls(&[1]);
+    let other = call_in(call::State::Finished(call::Finished), "other", None);
+    let report = program.send_all([
+        Event::PutInAnotherMachine(CallId(1)),
+        Event::PutInAnotherStruct(CallId(1), other),
+        Event::TradeMachines(CallId(1)),
+    ]);
+    assert_eq!(report.edited::<Call>(), [CallId(1), CallId(1), CallId(1)]);
+    assert_eq!(call_state(&program, 1), &running());
+    assert!(report.moved::<Call>().is_empty());
+    // the struct's data is what the closure left; only the machine is the program's
+    let title = program
+        .app()
+        .calls
+        .get(&CallId(1))
+        .map(|call| call.title.clone());
+    assert_eq!(title.as_deref(), Some("other"));
+}
+
+#[test]
+fn emit_collects_outputs_in_the_order_they_were_pushed() {
+    let mut program = turn_with_calls(&[]);
+    let report = program.send(Event::Batch(vec![Event::Say(1, 2), Event::End(TurnId(1))]));
+    assert_eq!(
+        report.out,
+        [
+            Output::Note(1),
+            Output::Note(2),
+            Output::Ended,
+            Output::Note(7)
+        ]
+    );
+}
+
+#[test]
+fn an_effect_can_emit_and_the_host_answers_through_the_door() {
+    let mut program = Program::<App>::new();
+    let _ = program.send(Event::NewJob(JobId(1)));
+    let first = program.send(Event::Launch(JobId(1)));
+    assert_eq!(first.out, [Output::Start(JobId(1))]);
+    assert_eq!(first.moved::<Job>(), [JobId(1)]);
+
+    let second = program.send(Event::Started(JobId(1), 42));
+    assert_eq!(second.edited::<Job>(), [JobId(1)]);
+    assert_eq!(second.moved::<Job>(), [JobId(1)]);
+    let job = program.app().jobs.get(&JobId(1));
+    assert_eq!(job.and_then(|job| job.handle), Some(42));
+    assert!(
+        job.is_some_and(|job| job.machine().get().state() == &job::State::Running(job::Running))
+    );
+}
+
+#[test]
+fn the_second_event_of_send_all_sees_what_the_first_one_caused() {
+    let mut program = Program::<App>::new();
+    let _ = program.send(Event::Begin(TurnId(1)));
+    // The request starts call 1 only when its round is over, so the finish must come in a
+    // later round to find it.
+    let report = program.send_all([
+        Event::Request(TurnId(1), CallId(1)),
+        Event::Finish(CallId(1)),
+    ]);
+    assert_eq!(report.added::<Call>(), [CallId(1)]);
+    assert_eq!(report.moved::<Call>(), [CallId(1)]);
+    assert!(report.ignored::<Call>().is_empty());
+    assert_eq!(
+        call_state(&program, 1),
+        &call::State::Finished(call::Finished)
+    );
+
+    // In one round the same two events miss: the finish runs before the call exists.
+    let mut program = Program::<App>::new();
+    let _ = program.send(Event::Begin(TurnId(1)));
+    let report = program.send(Event::Batch(vec![
+        Event::Request(TurnId(1), CallId(1)),
+        Event::Finish(CallId(1)),
+    ]));
+    assert_eq!(report.ignored::<Call>().len(), 1);
+    assert_eq!(call_state(&program, 1), &running());
+}
+
+#[test]
+fn stepping_a_machine_in_a_clone_leaves_the_original_alone() {
+    let original = turn_with_calls(&[1, 2]);
+    let mut copy = original.clone();
+    let report = copy.send(Event::End(TurnId(1)));
+    assert_eq!(report.moved::<Call>(), [CallId(1), CallId(2)]);
+    assert_eq!(call_state(&copy, 1), &cancelled());
+    assert_eq!(turn_state(&copy, 1), &turn::State::Ending(turn::Ending));
+
+    assert_eq!(call_state(&original, 1), &running());
+    assert_eq!(call_state(&original, 2), &running());
+    assert_eq!(turn_state(&original, 1), &turn::State::Open(turn::Open));
+
+    // and the other way round
+    let mut original = original;
+    let _ = original.send(Event::Cancel(CallId(2)));
+    assert_eq!(call_state(&original, 2), &cancelled());
+    assert_eq!(call_state(&copy, 2), &cancelled());
+    let _ = copy.send(Event::Begin(TurnId(5)));
+    assert!(!original.app().turns.contains(&TurnId(5)));
+}
+
+#[test]
+fn restoring_a_machine_runs_no_effect() {
+    let mut program = turn_with_calls(&[1]);
+    // A turn put back in `Ending` is not a turn that has just ended: nothing cancels the call.
+    let report = program.send(Event::Restore(TurnId(2), turn::State::Ending(turn::Ending)));
+    assert_eq!(report.restored::<Turn>(), [TurnId(2)]);
+    assert!(report.out.is_empty());
+    assert!(report.moved::<Call>().is_empty());
+    assert_eq!(call_state(&program, 1), &running());
+    assert_eq!(report.steps, 1);
+
+    // The same state reached by an input does run the effects.
+    let report = program.send(Event::End(TurnId(1)));
+    assert_eq!(report.moved::<Call>(), [CallId(1)]);
+    assert_eq!(report.out, [Output::Ended, Output::Note(7)]);
+}
+
+#[test]
+fn a_started_machine_runs_no_effect_either() {
+    let mut program = Program::<App>::new();
+    let report = program.send(Event::NewJob(JobId(1)));
+    assert!(report.out.is_empty());
+    assert_eq!(report.steps, 1);
+}
+
+#[test]
+fn the_report_prints_what_it_listed() {
+    let mut program = turn_with_calls(&[1]);
+    let report = program.send(Event::Batch(vec![
+        Event::Finish(CallId(9)),
+        Event::FinishOrReport(CallId(8)),
+        Event::Title(CallId(1), "x".into()),
+        Event::Cancel(CallId(1)),
+    ]));
+    let text = format!("{report:?}");
+    for word in [
+        "ignored",
+        "gone",
+        "edited",
+        "moved",
+        "gone: [(Some(CallId(8))",
+    ] {
+        assert!(text.contains(word), "{word} missing from {text}");
+    }
+}

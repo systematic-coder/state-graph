@@ -15,6 +15,14 @@ impl<M: Machine> Locked<M> {
         Self(Arc::new(Running::new(state, shared)))
     }
 
+    /// Only `deliver` calls this.
+    pub(crate) fn step(&mut self) -> &mut Running<M>
+    where
+        Running<M>: Clone,
+    {
+        Arc::make_mut(&mut self.0)
+    }
+
     /// The machine, for reading.
     pub fn get(&self) -> &Running<M> {
         &self.0

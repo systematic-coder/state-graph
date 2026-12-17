@@ -1,0 +1,25 @@
+error[E0277]: `edit` and `restore` exist only at the door: emit an output, and let the door do it when the host answers
+  --> tests/errors/17_edit_from_an_effect.rs:51:40
+   |
+51 |             Effect::Switched(_) => out.edit::<Room>(1, Gone::Ignore("no such room"), |_| ()),
+   |                                        ^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::__private::AtTheDoor` is not implemented for `Room`
+  --> tests/errors/17_edit_from_an_effect.rs:32:1
+   |
+32 | struct Room {
+   | ^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::AtTheDoor` is implemented for `state_graph_wiring::Outside`
+  --> src/which.rs
+   |
+   | impl AtTheDoor for Outside {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `state_graph_wiring::Outbox::<A, Me>::edit`
+  --> src/outbox.rs
+   |
+   | impl<A: Door, Me: Who> Outbox<A, Me> {
+...
+   |     pub fn edit<T>(&mut self, id: T::Id, gone: Gone, change: impl FnOnce(&mut T) + 'static)
+...
+   |         Me: AtTheDoor,
+   |             ^^^^^^^^^ required by this bound in `Outbox::<A, Me>::edit`

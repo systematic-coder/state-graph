@@ -95,8 +95,8 @@ Words used in the code, the README and the diagrams.
 - **Wired**: the trait one machine struct implements to say what starts it
   (`StartedBy`) and what it does on its effects (`on_effect`) and on ending
   (`on_end`).
-- **Door**: the trait of the app that turns each event from outside into starts and
-  restores, and names what the app hands back (`Out`).
+- **Door**: the trait of the app that turns each event from outside into starts,
+  restores, messages and edits, and names what the app hands back (`Out`).
 - **Outside**: the marker for "started by an event from outside"; also the sender
   type of the door's outbox.
 - **Round**: one event run until nothing is left to do: the door, then the queue
@@ -104,3 +104,19 @@ Words used in the code, the README and the diagrams.
   `restored` one whose door is the closure that puts the saved machines back.
 - **Restore**: putting a saved machine back in any state, skipping the start rules
   and running no effect. Only the door's outbox can do it.
+- **Message**: one input for one machine, made from an effect (or from the door) with
+  `send` or `send_to`. It runs when the round reaches it in the queue.
+- **Every**: the word for "every machine of this type", as in `send::<Every<Call>>(input)`.
+  The machines are picked when the `send` is reached in the queue, so a machine whose
+  start is already waiting gets the message too.
+- **Gone**: what a message or an edit does when its machine is not there:
+  `Ignore("why")`, listed in `ignored`, or `Report(&code)`, listed in `gone` with the
+  code itself. There is no default: the sender always says.
+- **Code**: a value (usually an enum of the app) that a host or a test acts on; the
+  report holds the value, not text.
+- **Edit**: changing the data beside a machine, never the machine. Only an event at the
+  door may do it (`out.edit::<T>(id, gone, change)`).
+- **Emit**: handing an output of type `Door::Out` to the outside. The report returns
+  the outputs in the order they were pushed.
+- **Queue step**: one item of the queue run: a start, a restore, an edit, a message
+  to one id, a `send` itself, and each message it turned into. `Report::steps` counts them.

@@ -85,8 +85,8 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
   type whose effect starts it) and `on_effect`, which gets the machine's id, an outbox
   and the effect. `on_end` has a default that does nothing.
 - `impl Door for App`: `Event` is what enters the app, and `door` turns it into starts and
-  restores. `Out` is the type of `Report::out`, the list of what the app hands back; nothing
-  writes to it yet.
+  restores, messages and edits. `Out` is the type of `Report::out`, the list of what the app
+  hands back.
 
 ## Starting and restoring machines
 
@@ -102,13 +102,185 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
 - `Locked::at(state, shared)` builds a machine in any state, for tests of plain
   functions. A `Locked` can be read (`get`) and never stepped by outside code.
 
+## One machine tells another
+
+An effect of one machine becomes an input of another through the outbox that `on_effect`
+gets. Here closing an order cancels every parcel:
+
+```rust
+use state_graph::NoShared;
+use state_graph_wiring::*;
+
+mod order {
+    state_graph::machine! {
+        name: Order;
+        refusals: "app.order";
+        derive: Debug, Clone, PartialEq;
+
+        states { Open, Closed }
+        inputs { Close }
+        reactions { closed -> OrderClosed; }
+
+        start: Open;
+        final: [Closed];
+
+        transitions {
+            Open + Close => Closed;
+            Closed + Close => unchanged("already closed");
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct OrderClosed;
+
+    fn closed(change: &Change<'_>) -> Vec<OrderClosed> {
+        match change.new {
+            State::Closed(_) => vec![OrderClosed],
+            State::Open(_) => vec![],
+        }
+    }
+}
+
+mod parcel {
+    state_graph::machine! {
+        name: Parcel;
+        refusals: "app.parcel";
+        derive: Debug, Clone, PartialEq;
+
+        states { Packed, Cancelled }
+        inputs { Cancel }
+
+        start: Packed;
+        final: [Cancelled];
+
+        transitions {
+            Packed + Cancel => Cancelled;
+            Cancelled + Cancel => unchanged("already cancelled");
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct OrderId(u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct ParcelId(u32);
+
+#[derive(HoldsMachine)]
+#[machine(id = OrderId)]
+struct Order {
+    machine: Locked<order::Order>,
+}
+
+#[derive(HoldsMachine)]
+#[machine(id = ParcelId)]
+struct Parcel {
+    machine: Locked<parcel::Parcel>,
+}
+
+#[derive(Default, Wiring)]
+struct App {
+    orders: Machines<Order>,
+    parcels: Machines<Parcel>,
+}
+
+impl Wired<App> for Order {
+    type StartedBy = Outside;
+    fn on_effect(&self, _id: &OrderId, out: &mut Outbox<App, Self>, effect: order::Effect) {
+        match effect {
+            // every parcel, whoever started it, and also one whose start is still waiting
+            order::Effect::OrderClosed(_) => {
+                out.send::<Every<Parcel>>(parcel::Input::Cancel(parcel::Cancel))
+            }
+        }
+    }
+}
+
+impl Wired<App> for Parcel {
+    type StartedBy = Outside;
+    fn on_effect(&self, _id: &ParcelId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+enum Event {
+    Open(OrderId),
+    Pack(ParcelId),
+    Close(OrderId),
+}
+
+impl Door for App {
+    type Event = Event;
+    type Out = ();
+    fn door(out: &mut Outbox<App, Outside>, event: Event) {
+        match event {
+            Event::Open(id) => {
+                out.spawn::<Order>(id, order::State::Open(order::Open), NoShared, |machine| Order { machine })
+            }
+            Event::Pack(id) => {
+                out.spawn::<Parcel>(id, parcel::State::Packed(parcel::Packed), NoShared, |machine| Parcel { machine })
+            }
+            // a message to one id says what to do when that id is not there
+            Event::Close(id) => out.send_to::<Order>(
+                id,
+                order::Input::Close(order::Close),
+                Gone::Ignore("the order was removed"),
+            ),
+        }
+    }
+}
+
+let mut program = Program::<App>::new();
+let _ = program.send_all([Event::Open(OrderId(1)), Event::Pack(ParcelId(1)), Event::Pack(ParcelId(2))]);
+let report = program.send(Event::Close(OrderId(1)));
+assert_eq!(report.moved::<Order>(), [OrderId(1)]);
+assert_eq!(report.moved::<Parcel>(), [ParcelId(1), ParcelId(2)]);
+let parcel = program.app().parcels.get(&ParcelId(1));
+assert!(parcel.is_some_and(|p| p.machine().get().state() == &parcel::State::Cancelled(parcel::Cancelled)));
+```
+
+## Sending, editing and handing out
+
+All of these are methods of the outbox. An outbox only collects: the round runs what it
+collected, in the order it was pushed, after what is already waiting.
+
+- `out.send::<Every<T>>(input)` sends one input to every machine of type `T`. The machines
+  are picked when the `send` is reached in the queue, not when it is written, so a
+  machine whose start is already waiting gets the message too. The messages it turns into
+  run before anything pushed after it. `Every` cannot be missing, so `send` takes no `Gone`.
+  `send::<T>` with a plain type does not compile: the build says to use `Every<..>` or
+  `send_to`.
+- `out.send_to::<T>(id, input, gone)` sends to the machine whose id you hold. If it is not
+  there, `gone` says what happens: `Gone::Ignore("why")` is listed in `report.ignored::<T>()`
+  with the reason; `Gone::Report(&code)` is listed in `report.gone::<T>()` with the code
+  itself (a value of your own type that implements `Code`), so a host acts on a value and
+  never on text. There is no default.
+- `out.edit::<T>(id, gone, |t| ..)` changes the data beside a machine, never the machine:
+  the program puts its own machine back after the closure, so a closure cannot swap one in
+  or step it. Only the door's outbox has `edit` and `restore`. A machine whose effect has
+  to change data emits an output, the host answers with a new event at the door, and the
+  door function edits and sends. Edited structs are listed in `report.edited::<T>()`.
+- `out.emit(output)` hands a `Door::Out` to the outside; `report.out` has them in the
+  order they were pushed. All three outboxes (the door's, `on_effect`'s and `on_end`'s) can
+  send to an id and emit.
+- A machine that cannot take the input says so itself: the report lists it in
+  `refused::<T>()` with the machine's own code, and nothing changes. An input the machine
+  answers with `unchanged` is not listed anywhere. A machine counts as moved
+  (`report.moved::<T>()`) only if its state or its shared data differs afterwards.
+- The effects of one move are handled in the order the machine's reactions are declared,
+  each with its own outbox.
+- A machine whose `Given` is not `NoGiven` cannot be wired: a step needs the facts and
+  nothing can supply them. The build says so with rustc's own text.
+
 ## Rounds and reports
 
 A round is one event run until nothing is left to do. `send(event)` runs one round and
-`send_all(events)` runs one round per event, in turn. Each call returns one `Report`
-that holds the typed lists of what happened (`added::<T>()`, `restored::<T>()`,
-`refused::<T>()`) and the outputs in `out`. A `Program` and a `Report` can move to
-another thread.
+`send_all(events)` runs one round per event, in turn, so the second event sees everything
+the first one caused. To put several things in one round, handle them in one door call.
+Each call returns one `Report` that holds the typed lists of what happened (`added::<T>()`,
+`restored::<T>()`, `refused::<T>()`, `moved::<T>()`, `edited::<T>()`, `ignored::<T>()`,
+`gone::<T>()`), the outputs in `out`, and `steps`, the number of queue items that ran. A
+`Program` and a `Report` can move to another thread. A program can be cloned when the app
+can; stepping one copy leaves the other as it was.
 
 ## Ids
 

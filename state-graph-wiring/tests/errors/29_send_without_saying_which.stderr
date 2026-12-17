@@ -1,0 +1,44 @@
+error[E0277]: `Room` does not say which machine: use `Every<..>`, or `send_to` with the id you hold
+  --> tests/errors/29_send_without_saying_which.rs:51:40
+   |
+51 |             Effect::Switched(_) => out.send::<Room>(Input::Flip(Flip)),
+   |                                        ^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::__private::Which<App, Room>` is not implemented for `Room`
+  --> tests/errors/29_send_without_saying_which.rs:32:1
+   |
+32 | struct Room {
+   | ^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::Which<A, Me>` is implemented for `Every<T>`
+  --> src/which.rs
+   |
+   | impl<A: Door + Store<T>, T: Wired<A>, Me: Who> Which<A, Me> for Every<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: `Room` cannot be used with `send`
+  --> tests/errors/29_send_without_saying_which.rs:51:47
+   |
+51 |             Effect::Switched(_) => out.send::<Room>(Input::Flip(Flip)),
+   |                                        ----   ^^^^ unsatisfied trait bound
+   |                                        |
+   |                                        required by a bound introduced by this call
+   |
+help: the trait `state_graph_wiring::__private::NeverMissing<App, Room>` is not implemented for `Room`
+  --> tests/errors/29_send_without_saying_which.rs:32:1
+   |
+32 | struct Room {
+   | ^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::NeverMissing<A, Me>` is implemented for `Every<T>`
+  --> src/which.rs
+   |
+   | impl<A: Door + Store<T>, T: Wired<A>, Me: Who> NeverMissing<A, Me> for Every<T> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `state_graph_wiring::Outbox::<A, Me>::send`
+  --> src/outbox.rs
+   |
+   | impl<A: Door, Me: Who> Outbox<A, Me> {
+...
+   |     pub fn send<S>(&mut self, input: InputOf<S::T>)
+   |     where
+   |         S: NeverMissing<A, Me>,
+   |            ^^^^^^^^^^^^^^^^^^^ required by this bound in `Outbox::<A, Me>::send`

@@ -2,7 +2,7 @@ use crate::{HoldsMachine, Machines, Outside};
 use alloc::vec::Vec;
 use core::any::TypeId;
 use core::fmt::Debug;
-use state_graph::{Machine, Running};
+use state_graph::{Machine, NoGiven, Running};
 
 /// What an id must be: ordered for a fixed iteration order, and safe to move between threads.
 pub trait IdKind: Ord + Clone + Debug + Send + Sync + 'static {}
@@ -10,13 +10,25 @@ impl<T: Ord + Clone + Debug + Send + Sync + 'static> IdKind for T {}
 
 /// Compares two machines by state and shared data. It is one trait because a bound on
 /// `SharedNow` written in a generic signature does not reach callers.
-pub trait CanWire: Machine<State: Clone + PartialEq + 'static, Shared: 'static> + 'static {
+pub trait CanWire:
+    Machine<
+        State: Clone + PartialEq + 'static,
+        Shared: 'static,
+        Input: Clone + Debug + 'static,
+        Given = NoGiven,
+    > + 'static
+{
     fn same(a: &Running<Self>, b: &Running<Self>) -> bool;
 }
 
 impl<M> CanWire for M
 where
-    M: Machine<State: Clone + PartialEq + 'static, Shared: 'static, Input: Clone + Debug> + 'static,
+    M: Machine<
+            State: Clone + PartialEq + 'static,
+            Shared: 'static,
+            Input: Clone + Debug + 'static,
+            Given = NoGiven,
+        > + 'static,
     for<'a> M::SharedNow<'a>: PartialEq,
 {
     fn same(a: &Running<M>, b: &Running<M>) -> bool {

@@ -1,7 +1,7 @@
 use crate::private::Store;
 use crate::round::Core;
 use crate::versions::{Stamp, Versions};
-use crate::{Door, HoldsMachine, Wired};
+use crate::{Door, HoldsMachine, Locked, Wired};
 use alloc::collections::BTreeMap;
 
 /// Every wired struct of type `T`, by id. Having this field in the app struct is what makes
@@ -73,6 +73,34 @@ impl<T: HoldsMachine> Machines<T> {
     #[doc(hidden)]
     pub fn data_stamp(&self, id: &T::Id) -> Option<Stamp> {
         self.entries.get(id).map(|entry| entry.data)
+    }
+
+    pub(crate) fn machine_mut(&mut self, id: &T::Id) -> Option<&mut Locked<T::Machine>> {
+        let entry = self.entries.get_mut(id)?;
+        Some(entry.value.__derive_only_locked_mut())
+    }
+
+    pub(crate) fn machine_changed(&mut self, versions: &mut Versions, id: &T::Id) {
+        if let Some(entry) = self.entries.get_mut(id) {
+            entry.machine = versions.stamp();
+        }
+    }
+
+    /// Runs the closure on the struct and puts the program's own machine back.
+    pub(crate) fn edit(
+        &mut self,
+        versions: &mut Versions,
+        id: &T::Id,
+        change: impl FnOnce(&mut T),
+    ) -> bool {
+        let Some(entry) = self.entries.get_mut(id) else {
+            return false;
+        };
+        let mine = entry.value.machine().clone();
+        change(&mut entry.value);
+        *entry.value.__derive_only_locked_mut() = mine;
+        entry.data = versions.stamp();
+        true
     }
 
     fn insert(&mut self, versions: &mut Versions, id: T::Id, value: T) {

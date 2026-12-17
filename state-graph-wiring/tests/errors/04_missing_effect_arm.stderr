@@ -1,0 +1,35 @@
+error[E0004]: non-exhaustive patterns: `Effect::Switched(_)` not covered
+  --> tests/errors/04_missing_effect_arm.rs:50:15
+   |
+50 |         match effect {}
+   |               ^^^^^^ pattern `Effect::Switched(_)` not covered
+   |
+note: `Effect` defined here
+  --> tests/errors/04_missing_effect_arm.rs:3:1
+   |
+ 3 | / state_graph::machine! {
+ 4 | |     name: Lamp;
+ 5 | |     refusals: "errors.lamp";
+ 6 | |     derive: Debug, Clone, PartialEq;
+ 7 | |
+ 8 | |     states { Off, On }
+ 9 | |     inputs { Flip }
+10 | |     reactions { switched -> Switched; }
+   | |                             -------- not covered
+11 | |     start: Off;
+12 | |     final: [On];
+13 | |
+14 | |     transitions {
+15 | |         Off + Flip => On;
+16 | |         On + Flip => unchanged("already on");
+17 | |     }
+18 | | }
+   | |_^
+   = note: the matched value is of type `Effect`
+   = note: this error originates in the macro `state_graph::machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+   |
+50 ~         match effect {
+51 +             Effect::Switched(_) => todo!(),
+52 ~         }
+   |

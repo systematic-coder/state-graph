@@ -1,13 +1,15 @@
+use crate::deliver::message;
 use crate::machines::add;
 use crate::private::{MayStart, Store};
 use crate::round::Core;
-use crate::{Door, HoldsMachine, Locked, Outside, Wired};
+use crate::which::{AtTheDoor, NeverMissing, Who};
+use crate::{Door, Gone, HoldsMachine, Locked, Wired};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
-use core::marker::PhantomData;
 use state_graph::Machine;
 
 type StateOf<T> = <<T as HoldsMachine>::Machine as Machine>::State;
+pub(crate) type InputOf<T> = <<T as HoldsMachine>::Machine as Machine>::Input;
 type SharedOf<T> = <<T as HoldsMachine>::Machine as Machine>::Shared;
 
 /// One thing a handler asked for, run when the round reaches it.
@@ -15,21 +17,52 @@ pub(crate) type Item<A> = Box<dyn FnOnce(&mut A, &mut Core<'_, A>)>;
 
 /// What a handler pushes into: starts and restores. `Me` is who is pushing: it decides what may
 /// be started.
-pub struct Outbox<A: Door, Me> {
+pub struct Outbox<A: Door, Me: Who> {
     items: Vec<Item<A>>,
-    me: PhantomData<fn() -> Me>,
+    out: Vec<A::Out>,
+    me: Me::MyId,
 }
 
-impl<A: Door, Me> Outbox<A, Me> {
-    pub(crate) fn new() -> Self {
+impl<A: Door, Me: Who> Outbox<A, Me> {
+    pub(crate) fn new(me: Me::MyId) -> Self {
         Self {
             items: Vec::new(),
-            me: PhantomData,
+            out: Vec::new(),
+            me,
         }
     }
 
-    pub(crate) fn into_items(self) -> Vec<Item<A>> {
-        self.items
+    pub(crate) fn into_parts(self) -> (Vec<Item<A>>, Vec<A::Out>) {
+        (self.items, self.out)
+    }
+
+    /// One input to machines that cannot be missing: `out.send::<Every<Call>>(input)`.
+    pub fn send<S>(&mut self, input: InputOf<S::T>)
+    where
+        S: NeverMissing<A, Me>,
+        A: Store<S::T>,
+    {
+        let me = self.me.clone();
+        self.items.push(Box::new(move |app, core| {
+            for id in S::ids(app, &me).into_iter().rev() {
+                core.queue
+                    .push_front(message::<A, S::T>(id, input.clone(), None));
+            }
+        }));
+    }
+
+    /// One input to the machine with this id.
+    pub fn send_to<T>(&mut self, id: T::Id, input: InputOf<T>, gone: Gone)
+    where
+        T: Wired<A>,
+        A: Store<T>,
+    {
+        self.items.push(message::<A, T>(id, input, Some(gone)));
+    }
+
+    /// Hands an output to the outside world.
+    pub fn emit(&mut self, out: A::Out) {
+        self.out.push(out);
     }
 
     /// Starts a machine of type `T`. Allowed only where `Me` is what `T` is `StartedBy`. The
@@ -61,15 +94,30 @@ impl<A: Door, Me> Outbox<A, Me> {
             add(app, core, id, value);
         }));
     }
-}
 
-impl<A: Door> Outbox<A, Outside> {
+    /// Changes the data beside a machine, never the machine.
+    pub fn edit<T>(&mut self, id: T::Id, gone: Gone, change: impl FnOnce(&mut T) + 'static)
+    where
+        T: Wired<A>,
+        A: Store<T>,
+        Me: AtTheDoor,
+    {
+        self.items.push(Box::new(move |app, core| {
+            if app.store_mut().edit(core.versions, &id, change) {
+                core.report.lists_mut::<T>().edited.push(id);
+            } else {
+                core.report.missing::<T>(id, gone);
+            }
+        }));
+    }
+
     /// Puts back a machine that was saved, in any state. It skips the start rules and runs no
     /// effect. A taken id is refused and reported as `duplicate`.
     pub fn restore<T>(&mut self, id: T::Id, value: T)
     where
         T: Wired<A>,
         A: Store<T>,
+        Me: AtTheDoor,
     {
         self.items.push(Box::new(move |app, core| {
             if add(app, core, id.clone(), value) {
