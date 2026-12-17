@@ -73,7 +73,9 @@ see `state-graph-wiring`.
   `Input` enums and each row's result enum. Without it nothing is derived, so
   `assert_eq!` on a `Step` needs `Debug, PartialEq`. Refusal enums always derive
   `Debug, Clone, Copy, PartialEq, Eq`.
-- `start` is the first state, `final` lists states with no way out. The build
+- `start` is the first state, `final` lists states with no way out. Write names only,
+  also for a state that carries data (`start: Running;` for `Running { kind: Kind }`):
+  the data is given when the machine is started. The build
   fails on unreachable states and dead ends; `reach_final;` and `acyclic;` add
   checks. There are no wildcard rows.
 
@@ -120,9 +122,10 @@ fn matches_request(
 }
 ```
 
-- It takes the old state and the input by reference, and the shared data as
-  `&mut` when the machine declares any. To build a target from state data, clone
-  what it needs.
+- It takes the old state and the input by reference. When the machine declares
+  shared data, every row function takes it after them, also one that does not use
+  it (name it `_books`): as `&mut`, or as `&` in the one case under "Shared data".
+  To build a target from state data, clone what it needs.
 - It returns one of the row's declared targets, or one of its declared refusals
   (each row has its own result and refusal types, such as `SendingAnswer` and
   `SendingAnswerRefusal`, so an undeclared target or reason does not compile).

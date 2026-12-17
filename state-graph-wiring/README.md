@@ -213,8 +213,10 @@ without the word in `Needs`, does nothing.
 `Event` is what enters the app, `Out` is what the app hands back, and `door` turns one event into
 starts, messages, edits and restores. It sees the event and the outbox, not the machines.
 
-A start, `out.spawn::<T>(id, state, shared, make)`, takes the machine's start state. `make` builds
-the struct around the `Locked` it is given. A start runs no effect. To begin work at once, start
+A start, `out.spawn::<T>(id, state, shared, make)`, takes the machine's start state, with any data
+it carries (`job::State::Running(job::Running { kind })`). `shared` is the first shared data, or
+`state_graph::NoShared` for a machine without any. `make` builds the struct around the `Locked` it
+is given. A start runs no effect. To begin work at once, start
 the machine and send its first input in the same door call: the message runs after the start, and
 the effect of that move runs.
 
@@ -239,7 +241,8 @@ another thread. The lists of a report are slices:
 | `broken::<T>()` | `Option<T::Id>` | a `send` that found nobody: the sender was started without what it needs, or the target started later in the same round |
 | `each_changed::<C>()` | the id of `C::Of` | rows to draw again (step 8) |
 
-The id is `None` for a message to `Unique` or `Parent` that found nobody. An input that the machine
+In `ignored`, `gone` and `broken` the id is `None` for a message to `Unique` or `Parent` that found
+nobody, and always there for `send_to` and `edit`. An input that the machine
 answers with `unchanged` is in no list. A move to the same state runs its effects and is in
 `moved` only when the state or the shared data differs.
 
