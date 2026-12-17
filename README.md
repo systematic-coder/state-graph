@@ -481,7 +481,8 @@ Shut + Lock -> Open: OpenAnnounced
 Each line lists the combinations of effects that one step produced, separated by
 ` | `. Inside a combination the effects are in reaction order, each once. A
 combination found by several samples appears once, and the order of the samples
-does not matter. This line says that `Record` and `After` happen together, or
+does not matter. An effect a step returns twice is shown once, since the number often
+depends on the sample. This line says that `Record` and `After` happen together, or
 `Record` and `Complete` do, and never all three:
 
 ```text
@@ -492,6 +493,10 @@ Idle + Finish -> Done: (no effects) | Record
 The second form is a row where some samples cause nothing: `(no effects)` comes
 first. When no sample causes anything the line reads `(moved, no effects)`, with the
 `no_effects` reason if the row has one.
+
+The file shows only what the samples produced: two effects listed as alternatives may
+still happen together for an input nobody sampled, so add a sample for each case that
+matters.
 
 A stale or missing file is rewritten and the test fails, as with the diagram.
 The test also fails when:
@@ -505,19 +510,27 @@ The test also fails when:
   `S + I -> unchanged: sample + input, ...`);
 - a sample came out `unchanged` but its function changed the shared working copy.
 
-The effects test runs the reactions on unchanged answers too, with `new` the same as
-`old` (and `new_shared` the same as `old_shared`), and they must return nothing
-there. A reaction that looks only at the event and the old state has to check that
-something changed, for example `change.old != change.new`.
-
 The effects test also guards `unchanged` rows. For every sample that came out
 unchanged it runs the reactions on a change where `new` is `old` and `new_shared`
-is `old_shared`; if a reaction returns anything, the test fails and names the
-reaction: the row should have named its state. A row that says `unchanged` and
-that no sample reached fails too. So an `unchanged` row needs samples that carry
-the data a reaction would react to (a tray with two open items, not only an empty
-one). The guard cannot see a wrong `unchanged` answer when a reaction compares
-old and new; the list of unchanged samples in the file shows it.
+is `old_shared`, and they must return nothing there; if one returns anything, the
+test fails and names the reaction: the row should have named its state. A row that
+says `unchanged` and that no sample reached fails too. So an `unchanged` row needs
+samples that carry the data a reaction would react to (a tray with two open items,
+not only an empty one).
+
+A reaction that looks only at the event and the old state must therefore check what
+changed: the state, the shared data, or both. Checking the state alone would miss a
+move that changes only shared data (a `same` group function). With shared data and no
+`except` states, `new_shared` is a `&Shared`:
+
+```ignore
+if change.old != change.new || change.old_shared != change.new_shared { .. }
+```
+
+When some states are listed in `except`, `new_shared` is an `Option<&Shared>`, so
+compare it with `Some(change.old_shared) != change.new_shared`. The guard cannot see a
+wrong `unchanged` answer when a reaction compares old and new; the list of unchanged
+samples in the file shows it.
 
 The file lists effect names, not what is inside them. A reaction that returns the
 right effect with the wrong content leaves the file unchanged, so test the content

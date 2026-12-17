@@ -1,0 +1,2 @@
+A + Go -> B: Tick
+B + Go -> A: Tick

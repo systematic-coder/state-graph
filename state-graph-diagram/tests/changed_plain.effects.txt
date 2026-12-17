@@ -1,0 +1,6 @@
+Open + Note -> Open: Changed
+Shut + Note -> Shut: Changed
+Open + Close -> Shut: Changed
+Shut + Close -> Open: Changed
+Open + Hum: unchanged("a hum changes nothing")
+Shut + Hum: unchanged("a hum changes nothing")
