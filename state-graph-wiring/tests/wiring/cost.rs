@@ -128,7 +128,7 @@ fn time_per_event() {
         let _ = program.send(Event::Title(CallId(7), text.clone()));
     }
     let both = started.elapsed();
-    println!("10,000 events, two values that read every call: {both:?}");
+    println!("10,000 events, all values and rows of the app worked out: {both:?}");
     // the same events at a call that is not there change nothing, so no value is worked out
     let started = std::time::Instant::now();
     for _ in 0..10_000 {

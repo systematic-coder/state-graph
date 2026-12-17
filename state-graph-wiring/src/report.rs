@@ -1,3 +1,4 @@
+use crate::compute::HasComputedEach;
 use crate::limits::short_name;
 use crate::{Code, ComputeEach, Door, Gone, HoldsMachine, Wired};
 use alloc::boxed::Box;
@@ -227,7 +228,10 @@ impl<A: Door> Report<A> {
     /// at the start of the call, and that are still there, in id order. A machine added in this
     /// call is listed even when its id was used before and the value came out the same. A
     /// machine that went away is in `removed` and has no value.
-    pub fn each_changed<C: ComputeEach<A>>(&self) -> &[<C::Of as HoldsMachine>::Id] {
+    pub fn each_changed<C: ComputeEach<A>>(&self) -> &[<C::Of as HoldsMachine>::Id]
+    where
+        A: HasComputedEach<C>,
+    {
         let wanted = TypeId::of::<C>();
         let Some((_, list)) = self.each.iter().find(|(id, _)| *id == wanted) else {
             return &[];

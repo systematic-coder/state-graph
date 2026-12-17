@@ -56,6 +56,26 @@ pub struct App {
     beacons: Machines<Beacon>,
     gates: Machines<Gate>,
     flags: ComputedEach<Flag>,
+    lit_lamps: ComputedEach<by_lamp::Lit>,
+}
+
+mod by_lamp {
+    use super::*;
+    /// It has the short name of a value of the whole app.
+    pub struct Lit;
+    macro_rules! lit {
+        ($($app:ident)+) => {$(
+            impl ComputeEach<$app> for Lit {
+                type Of = Lamp;
+                type Reads = SameId<Lamp>;
+                type Out = bool;
+                fn compute(_: &LampId, lamp: &Lamp) -> bool {
+                    is_on(&lamp.machine)
+                }
+            }
+        )+};
+    }
+    lit!(App RowsOnly);
 }
 
 fn is_on(machine: &Locked<lamp::Lamp>) -> bool {
@@ -163,8 +183,8 @@ impl Compute<App> for Summary {
 }
 
 macro_rules! lives_always {
-    ($($name:ident)+) => {$(
-        impl Wired<App> for $name {
+    ($app:ident: $($name:ident)+) => {$(
+        impl Wired<$app> for $name {
             type Needs = Nothing;
             fn lives_while(&self, (): ()) -> bool {
                 true
@@ -173,7 +193,7 @@ macro_rules! lives_always {
             fn on_effect(
                 &self,
                 _: &LampId,
-                _: &mut Outbox<App, Self>,
+                _: &mut Outbox<$app, Self>,
                 effect: state_graph::NoEffect,
             ) {
                 match effect {}
@@ -181,7 +201,21 @@ macro_rules! lives_always {
         }
     )+};
 }
-lives_always!(Lamp Beacon Gate);
+lives_always!(App: Lamp Beacon Gate);
+lives_always!(RowsOnly: Lamp);
+
+/// An app with a value of each machine and no value of the whole app.
+#[derive(Default, Wiring)]
+pub struct RowsOnly {
+    lamps: Machines<Lamp>,
+    lit: ComputedEach<by_lamp::Lit>,
+}
+
+impl Door for RowsOnly {
+    type Event = ();
+    type Out = ();
+    fn door(_: &mut Outbox<RowsOnly, Outside>, (): ()) {}
+}
 
 #[derive(Debug)]
 pub enum Event {
@@ -287,4 +321,27 @@ fn a_value_of_each_machine_gets_every_read_of_its_tuple() {
         text.contains("reads (SameId<Lamp>, MayBeMissing<Unique<Gate>>, Computed<Count<"),
         "{text}"
     );
+}
+
+#[test]
+fn a_value_of_each_machine_and_a_whole_app_value_with_one_short_name_can_be_told_apart() {
+    let mut program = Program::<App>::new();
+    let report = program.send_all([Event::Lamp(1), Event::Beacon(1)]);
+    let text = format!("{report:?}");
+    assert!(text.contains("by_lamp::Lit: [LampId(1)]"), "{text}");
+    assert!(
+        report
+            .computed_changed
+            .iter()
+            .any(|name| name.ends_with("value_names::Lit")),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_picture_of_an_app_with_only_values_of_each_machine_says_compute_is_not_shown() {
+    let text = Program::<RowsOnly>::picture().text();
+    assert!(text.contains("values of each machine\n  Lit"), "{text}");
+    assert!(!text.contains("\nvalues\n"), "{text}");
+    assert!(text.contains("what `compute` works out"), "{text}");
 }

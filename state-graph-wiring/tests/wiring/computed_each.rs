@@ -142,6 +142,34 @@ fn an_id_used_again_in_one_call_gets_a_fresh_value_and_is_listed() {
 }
 
 #[test]
+fn a_screen_that_erases_before_it_draws_shows_every_row() {
+    let mut program = started(2);
+    let mut screen: std::collections::BTreeMap<CallId, View> = program
+        .values_of::<CallView>()
+        .map(|(id, row)| (*id, row.clone()))
+        .collect();
+    // call 2 goes away for good; call 1 goes away and its id is used again
+    let report = program.send_all([
+        Event::End(TurnId(1)),
+        Event::CloseTurn(TurnId(1)),
+        Event::Begin(TurnId(2)),
+        Event::Request(TurnId(2), CallId(1)),
+    ]);
+    for id in report.removed::<Call>() {
+        screen.remove(id);
+    }
+    for id in report.each_changed::<CallView>() {
+        if let Some(row) = program.value_of::<CallView>(id) {
+            screen.insert(*id, row.clone());
+        }
+    }
+    let shown: Vec<_> = screen.iter().collect();
+    let held: Vec<_> = program.values_of::<CallView>().collect();
+    assert_eq!(shown, held);
+    assert_eq!(held.len(), 1);
+}
+
+#[test]
 fn a_row_can_read_a_value_and_comes_after_it() {
     let mut program = started(3);
     let report = program.send(Event::Request(TurnId(1), CallId(4)));
@@ -241,9 +269,27 @@ fn a_stop_refreshes_the_rows_to_match_the_machines_as_left() {
 }
 
 #[test]
+fn a_row_that_changed_before_a_stop_is_new_and_listed() {
+    let mut program = started(1);
+    program.cap_steps(0);
+    let report = program.send_all([
+        Event::Title(CallId(1), "before the stop".into()),
+        Event::Request(TurnId(1), CallId(2)),
+    ]);
+    assert!(report.stopped.is_some(), "{report:?}");
+    assert_eq!(report.each_changed::<CallView>(), [CallId(1)]);
+    assert_eq!(
+        program.value_of::<CallView>(&CallId(1)),
+        Some(&row("before the stop", true, false))
+    );
+}
+
+#[test]
 fn the_report_shows_the_changed_rows() {
     let mut program = started(2);
     let report = program.send(Event::Title(CallId(2), "x".into()));
     let text = format!("{report:?}");
     assert!(text.contains("CallView: [CallId(2)]"), "{text}");
+    // no row of `Crowd` changed, so there is no line for it
+    assert!(!text.contains("Crowd"), "{text}");
 }

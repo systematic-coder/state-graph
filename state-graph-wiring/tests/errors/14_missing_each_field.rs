@@ -62,6 +62,8 @@ impl ComputeEach<App> for HallRow {
 }
 
 fn main() {
-    let program = Program::<App>::new();
+    let mut program = Program::<App>::new();
     let _ = program.value_of::<HallRow>(&HallId(1));
+    let report = program.send(());
+    let _ = report.each_changed::<HallRow>();
 }

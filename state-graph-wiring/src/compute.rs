@@ -13,13 +13,16 @@ use crate::read::{merge, Dep, Deps, Kind, Needable, Read, SameIdType};
 use crate::which::Who;
 use crate::{Door, Every, HoldsMachine, Machines, Outside, Parent, SameId, Unique, Wired};
 use alloc::boxed::Box;
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use core::any::Any;
 use core::fmt::Debug;
 use core::marker::PhantomData;
 
 /// A fact about the whole app, worked out from machines and other values.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a value of the whole app `{A}`: write `impl Compute<{A}> for {Self}`, or, when it has `impl ComputeEach<{A}>`, use `ComputedEach<{Self}>`, `value_of` and `values_of`"
+)]
 pub trait Compute<A: Door>: 'static {
     /// What it reads: `Every<T>`, `MayBeMissing<Unique<T>>`, `Computed<Other>`, or two to four
     /// of them in a tuple. It cannot read anything else, so it cannot read a clock.
@@ -33,6 +36,9 @@ pub trait Compute<A: Door>: 'static {
 
 /// A fact about each machine of one type, worked out from that machine and from what else it
 /// reads.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a value for each machine of `{A}`: write `impl ComputeEach<{A}> for {Self}`, or, when it has `impl Compute<{A}>`, use `Computed<{Self}>` and `value`"
+)]
 pub trait ComputeEach<A: Door>: 'static {
     /// The machine type that has one value each.
     type Of: Wired<A>;
@@ -153,7 +159,7 @@ pub trait ValueRead<A, Me: Who> {
 /// A reader that may find nothing, for `MayBeMissing`.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot stand inside `MayBeMissing`",
-    label = "only `Unique<..>` can"
+    label = "only `Unique<..>` can, and in a value of each machine `SameId<..>` too; `Every<..>` and `Computed<..>` are always there, so write them bare"
 )]
 pub trait Maybe<A, Me: Who> {
     const DEPS: Deps = [None; 4];
@@ -175,12 +181,6 @@ pub trait WrapIt<R> {}
     message = "`{R}` cannot stand in `Reads`, nor inside `MayBeMissing`: a value is not a machine and has no parent; read the machines with `Every<..>`, or the machine of a value of each with `SameId<..>`"
 )]
 pub trait NoParentHere<R> {}
-
-/// Never implemented, and asked of `()`, so that rustc shows this sentence and not the root's: the sentence for `SameId` in `Reads`.
-#[diagnostic::on_unimplemented(
-    message = "`{R}` cannot stand in `Reads`: a value belongs to the whole app and has no id of its own; read the machines with `Every<..>`"
-)]
-pub trait NoSameIdHere<R> {}
 
 /// Never implemented, and asked of `()`, so that rustc shows this sentence and not the root's: the sentence for a value of each machine in `Reads`.
 #[diagnostic::on_unimplemented(
@@ -400,22 +400,6 @@ where
     }
 }
 
-impl<A, T: 'static> Maybe<A, Outside> for SameId<T>
-where
-    (): NoSameIdHere<Self>,
-{
-    type Item<'a>
-        = &'a T
-    where
-        A: 'a;
-    fn fetch<'a>(_: &ValueCtx<'a, A>, _: &()) -> Option<&'a T> {
-        None
-    }
-    fn word() -> (&'static str, &'static str) {
-        ("SameId", "")
-    }
-}
-
 impl<A, Me: Who, C: 'static> ValueRead<A, Me> for ComputedEach<C>
 where
     (): NoEachInReads<Self>,
@@ -577,12 +561,13 @@ pub(crate) fn refresh<A: Door + HasComputed<C>, C: Compute<A>>(
 }
 
 /// Works the values of one `ComputeEach` out again for every machine that is there, keeps them,
-/// and appends to `changed` the ids that are in `added` and still there, and those whose output
-/// differs from the old one, each once, in id order.
+/// and appends to `changed`, in id order, the ids that had no value and those whose output
+/// differs from the old one. The values of `removed`, the machines that went away in this call,
+/// are dropped first, so an id that was used again counts as one that had no value.
 pub(crate) fn refresh_each<A, C>(
     app: &A,
     values: &mut Values,
-    added: &[<C::Of as HoldsMachine>::Id],
+    removed: &[<C::Of as HoldsMachine>::Id],
     changed: &mut Vec<<C::Of as HoldsMachine>::Id>,
 ) where
     A: Door + HasComputedEach<C> + Store<C::Of>,
@@ -591,21 +576,17 @@ pub(crate) fn refresh_each<A, C>(
     let at = <A as HasComputedEach<C>>::AT;
     let mut kept: BTreeMap<<C::Of as HoldsMachine>::Id, C::Out> =
         values.take(at).unwrap_or_default();
-    let store = <A as Store<C::Of>>::store(app);
-    kept.retain(|id, _| store.get(id).is_some());
-    let added: BTreeSet<&<C::Of as HoldsMachine>::Id> = added.iter().collect();
+    for id in removed {
+        kept.remove(id);
+    }
     let ctx = ValueCtx {
         app,
         values: &*values,
     };
-    for (id, _) in store.iter() {
+    for (id, _) in <A as Store<C::Of>>::store(app).iter() {
         let out = C::compute(id, <C::Reads as ValueRead<A, C::Of>>::fetch(&ctx, id));
         match kept.get_mut(id) {
-            Some(old) if *old == out => {
-                if added.contains(id) {
-                    changed.push(id.clone());
-                }
-            }
+            Some(old) if *old == out => {}
             Some(old) => {
                 *old = out;
                 changed.push(id.clone());

@@ -18,3 +18,24 @@ note: required by a bound in `state_graph_wiring::Program::<A>::value_of`
 ...
    |         A: HasComputedEach<C>,
    |            ^^^^^^^^^^^^^^^^^^ required by this bound in `Program::<A>::value_of`
+
+error[E0277]: the app struct `App` does not list `ComputedEach<HallRow>`: add a field `name: ComputedEach<HallRow>`
+  --> tests/errors/14_missing_each_field.rs:68:20
+   |
+68 |     let _ = report.each_changed::<HallRow>();
+   |                    ^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::__private::HasComputedEach<HallRow>` is not implemented for `App`
+  --> tests/errors/14_missing_each_field.rs:50:1
+   |
+50 | struct App {
+   | ^^^^^^^^^^
+note: required by a bound in `state_graph_wiring::Report::<A>::each_changed`
+  --> src/report.rs
+   |
+   | impl<A: Door> Report<A> {
+...
+   |     pub fn each_changed<C: ComputeEach<A>>(&self) -> &[<C::Of as HoldsMachine>::Id]
+   |     where
+   |         A: HasComputedEach<C>,
+   |            ^^^^^^^^^^^^^^^^^^ required by this bound in `Report::<A>::each_changed`

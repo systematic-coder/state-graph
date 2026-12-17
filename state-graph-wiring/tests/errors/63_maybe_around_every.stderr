@@ -1,0 +1,79 @@
+error[E0277]: `state_graph_wiring::Every<Hall>` cannot stand inside `MayBeMissing`
+  --> tests/errors/63_maybe_around_every.rs:49:19
+   |
+49 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ only `Unique<..>` can, and in a value of each machine `SameId<..>` too; `Every<..>` and `Computed<..>` are always there, so write them bare
+   |
+   = help: the trait `state_graph_wiring::__private::Maybe<App, Hall>` is not implemented for `state_graph_wiring::Every<Hall>`
+help: the following other types implement trait `state_graph_wiring::__private::Maybe<A, Me>`
+  --> src/compute.rs
+   |
+   |   impl<A: Store<T>, T: HoldsMachine, Me: Who> Maybe<A, Me> for Unique<T> {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>`
+...
+   | / impl<A, Me: Who, T: 'static> Maybe<A, Me> for Parent<T>
+   | | where
+   | |     (): NoParentHere<Self>,
+   | |___________________________^ `Parent<T>`
+...
+   | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Maybe<A, Me> for SameId<T>
+   | | where
+   | |     T::Id: SameIdType<Me::Id>,
+   | |______________________________^ `SameId<T>`
+   = note: required for `state_graph_wiring::MayBeMissing<state_graph_wiring::Every<Hall>>` to implement `state_graph_wiring::__private::ValueRead<App, Hall>`
+   = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `state_graph_wiring::Every<Hall>` cannot stand inside `MayBeMissing`
+  --> tests/errors/63_maybe_around_every.rs:58:18
+   |
+58 |     type Reads = MayBeMissing<Every<Hall>>;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^ only `Unique<..>` can, and in a value of each machine `SameId<..>` too; `Every<..>` and `Computed<..>` are always there, so write them bare
+   |
+   = help: the trait `state_graph_wiring::__private::Maybe<App, Hall>` is not implemented for `state_graph_wiring::Every<Hall>`
+help: the following other types implement trait `state_graph_wiring::__private::Maybe<A, Me>`
+  --> src/compute.rs
+   |
+   |   impl<A: Store<T>, T: HoldsMachine, Me: Who> Maybe<A, Me> for Unique<T> {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>`
+...
+   | / impl<A, Me: Who, T: 'static> Maybe<A, Me> for Parent<T>
+   | | where
+   | |     (): NoParentHere<Self>,
+   | |___________________________^ `Parent<T>`
+...
+   | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Maybe<A, Me> for SameId<T>
+   | | where
+   | |     T::Id: SameIdType<Me::Id>,
+   | |______________________________^ `SameId<T>`
+   = note: required for `state_graph_wiring::MayBeMissing<state_graph_wiring::Every<Hall>>` to implement `state_graph_wiring::__private::ValueRead<App, Hall>`
+note: required by a bound in `state_graph_wiring::ComputeEach::Reads`
+  --> src/compute.rs
+   |
+   | pub trait ComputeEach<A: Door>: 'static {
+...
+   |     type Reads: ValueRead<A, Self::Of>;
+   |                 ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `ComputeEach::Reads`
+
+error[E0277]: `state_graph_wiring::Every<Hall>` cannot stand inside `MayBeMissing`
+  --> tests/errors/63_maybe_around_every.rs:60:5
+   |
+60 |     fn compute(_: &HallId, halls: Option<&Machines<Hall>>) -> usize {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ only `Unique<..>` can, and in a value of each machine `SameId<..>` too; `Every<..>` and `Computed<..>` are always there, so write them bare
+   |
+   = help: the trait `state_graph_wiring::__private::Maybe<App, Hall>` is not implemented for `state_graph_wiring::Every<Hall>`
+help: the following other types implement trait `state_graph_wiring::__private::Maybe<A, Me>`
+  --> src/compute.rs
+   |
+   |   impl<A: Store<T>, T: HoldsMachine, Me: Who> Maybe<A, Me> for Unique<T> {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>`
+...
+   | / impl<A, Me: Who, T: 'static> Maybe<A, Me> for Parent<T>
+   | | where
+   | |     (): NoParentHere<Self>,
+   | |___________________________^ `Parent<T>`
+...
+   | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Maybe<A, Me> for SameId<T>
+   | | where
+   | |     T::Id: SameIdType<Me::Id>,
+   | |______________________________^ `SameId<T>`
+   = note: required for `state_graph_wiring::MayBeMissing<state_graph_wiring::Every<Hall>>` to implement `state_graph_wiring::__private::ValueRead<App, Hall>`

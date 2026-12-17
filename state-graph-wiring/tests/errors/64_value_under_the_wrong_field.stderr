@@ -1,0 +1,87 @@
+error[E0277]: `HallCount` is not a value for each machine of `App`: write `impl ComputeEach<App> for HallCount`, or, when it has `impl Compute<App>`, use `Computed<HallCount>` and `value`
+  --> tests/errors/64_value_under_the_wrong_field.rs:54:25
+   |
+54 |     count: ComputedEach<HallCount>,
+   |                         ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::ComputeEach<App>` is not implemented for `HallCount`
+  --> tests/errors/64_value_under_the_wrong_field.rs:67:1
+   |
+67 | struct HallCount;
+   | ^^^^^^^^^^^^^^^^
+help: the trait `state_graph_wiring::ComputeEach<App>` is implemented for `HallRow`
+  --> tests/errors/64_value_under_the_wrong_field.rs:58:1
+   |
+58 | impl ComputeEach<App> for HallRow {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: `HallRow` is not a value of the whole app `App`: write `impl Compute<App> for HallRow`, or, when it has `impl ComputeEach<App>`, use `ComputedEach<HallRow>`, `value_of` and `values_of`
+  --> tests/errors/64_value_under_the_wrong_field.rs:53:20
+   |
+53 |     rows: Computed<HallRow>,
+   |                    ^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::Compute<App>` is not implemented for `HallRow`
+  --> tests/errors/64_value_under_the_wrong_field.rs:57:1
+   |
+57 | struct HallRow;
+   | ^^^^^^^^^^^^^^
+help: the trait `state_graph_wiring::Compute<App>` is implemented for `HallCount`
+  --> tests/errors/64_value_under_the_wrong_field.rs:68:1
+   |
+68 | impl Compute<App> for HallCount {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: `HallRow` is not a value of the whole app `App`: write `impl Compute<App> for HallRow`, or, when it has `impl ComputeEach<App>`, use `ComputedEach<HallRow>`, `value_of` and `values_of`
+  --> tests/errors/64_value_under_the_wrong_field.rs:53:20
+   |
+50 | #[derive(Default, Wiring)]
+   |                   ------ required by a bound introduced by this call
+...
+53 |     rows: Computed<HallRow>,
+   |                    ^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::Compute<App>` is not implemented for `HallRow`
+  --> tests/errors/64_value_under_the_wrong_field.rs:57:1
+   |
+57 | struct HallRow;
+   | ^^^^^^^^^^^^^^
+help: the trait `state_graph_wiring::Compute<App>` is implemented for `HallCount`
+  --> tests/errors/64_value_under_the_wrong_field.rs:68:1
+   |
+68 | impl Compute<App> for HallCount {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `state_graph_wiring::__private::Plan::<A>::value`
+  --> src/sweep.rs
+   |
+   | impl<A: Door> Plan<A> {
+...
+   |     pub fn value<C: Compute<A>>(mut self, level: usize) -> Self
+   |                     ^^^^^^^^^^ required by this bound in `Plan::<A>::value`
+
+error[E0277]: `HallCount` is not a value for each machine of `App`: write `impl ComputeEach<App> for HallCount`, or, when it has `impl Compute<App>`, use `Computed<HallCount>` and `value`
+  --> tests/errors/64_value_under_the_wrong_field.rs:54:25
+   |
+50 | #[derive(Default, Wiring)]
+   |                   ------ required by a bound introduced by this call
+...
+54 |     count: ComputedEach<HallCount>,
+   |                         ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::ComputeEach<App>` is not implemented for `HallCount`
+  --> tests/errors/64_value_under_the_wrong_field.rs:67:1
+   |
+67 | struct HallCount;
+   | ^^^^^^^^^^^^^^^^
+help: the trait `state_graph_wiring::ComputeEach<App>` is implemented for `HallRow`
+  --> tests/errors/64_value_under_the_wrong_field.rs:58:1
+   |
+58 | impl ComputeEach<App> for HallRow {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `state_graph_wiring::__private::Plan::<A>::each_value`
+  --> src/sweep.rs
+   |
+   | impl<A: Door> Plan<A> {
+...
+   |     pub fn each_value<C: ComputeEach<A>>(mut self) -> Self
+   |                          ^^^^^^^^^^^^^^ required by this bound in `Plan::<A>::each_value`

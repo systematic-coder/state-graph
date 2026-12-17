@@ -32,7 +32,7 @@ impl<A: Door + Default> Program<A> {
         let plan = Arc::new(A::__derive_only_plan());
         let app = A::default();
         let mut values = plan.empty_values();
-        plan.refresh_values(&app, &mut values, None);
+        plan.refresh_values(&app, &mut values, &mut Report::new());
         Self {
             app,
             values,
@@ -111,7 +111,7 @@ impl<A: Door> Program<A> {
     fn refresh(&mut self, report: &mut Report<A>) {
         if report.changed_machines() {
             self.plan
-                .refresh_values(&self.app, &mut self.values, Some(report));
+                .refresh_values(&self.app, &mut self.values, report);
         }
     }
 

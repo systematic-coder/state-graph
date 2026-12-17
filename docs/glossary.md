@@ -75,8 +75,8 @@ Words used in the code, the README and the diagrams.
   machine added in the call is always listed.
 - **Reads**: what a value looks at: `Every<T>`, `MayBeMissing<Unique<T>>`, `Computed<Other>`,
   or two to four of them in a tuple.
-- **MayBeMissing**: written around a reader in `Reads` that may find nothing (`Unique`); the
-  item is an `Option`.
+- **MayBeMissing**: written around a reader in `Reads` that may find nothing (`Unique`, and
+  `SameId` in a value of each machine); the item is an `Option`.
 - **computed_changed**: the report's list of values whose output at the end of the call differs
   from the output at its start, in the order they are worked out.
 - **no_effects**: a mark on a row that moves, `no_effects("why")`, promising that no

@@ -199,7 +199,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 let error = Error::new(
                     field.ty.span(),
                     format!(
-                        "the app struct may only hold Machines<..>, Computed<..> and ComputedEach<..> fields; field `{label}` is a `{shown}`"
+                        "the app struct may only hold Machines<..>, Computed<..> and ComputedEach<..> fields, under these names and not a renamed import or an alias; field `{label}` is a `{shown}`"
                     ),
                 );
                 match &mut errors {

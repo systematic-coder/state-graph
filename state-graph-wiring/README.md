@@ -899,8 +899,9 @@ the call is the whole list of events, so a value is worked out once however many
 holds.
 
 `report.computed_changed` lists, by name (the full path when two values share a name) and in
-the order values are worked out, the values whose output at the end of the call differs from the output at its start. A value that changed
-and changed back is not listed, nor is one that was worked out and came out the same.
+the order values are worked out, the values whose output at the end of the call differs from
+the output at its start. A value that changed and changed back is not listed, nor is one that
+was worked out and came out the same.
 
 What it costs: a value is worked out from scratch, so its cost is the cost of its `compute`
 (a value that reads `Every<Call>` goes over every call), once for each call that changed
@@ -1058,20 +1059,21 @@ there) or `program.values_of::<ThatStruct>()` for all rows in id order.
 - The cost is one `compute` for every machine of the type, for every call that changed
   anything, so a list of a thousand machines works a thousand rows out for each event, even
   when one row changed. With 1,000 calls, each row holding the call's title and whether its
-  approval is there, a release build took about 0.4 milliseconds per event that edits one
-  title when titles are 8 characters long, and about 0.6 milliseconds when they are 2,000
+  approval is there, a release build took about 0.3 milliseconds per event that edits one
+  title when titles are 8 characters long, and about 0.5 milliseconds when they are 2,000
   characters long, against 2 microseconds for an event that changes nothing. The work grows
   with the number of machines and the size of `Out`: keep `Out` small (an id, a flag, a short
   text), and keep what is large in the machine.
 - Many events at once, such as streamed text that comes in pieces, are best collected and handed
   over in one `send_all` for each frame that is drawn: the values and the rows are worked out
   once for the whole list, not once for each event. With 1,000 calls, 100 edits of one title
-  took about 39 milliseconds sent one at a time and about 0.6 milliseconds in one
+  took about 26 milliseconds sent one at a time and about 0.5 milliseconds in one
   `send_all`, in a release build. The events still run one after the other, each seeing what
   the one before did; only the values wait.
 
-A screen that draws a list draws again only the rows in `each_changed` and erases those in
-`removed`:
+A screen that draws a list first erases the rows in `removed` and then draws again those in
+`each_changed`. The order matters: an id that was used again in the call is in both lists, and
+its row is there. A screen that starts with a program from `restored` draws `values_of` once.
 
 ```rust
 use state_graph::NoShared;
@@ -1169,15 +1171,16 @@ let mut program = Program::<App>::new();
 
 let mut show = |program: &mut Program<App>, event: Event| -> usize {
     let report = program.send(event);
+    // first what went away, then what is new or differs: an id used again is in both lists
+    for id in report.removed::<Call>() {
+        screen.remove(id);
+    }
     let mut drawn = 0;
     for id in report.each_changed::<Row>() {
         if let Some(row) = program.value_of::<Row>(id) {
             screen.insert(*id, row.clone());
             drawn += 1;
         }
-    }
-    for id in report.removed::<Call>() {
-        screen.remove(id);
     }
     drawn
 };

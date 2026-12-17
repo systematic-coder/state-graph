@@ -137,7 +137,7 @@ impl<A: Door> Plan<A> {
             of: core::any::type_name::<C::Of>(),
             refresh: |app, values, report, name| {
                 let mut changed = Vec::new();
-                refresh_each::<A, C>(app, values, report.added::<C::Of>(), &mut changed);
+                refresh_each::<A, C>(app, values, report.removed::<C::Of>(), &mut changed);
                 report.keep_each_changed::<C>(name, changed);
             },
             reads: <C::Reads as ValueRead<A, C::Of>>::words,
@@ -170,27 +170,16 @@ impl<A: Door> Plan<A> {
     }
 
     /// Works every value out again, each after the values it reads, and the values of each
-    /// machine after them all. What changed goes into `report`, when there is one.
-    pub(crate) fn refresh_values(
-        &self,
-        app: &A,
-        values: &mut Values,
-        mut report: Option<&mut Report<A>>,
-    ) {
+    /// machine after them all. What changed goes into `report`.
+    pub(crate) fn refresh_values(&self, app: &A, values: &mut Values, report: &mut Report<A>) {
         for &at in &self.value_order {
             let ops = &self.values[at];
             if (ops.refresh)(app, values) {
-                if let Some(report) = report.as_mut() {
-                    report.computed_changed.push(self.value_name(ops.name));
-                }
+                report.computed_changed.push(self.value_name(ops.name));
             }
         }
         for ops in &self.each {
-            let name = self.value_name(ops.name);
-            match report.as_mut() {
-                Some(report) => (ops.refresh)(app, values, report, name),
-                None => (ops.refresh)(app, values, &mut Report::new(), name),
-            }
+            (ops.refresh)(app, values, report, self.value_name(ops.name));
         }
     }
 
