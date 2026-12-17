@@ -1,0 +1,5 @@
+error: generated name clash: `QueueUpRefusal` from function `other :: queue_up` is also made by function `queue_up`
+  --> tests/ui/group_functions_same_name.rs:22:50
+   |
+22 |         [A, B] + Poke => same | refused(full) by other::queue_up;
+   |                                                  ^^^^^

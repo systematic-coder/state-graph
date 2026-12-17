@@ -266,6 +266,16 @@ impl Parse for Alt {
             parenthesized!(body in input);
             // A reason may be a keyword (`refused(final)`), so read it with `parse_any`.
             let reason = Ident::parse_any(&body)?;
+            if body.peek(Token![,]) {
+                body.parse::<Token![,]>()?;
+                let message = match Ident::parse_any(&body) {
+                    Ok(second) => format!(
+                        "`refused(..)` takes one reason: write `refused({reason}) | refused({second})`"
+                    ),
+                    Err(_) => "`refused(..)` takes one reason: write one `refused(reason)` for each".to_string(),
+                };
+                return Err(Error::new(word.span(), message));
+            }
             if !body.is_empty() {
                 return Err(body.error("expected one refusal reason"));
             }

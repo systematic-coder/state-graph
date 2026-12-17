@@ -464,3 +464,189 @@ mod forms {
         }
     }
 }
+
+/// Brackets make a group function, also around one name: it takes the input, not the state.
+mod brackets_around_one_name {
+    use super::*;
+
+    machine! {
+        name: Lone;
+        refusals: "app.lone";
+        derive: Debug, Clone, PartialEq;
+
+        states { A, B { n: u8 } }
+        inputs { X, Y }
+
+        start: A;
+        final: [];
+
+        transitions {
+            [A] + X => B by to_b;
+            B + X => A;
+            A + Y => B by row_to_b;
+            B + Y => A;
+        }
+    }
+
+    fn to_b(_i: &X) -> Result<ToBResult, ToBRefusal> {
+        Ok(ToBResult::B(B { n: 4 }))
+    }
+
+    fn row_to_b(_s: &A, _i: &Y) -> Result<AY, AYRefusal> {
+        Ok(AY::B(B { n: 5 }))
+    }
+
+    #[test]
+    fn one_name_in_brackets_is_a_group_function_and_without_brackets_a_row_function() {
+        let step = Lone::transition(&State::A(A), &Input::X(X));
+        assert_eq!(step, state_graph::Step::Moved(State::B(B { n: 4 })));
+        let step = Lone::transition(&State::A(A), &Input::Y(Y));
+        assert_eq!(step, state_graph::Step::Moved(State::B(B { n: 5 })));
+    }
+}
+
+/// A group whose only answers are refusals may name a function, as a single row may.
+mod only_refusals {
+    use super::*;
+
+    machine! {
+        name: Closed;
+        refusals: "app.closed";
+        derive: Debug, Clone, PartialEq;
+
+        states { A, B }
+        inputs { Stop, Swap }
+
+        start: A;
+        final: [];
+
+        transitions {
+            [A, B] + Stop => refused(closed) by stop;
+            A + Swap => B;
+            B + Swap => A;
+        }
+    }
+
+    fn stop(_i: &Stop) -> Result<StopResult, StopRefusal> {
+        Err(StopRefusal::Closed)
+    }
+
+    #[test]
+    fn a_function_may_only_refuse() {
+        for state in [State::A(A), State::B(B)] {
+            let step = Closed::transition(&state, &Input::Stop(Stop));
+            assert_eq!(step, state_graph::Step::Refused(Refusal::Closed));
+        }
+    }
+}
+
+/// A state called `Same` does not clash with the `Same` answer of a group function.
+mod state_named_same {
+    use super::*;
+
+    machine! {
+        name: Named;
+        refusals: "app.named";
+        derive: Debug, Clone, PartialEq;
+
+        states { Same, Other }
+        inputs { Poke, Swap }
+
+        start: Same;
+        final: [];
+
+        transitions {
+            [Same, Other] + Poke => same | unchanged by poke;
+            [Same, Other] + Swap => Same | Other by swap;
+        }
+    }
+
+    fn poke(_i: &Poke) -> Result<PokeResult, PokeRefusal> {
+        Ok(PokeResult::Same)
+    }
+
+    fn swap(_i: &Swap) -> Result<SwapResult, SwapRefusal> {
+        Ok(SwapResult::Other(Other))
+    }
+
+    #[test]
+    fn the_answer_same_and_the_state_same_are_told_apart() {
+        let step = Named::transition(&State::Same(Same), &Input::Poke(Poke));
+        assert_eq!(step, state_graph::Step::Moved(State::Same(Same)));
+        let step = Named::transition(&State::Same(Same), &Input::Swap(Swap));
+        assert_eq!(step, state_graph::Step::Moved(State::Other(Other)));
+    }
+}
+
+/// A group function that can only stay returns `Result<(), ..>` and makes no result enum, so a
+/// state may carry the name that enum would have had.
+mod stay_only_makes_no_result_enum {
+    use super::*;
+
+    machine! {
+        name: Quiet;
+        refusals: "app.quiet";
+        derive: Debug, Clone, PartialEq;
+
+        states { A, QueueUpResult }
+        inputs { Queue, Swap }
+        shared: Facts;
+
+        start: A;
+        final: [];
+
+        transitions {
+            [A, QueueUpResult] + Queue => same | refused(full) by queue_up;
+            A + Swap => QueueUpResult;
+            QueueUpResult + Swap => A;
+        }
+    }
+
+    fn queue_up(_i: &Queue, _facts: &mut Facts) -> Result<(), QueueUpRefusal> {
+        Ok(())
+    }
+
+    #[test]
+    fn a_state_may_be_named_like_the_result_enum_a_stay_only_function_does_not_make() {
+        let step = Quiet::transition_with(
+            &State::A(A),
+            &mut Facts::default(),
+            &Input::Queue(Queue),
+            &state_graph::NoGiven,
+        );
+        assert_eq!(step, state_graph::Step::Moved(State::A(A)));
+    }
+}
+
+/// The result enum of a group function derives what the machine's `derive:` lists.
+mod result_enum_derives {
+    use super::*;
+
+    machine! {
+        name: Derived;
+        refusals: "app.derived";
+        derive: Debug, Clone, PartialEq;
+
+        states { A, B }
+        inputs { Pick }
+
+        start: A;
+        final: [];
+
+        transitions {
+            [A, B] + Pick => A | B | unchanged by pick;
+        }
+    }
+
+    fn pick(_i: &Pick) -> Result<PickResult, PickRefusal> {
+        Ok(PickResult::A(A))
+    }
+
+    #[test]
+    fn the_result_enum_is_debug_clone_and_eq() {
+        let answer = pick(&Pick).expect("an answer");
+        assert_eq!(answer.clone(), answer);
+        assert_eq!(format!("{answer:?}"), "A(A)");
+        assert_ne!(PickResult::Unchanged, answer);
+    }
+}

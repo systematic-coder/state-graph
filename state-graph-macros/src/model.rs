@@ -90,7 +90,7 @@ impl RowDecl {
 }
 
 /// The build error for `unchanged("why")` next to any other alternative or a function.
-pub const UNCHANGED_ALONE: &str = "a row that says `unchanged(\"why\")` has no target and no function: it changes nothing. Name the state instead if the row should move";
+pub const UNCHANGED_ALONE: &str = "`unchanged(\"why\")` is a whole row, with no other answer and no function. Next to other answers, write `unchanged` without a reason and let the function decide (`=> A | unchanged by f`); to move, name the state";
 
 /// Whether a row says `unchanged`, and in which form.
 #[derive(Debug, Clone)]

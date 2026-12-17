@@ -11,7 +11,7 @@ use syn::spanned::Spanned;
 use syn::Ident;
 
 /// Names the generated code uses for itself. A state, input or machine name may not be one.
-const RESERVED: [&str; 13] = [
+const RESERVED: [&str; 12] = [
     "State",
     "Input",
     "Effect",
@@ -22,7 +22,6 @@ const RESERVED: [&str; 13] = [
     "Step",
     "Machine",
     "Unchanged",
-    "Same",
     "same",
     "unchanged",
 ];

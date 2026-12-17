@@ -201,7 +201,8 @@ not depend on which state the machine is in, and a row of its own when it does.
 - The function takes the input, then the shared data when the machine declares
   any, then `&Given` when it declares any. It never sees the state, so a function
   that takes the state is one type error at its name. A row that needs its state is
-  written on its own.
+  written on its own. Brackets make a group function, also around one name:
+  `[A] + X => B by f` takes the input only, and `A + X => B by f` takes the state.
 - A group lists one or more targets, or `same`, and any `refused(..)` and
   `unchanged` with them. `same` with another target is a build error: list the
   states instead.
@@ -209,7 +210,9 @@ not depend on which state the machine is in, and a row of its own when it does.
   plus `Same` and `Unchanged` when the group lists them, and `UseKeyRefusal` has
   one variant per `refused(..)` code. When `same` is the only answer besides
   refusals the function returns `Result<(), QueueUpRefusal>` and has no result
-  type.
+  type. With no `refused(..)` in the group (`[A, B] + Note => same by bump;`) the
+  refusal type has no variants. A group whose only answers are refusals may name a
+  function too, as a single row may.
 - `same` names the state the machine is in. It is a move, so reactions run, even
   though the state did not change. A unit state is rebuilt; a state that carries
   data is cloned, so it must be `Clone`. `unchanged` is not a move: nothing runs
@@ -434,7 +437,7 @@ Showing + Refresh => Showing | unchanged by update;
   `"app.toggle"`. It needs two or more dot-separated segments of
   `[a-z][a-z0-9_]*`. Each reason adds one more segment.
 - Do not name a state or input `State`, `Input`, `Effect`, `Change`, `Shared`,
-  `Given`, `Refusal`, `Step`, `Machine`, `Unchanged`, `Same`, `same` or `unchanged`.
+  `Given`, `Refusal`, `Step`, `Machine`, `Unchanged`, `same` or `unchanged`.
 - The `GRAPH` constant keeps field and function text as the raw tokens you wrote.
   `Vec<u8>` appears as `Vec < u8 >`, and `a::b` as `a :: b`.
 
@@ -711,16 +714,29 @@ The test also fails when:
 - a moving row without the mark caused nothing in every sample (only checked when
   the machine lists reactions);
 - a row that can answer `unchanged` was never seen doing so (it prints
-  `S + I -> unchanged: sample + input, ...`);
+  `S + I -> unchanged: sample + input, ...`, or `S + I -> unchanged, without Effect: ...`
+  when a reaction would have produced `Effect` for a move);
 - a sample came out `unchanged` but its function changed the shared working copy.
 
-The effects test also guards `unchanged` rows. For every sample that came out
+The effects test also guards `unchanged("why")` rows. For every sample that came out
 unchanged it runs the reactions on a change where `new` is `old` and `new_shared`
 is `old_shared`, and they must return nothing there; if one returns anything, the
 test fails and names the reaction: the row should have named its state. A row that
-says `unchanged` and that no sample reached fails too. So an `unchanged` row needs
+says `unchanged("why")` and that no sample reached fails too. So such a row needs
 samples that carry the data a reaction would react to (a tray with two open items,
 not only an empty one).
+
+A row whose function chooses `unchanged` at run time (`| unchanged by f`, in a group
+or on its own) has already made that choice, so a reaction that looks only at the
+event is no failure there. The row's line says what the reactions would have produced
+for a move, so a reviewer sees it in the diff:
+
+```text
+Showing + Refresh -> unchanged, without ItemsFlushed: showing_0 + refresh
+```
+
+A row that no reaction would react to keeps the plain line
+`Showing + Refresh -> unchanged: showing_0 + refresh`.
 
 A reaction that looks only at the event and the old state must therefore check what
 changed: the state, the shared data, or both. Checking the state alone would miss a

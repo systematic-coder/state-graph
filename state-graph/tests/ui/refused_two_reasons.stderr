@@ -1,0 +1,5 @@
+error: `refused(..)` takes one reason: write `refused(r) | refused(q)`
+  --> tests/ui/refused_two_reasons.rs:15:18
+   |
+15 |         B + X => refused(r, q);
+   |                  ^^^^^^^

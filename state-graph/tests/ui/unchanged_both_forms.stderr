@@ -1,4 +1,4 @@
-error: a row that says `unchanged("why")` has no target and no function: it changes nothing. Name the state instead if the row should move
+error: `unchanged("why")` is a whole row, with no other answer and no function. Next to other answers, write `unchanged` without a reason and let the function decide (`=> A | unchanged by f`); to move, name the state
   --> tests/ui/unchanged_both_forms.rs:19:47
    |
 19 |         Gone + Refresh => unchanged("late") | unchanged by f;

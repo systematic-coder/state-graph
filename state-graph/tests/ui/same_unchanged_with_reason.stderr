@@ -1,0 +1,11 @@
+error: `unchanged("why")` is a whole row, with no other answer and no function. Next to other answers, write `unchanged` without a reason and let the function decide (`=> A | unchanged by f`); to move, name the state
+  --> tests/ui/same_unchanged_with_reason.rs:14:10
+   |
+14 |         [A, B] + X => same | unchanged("not ready") by f;
+   |          ^
+
+error: `unchanged("why")` is a whole row, with no other answer and no function. Next to other answers, write `unchanged` without a reason and let the function decide (`=> A | unchanged by f`); to move, name the state
+  --> tests/ui/same_unchanged_with_reason.rs:14:13
+   |
+14 |         [A, B] + X => same | unchanged("not ready") by f;
+   |             ^
