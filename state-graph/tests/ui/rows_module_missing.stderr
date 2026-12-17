@@ -1,0 +1,7 @@
+error[E0433]: cannot find module or crate `rows` in this scope
+  --> tests/ui/rows_module_missing.rs:14:38
+   |
+14 |         Editing + Edit => Editing by rows::edit;
+   |                                      ^^^^ use of unresolved module or unlinked crate `rows`
+   |
+   = help: if you wanted to use a crate named `rows`, use `cargo add rows` to add it to your `Cargo.toml`

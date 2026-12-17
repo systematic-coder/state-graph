@@ -235,6 +235,29 @@ Showing + Refresh => Showing | unchanged by update;
 - The `GRAPH` constant keeps field and function text as the raw tokens you wrote.
   `Vec<u8>` appears as `Vec < u8 >`, and `a::b` as `a :: b`.
 
+## A machine across several files
+
+The table stays in one `machine!` call, because the missing-row, reachability and
+dead-end checks need the whole table. Row functions are named by path, so they can
+live next to it. One module per machine:
+
+```text
+compose/
+  mod.rs        mod machine; mod rows; mod tests;  pub use machine::*;
+  machine.rs    use super::rows;  the machine! call, rows say `by rows::edit`
+  rows.rs       use super::*;     the row functions
+  reactions.rs  use super::*;     the reaction functions (`reactions { f -> T; }`)
+  tests.rs      use super::*;     the tests
+```
+
+`pub use machine::*` hands the generated types (`State`, `Input`, the row result
+enums, `Given`, `Effect`) to the sibling files, so `rows.rs` starts with
+`use super::*;`. Grouped rows keep the table short. In atc the table is about 130
+lines of 3,508, the row functions about 860 and the tests 2,095. `tests/split_machine.rs`
+builds this layout from real files. A path to a module that does not exist (`by rows::edit`
+with no `mod rows;`) fails the build with rustc's "cannot find module" error at the
+table line.
+
 ## The consumer pattern
 
 The library computes what one input does and returns it; it never carries
