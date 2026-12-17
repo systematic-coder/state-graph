@@ -166,6 +166,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 stores.push(quote! {
                     impl ::state_graph_wiring::__private::Store<#machine> for #app {
                         const ONLY_ONE: bool = <#app>::__DERIVE_ONLY_ONE[#index];
+                        type OnlyOne = ::state_graph_wiring::__private::Is<{ <#app>::__DERIVE_ONLY_ONE[#index] as u8 }>;
                         const AT: usize = #index;
                         fn store(&self) -> &::state_graph_wiring::Machines<#machine> {
                             &self.#member

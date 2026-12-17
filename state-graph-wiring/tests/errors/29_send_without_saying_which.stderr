@@ -20,8 +20,10 @@ help: the following other types implement trait `state_graph_wiring::__private::
    | |     T::Id: SameIdType<<Me::Me as HoldsMachine>::Id>,
    | |____________________________________________________^ `SameId<T>`
 ...
-   |   impl<A: Door + Store<T>, T: Wired<A>, Me: Who> Which<A, Me> for Unique<T> {
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>`
+   | / impl<A: Door + Store<T>, T: Wired<A>, Me: Who> Which<A, Me> for Unique<T>
+   | | where
+   | |     <A as Store<T>>::OnlyOne: OneIsKept<T>,
+   | |___________________________________________^ `Unique<T>`
 
 error[E0277]: `Room` cannot be used with `send`: if its machine may be missing, use `send_maybe` and say what happens when it is gone
   --> tests/errors/29_send_without_saying_which.rs:56:47
@@ -48,9 +50,11 @@ help: the following other types implement trait `state_graph_wiring::__private::
    | |     Me::SameIdNeeded: InNeeds<SameId<T>, Me>,
    | |_____________________________________________^ `SameId<T>`
 ...
-   | / impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> NeverMissing<A, Me> for Unique<T> where
-   | |     Me::Needed: InNeeds<Unique<T>, Me>
-   | |______________________________________^ `Unique<T>`
+   | / impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> NeverMissing<A, Me> for Unique<T>
+   | | where
+   | |     Me::Needed: InNeeds<Unique<T>, Me>,
+   | |     <A as Store<T>>::OnlyOne: OneIsKept<T>,
+   | |___________________________________________^ `Unique<T>`
 note: required by a bound in `state_graph_wiring::Outbox::<A, Me>::send`
   --> src/outbox.rs
    |

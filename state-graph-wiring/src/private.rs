@@ -41,6 +41,8 @@ where
 pub trait Store<T: HoldsMachine>: Sized {
     /// Whether some `Unique<T>` names this type, so that a second machine of it is refused.
     const ONLY_ONE: bool;
+    /// `Is<1>` when `ONLY_ONE`, so that a bound can ask for it.
+    type OnlyOne;
     /// Where `T` stands in the app's list of machine types: the number the needs table uses.
     const AT: usize;
     fn store(&self) -> &Machines<T>;

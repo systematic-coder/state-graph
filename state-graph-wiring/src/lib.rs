@@ -37,7 +37,8 @@ pub use wired::{Nothing, Outside, Wired, Wiring};
 #[doc(hidden)]
 pub mod __private {
     pub use crate::needs_table::{
-        levels, only_one, same_id_in, unique_in, Facts, InNeeds, Is, Node, NotInNeeds, UniqueFact,
+        levels, only_one, same_id_in, unique_in, Facts, InNeeds, Is, Node, NotInNeeds, OneIsKept,
+        UniqueFact,
     };
     pub use crate::private::{CanWire, IdKind, MayStart, Starter, Store};
     pub use crate::read::{Ctx, Dep, Deps, Kind, Needable, Read, SameIdType};

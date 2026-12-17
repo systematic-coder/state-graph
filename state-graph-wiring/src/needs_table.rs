@@ -121,3 +121,12 @@ impl<S, Me> InNeeds<S, Me> for Is<1> {}
 )]
 pub trait NotInNeeds<S, Me> {}
 impl<S, Me> NotInNeeds<S, Me> for Is<0> {}
+
+/// Some machine has `Unique<T>` in its `Needs`, so a second `T` is refused and `Unique<T>`
+/// means the one machine there is.
+#[diagnostic::on_unimplemented(
+    message = "no machine has `Unique<{T}>` in its `Needs`, so nothing keeps a second `{T}` out and `Unique<{T}>` would pick one of several",
+    label = "put `Unique<{T}>` in the `Needs` of the machine that relies on there being one, or use `Every<{T}>` or `send_to`"
+)]
+pub trait OneIsKept<T> {}
+impl<T> OneIsKept<T> for Is<1> {}

@@ -1,0 +1,13 @@
+error[E0277]: no machine has `Unique<Hall>` in its `Needs`, so nothing keeps a second `Hall` out and `Unique<Hall>` would pick one of several
+   --> tests/errors/34_unique_that_nobody_needs.rs:104:21
+    |
+104 |                 out.send_maybe::<Unique<Hall>>(
+    |                     ^^^^^^^^^^ put `Unique<Hall>` in the `Needs` of the machine that relies on there being one, or use `Every<Hall>` or `send_to`
+    |
+help: the trait `state_graph_wiring::__private::OneIsKept<Hall>` is not implemented for `Is<0>`
+      but it is implemented for `Is<1>`
+   --> src/needs_table.rs
+    |
+    | impl<T> OneIsKept<T> for Is<1> {}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: required for `state_graph_wiring::Unique<Hall>` to implement `state_graph_wiring::__private::Which<App, Room>`

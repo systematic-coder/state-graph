@@ -217,6 +217,34 @@ fn machines_that_end_and_start_each_other_are_stopped_by_the_step_limit() {
 }
 
 #[test]
+fn nothing_runs_after_a_limit_stops_the_round_in_a_sweep() {
+    let mut program = Program::<Cascade>::new();
+    let _ = program.send_all([
+        Event::Fuse(1),
+        Event::Fuse(2),
+        Event::Fuse(3),
+        Event::Lamp(1),
+        Event::Lamp(2),
+        Event::Lamp(3),
+    ]);
+    // one message of the fuses' last words fits, the second one hits the limit inside the sweep
+    program.cap_steps(1);
+    let report = program.send(Event::Batch(vec![
+        Event::FlipFuse(1),
+        Event::FlipFuse(2),
+        Event::FlipFuse(3),
+    ]));
+    assert!(report
+        .stopped
+        .as_deref()
+        .is_some_and(|why| why.starts_with("cap_steps")));
+    // the three flips of the door ran; the message that was waiting when the limit hit did not
+    assert_eq!(report.steps, 3);
+    assert!(report.moved::<Lamp>().is_empty());
+    assert!(program.audit().is_ok());
+}
+
+#[test]
 fn a_stop_still_removes_and_throws_away_last_messages() {
     let mut program = Program::<Cascade>::new();
     let _ = program.send_all([Event::Maker, Event::Fuse(5), Event::Lamp(5)]);
@@ -248,6 +276,8 @@ mod counting {
     pub struct CounterId(pub u32);
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     pub struct TallyId(pub u32);
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub struct WatcherId(pub u32);
 
     /// Lives while off.
     #[derive(Clone, HoldsMachine)]
@@ -268,11 +298,19 @@ mod counting {
         machine: Locked<switch::Switch>,
     }
 
+    /// Lives while every bulb is off.
+    #[derive(Clone, HoldsMachine)]
+    #[machine(id = WatcherId)]
+    pub struct Watcher {
+        machine: Locked<switch::Switch>,
+    }
+
     #[derive(Default, Clone, Wiring)]
     pub struct Count {
         bulbs: Machines<Bulb>,
         counters: Machines<Counter>,
         tallies: Machines<Tally>,
+        watchers: Machines<Watcher>,
     }
 
     impl Wired<Count> for Bulb {
@@ -303,9 +341,20 @@ mod counting {
         fn on_effect(&self, _: &TallyId, _: &mut Outbox<Count, Self>, _: switch::Effect) {}
     }
 
+    impl Wired<Count> for Watcher {
+        type Needs = Every<Bulb>;
+        fn lives_while(&self, bulbs: &Machines<Bulb>) -> bool {
+            bulbs.iter().all(|(_, bulb)| is_off(&bulb.machine))
+        }
+        type StartedBy = Outside;
+        fn on_effect(&self, _: &WatcherId, _: &mut Outbox<Count, Self>, _: switch::Effect) {}
+    }
+
     #[derive(Clone, Debug)]
     pub enum Do {
         Start,
+        /// A second bulb and a watcher.
+        StartWatching,
         Flip,
     }
 
@@ -320,6 +369,12 @@ mod counting {
                         machine,
                     });
                     out.spawn::<Tally>(TallyId(1), off(), NoShared, |machine| Tally { machine });
+                }
+                Do::StartWatching => {
+                    out.spawn::<Bulb>(BulbId(2), off(), NoShared, |machine| Bulb { machine });
+                    out.spawn::<Watcher>(WatcherId(1), off(), NoShared, |machine| Watcher {
+                        machine,
+                    });
                 }
                 Do::Flip => out.send_to::<Bulb>(BulbId(1), flip(), Gone::Ignore("no bulb")),
             }
@@ -349,6 +404,20 @@ mod counting {
         assert_eq!(report.removed::<Bulb>(), [BulbId(1)]);
         assert_eq!(report.removed::<Counter>(), [CounterId(1)]);
         assert_eq!(report.removed::<Tally>(), [TallyId(1)]);
+        assert!(program.audit().is_ok());
+    }
+
+    #[test]
+    fn a_machine_counting_what_is_ending_sees_only_what_stays() {
+        let mut program = Program::<Count>::new();
+        let _ = program.send_all([Do::Start, Do::StartWatching]);
+        // bulb 1 goes on and ends; the watcher lives while every bulb is off, and the bulb that
+        // is ending is not there for it to see
+        let report = program.send(Do::Flip);
+        assert_eq!(report.removed::<Bulb>(), [BulbId(1)]);
+        assert!(report.removed::<Watcher>().is_empty());
+        assert_eq!(program.app().watchers.len(), 1);
+        assert_eq!(program.app().bulbs.len(), 1);
         assert!(program.audit().is_ok());
     }
 }

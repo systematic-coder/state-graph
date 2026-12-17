@@ -25,14 +25,11 @@ pub(crate) enum Touch {
     Marked,
 }
 
-/// The touches of one call, in the order they happened, and the sweep's place in them. The
-/// log only grows while a call runs; the end of the call clears it. Machines marked to end are
-/// kept here until they are removed.
+/// The touches of one round, in the order they happened. The log only grows while a round
+/// runs; the end of the round clears it. Each reader keeps its own place in it. Machines marked
+/// to end are kept here until they are removed.
 struct Log<I> {
     touches: Vec<(I, Touch)>,
-    /// The sweep's pass looks at `touches[from..]`, so a machine marked earlier in the same
-    /// pass is seen by the types asked after it.
-    from: usize,
     marked: BTreeSet<I>,
 }
 
@@ -40,7 +37,6 @@ impl<I> Default for Log<I> {
     fn default() -> Self {
         Self {
             touches: Vec::new(),
-            from: 0,
             marked: BTreeSet::new(),
         }
     }
@@ -74,26 +70,38 @@ impl<T: HoldsMachine + Clone> Clone for Machines<T> {
 }
 
 impl<T: HoldsMachine> Machines<T> {
-    /// The struct with this id, for reading.
+    /// The struct with this id, for reading. A machine the sweep has marked to end is not
+    /// there: what reads `Machines` sees only what stays.
     pub fn get(&self, id: &T::Id) -> Option<&T> {
-        self.entries.get(id).map(|entry| &entry.value)
+        if self.log.marked.contains(id) {
+            return None;
+        }
+        self.get_any(id)
     }
 
     pub fn contains(&self, id: &T::Id) -> bool {
-        self.entries.contains_key(id)
+        self.get(id).is_some()
     }
 
-    /// Every struct, in id order.
+    /// Every struct that is not ending, in id order.
     pub fn iter(&self) -> impl Iterator<Item = (&T::Id, &T)> {
-        self.entries.iter().map(|(id, entry)| (id, &entry.value))
+        self.entries
+            .iter()
+            .filter(|(id, _)| !self.log.marked.contains(*id))
+            .map(|(id, entry)| (id, &entry.value))
     }
 
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.entries.len() - self.log.marked.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.len() == 0
+    }
+
+    /// The struct with this id, also when it is marked to end. Only the sweep asks for this.
+    pub(crate) fn get_any(&self, id: &T::Id) -> Option<&T> {
+        self.entries.get(id).map(|entry| &entry.value)
     }
 
     /// When this id was last started. Not part of the API.
@@ -112,24 +120,6 @@ impl<T: HoldsMachine> Machines<T> {
     #[doc(hidden)]
     pub fn data_stamp(&self, id: &T::Id) -> Option<Stamp> {
         self.entries.get(id).map(|entry| entry.data)
-    }
-
-    /// The struct with this id, unless the sweep has marked it to end. What a machine reads
-    /// through `SameId` and `Unique`: a machine that is ending is already missing to those that
-    /// need it.
-    pub(crate) fn live(&self, id: &T::Id) -> Option<&T> {
-        if self.log.marked.contains(id) {
-            return None;
-        }
-        self.get(id)
-    }
-
-    /// The first struct that is not marked to end.
-    pub(crate) fn first_live(&self) -> Option<&T> {
-        self.entries
-            .iter()
-            .find(|(id, _)| !self.log.marked.contains(*id))
-            .map(|(_, entry)| &entry.value)
     }
 
     pub(crate) fn is_marked(&self, id: &T::Id) -> bool {
@@ -160,17 +150,17 @@ impl<T: HoldsMachine> Machines<T> {
         Some(entry.value)
     }
 
-    /// The touches the current sweep pass looks at.
-    pub(crate) fn window(&self) -> &[(T::Id, Touch)] {
-        &self.log.touches[self.log.from..]
+    /// The touches from a reader's place in the log to its end.
+    pub(crate) fn window_from(&self, from: usize) -> &[(T::Id, Touch)] {
+        self.log.touches.get(from..).unwrap_or(&[])
     }
 
-    /// What a pass looked at is not looked at again.
-    pub(crate) fn end_pass(&mut self) {
-        self.log.from = self.log.touches.len();
+    /// How far the log has grown: a reader that has looked at all of it is at this place.
+    pub(crate) fn log_len(&self) -> usize {
+        self.log.touches.len()
     }
 
-    /// The end of a call: the log and the sweep's place in it start again.
+    /// The end of a round: the log starts again.
     pub(crate) fn clear_log(&mut self) {
         self.log = Log::default();
     }
@@ -237,7 +227,7 @@ where
     T: Wired<A>,
 {
     let machines = app.store_mut();
-    if machines.contains(&id) {
+    if machines.get_any(&id).is_some() {
         core.report.lists_mut::<T>().refused.push((id, "duplicate"));
         return false;
     }

@@ -1,5 +1,5 @@
 use crate::limits::short_name;
-use crate::needs_table::{Facts, InNeeds, NotInNeeds, UniqueFact};
+use crate::needs_table::{Facts, InNeeds, NotInNeeds, OneIsKept, UniqueFact};
 use crate::private::{IdKind, Store};
 use crate::read::SameIdType;
 use crate::{Door, HoldsMachine, Nothing, Outside, Wired};
@@ -168,7 +168,10 @@ where
 {
 }
 
-impl<A: Door + Store<T>, T: Wired<A>, Me: Who> Which<A, Me> for Unique<T> {
+impl<A: Door + Store<T>, T: Wired<A>, Me: Who> Which<A, Me> for Unique<T>
+where
+    <A as Store<T>>::OnlyOne: OneIsKept<T>,
+{
     type T = T;
     const ONE: bool = true;
     fn ids(app: &A, _: &Me::MyId) -> Vec<T::Id> {
@@ -179,11 +182,15 @@ impl<A: Door + Store<T>, T: Wired<A>, Me: Who> Which<A, Me> for Unique<T> {
             .collect()
     }
 }
-impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> NeverMissing<A, Me> for Unique<T> where
-    Me::Needed: InNeeds<Unique<T>, Me>
+impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> NeverMissing<A, Me> for Unique<T>
+where
+    Me::Needed: InNeeds<Unique<T>, Me>,
+    <A as Store<T>>::OnlyOne: OneIsKept<T>,
 {
 }
-impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> CanBeGone<A, Me> for Unique<T> where
-    Me::Needed: NotInNeeds<Unique<T>, Me>
+impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> CanBeGone<A, Me> for Unique<T>
+where
+    Me::Needed: NotInNeeds<Unique<T>, Me>,
+    <A as Store<T>>::OnlyOne: OneIsKept<T>,
 {
 }

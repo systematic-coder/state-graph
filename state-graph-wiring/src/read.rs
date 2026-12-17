@@ -49,6 +49,23 @@ pub const fn merge(parts: &[Deps]) -> Deps {
 /// What a reader can look at.
 pub struct Ctx<'a, A> {
     pub(crate) app: &'a A,
+    /// How far the reader has looked in the log of each machine type, by position in the app.
+    pub(crate) seen: &'a [usize],
+}
+
+impl<A> Ctx<'_, A> {
+    /// The reader's place in the log of the type at `at`.
+    pub(crate) fn from(&self, at: usize) -> usize {
+        self.seen.get(at).copied().unwrap_or(0)
+    }
+
+    /// What was touched of `T` since the reader last looked.
+    pub(crate) fn window<T: HoldsMachine>(&self) -> &[(T::Id, crate::machines::Touch)]
+    where
+        A: Store<T>,
+    {
+        <A as Store<T>>::store(self.app).window_from(self.from(<A as Store<T>>::AT))
+    }
 }
 
 /// Which machines have to be asked again because something they read was touched.
@@ -76,14 +93,14 @@ pub trait Read<A, Me: Who> {
         A: 'a;
     /// The item, or `None` when something it reads is missing.
     fn fetch<'a>(ctx: &Ctx<'a, A>, id: &Me::MyId, me: &Me) -> Option<Self::Item<'a>>;
-    /// Adds the machines that have to be asked again because of what the current sweep pass
-    /// saw touched.
+    /// Adds the machines that have to be asked again because of what was touched since the
+    /// reader last looked.
     fn wake(_ctx: &Ctx<'_, A>, _wake: &mut Wake<Me::MyId>) {}
 }
 
-/// Whether anything of type `T` was touched in the current sweep pass.
+/// Whether anything of type `T` was touched since the reader last looked.
 fn touched<A: Store<T>, T: HoldsMachine>(ctx: &Ctx<'_, A>) -> bool {
-    !<A as Store<T>>::store(ctx.app).window().is_empty()
+    !ctx.window::<T>().is_empty()
 }
 
 /// Which readers may stand in `Needs`.
@@ -141,10 +158,10 @@ where
     where
         A: 'a;
     fn fetch<'a>(ctx: &Ctx<'a, A>, id: &Me::Id, _: &Me) -> Option<&'a T> {
-        <A as Store<T>>::store(ctx.app).live(SameIdType::from_mine(id))
+        <A as Store<T>>::store(ctx.app).get(SameIdType::from_mine(id))
     }
     fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::Id>) {
-        for (id, _) in <A as Store<T>>::store(ctx.app).window() {
+        for (id, _) in ctx.window::<T>() {
             wake.ids.insert(id.to_mine());
         }
     }
@@ -165,7 +182,10 @@ impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
     where
         A: 'a;
     fn fetch<'a>(ctx: &Ctx<'a, A>, _: &Me::MyId, _: &Me) -> Option<&'a T> {
-        <A as Store<T>>::store(ctx.app).first_live()
+        <A as Store<T>>::store(ctx.app)
+            .iter()
+            .next()
+            .map(|(_, value)| value)
     }
     fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::MyId>) {
         wake.all |= touched::<A, T>(ctx);

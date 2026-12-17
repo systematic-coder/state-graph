@@ -43,8 +43,11 @@ impl<A: Door> Core<'_, A> {
     }
 
     /// What a stop leaves behind: everything still waiting in the queue is counted as dropped
-    /// and thrown away.
+    /// and thrown away. Without a stop it does nothing.
     fn end_after_stop(&mut self) {
+        if self.report.stopped.is_none() {
+            return;
+        }
         self.report.dropped += self.queue.len();
         self.queue.clear();
     }
@@ -86,10 +89,10 @@ impl<A: Door> Core<'_, A> {
 }
 
 /// One round: the door runs; then the queue runs to empty and the sweep ends the machines that
-/// no longer live, over and over until a sweep removes nothing and the queue is empty; then the
-/// report. After a stop the queue is thrown away and the sweep still runs until it removes
-/// nothing: it cannot go on for ever, because nothing new is started once the queue is gone.
-/// Only this function decides the order.
+/// no longer live, over and over until the queue is empty after a sweep; then the report. A
+/// limit stops the round at once: nothing more runs, what waits is thrown away, and one sweep
+/// still removes the machines that no longer live (it cannot go on for ever, because nothing new
+/// is started once the queue is gone). Only this function decides the order.
 pub(crate) fn run<A: Door>(
     plan: &Plan<A>,
     app: &mut A,
@@ -107,26 +110,20 @@ pub(crate) fn run<A: Door>(
         limits: Limits::new(caps),
     };
     core.take(outbox);
+    let mut seen = plan.seen();
     loop {
-        while let Some(item) = core.queue.pop_front() {
+        // the stop is looked at before each item, also when it came from the sweep
+        while core.report.stopped.is_none() {
+            let Some(item) = core.queue.pop_front() else {
+                break;
+            };
             core.report.steps += 1;
             item.run(app, &mut core);
-            if core.report.stopped.is_some() {
-                break;
-            }
         }
-        if core.report.stopped.is_some() {
-            core.end_after_stop();
-            // `Every` still shows machines that are marked, so what counts them ends one
-            // sweep later: sweep until one removes nothing
-            while plan.sweep(app, &mut core) > 0 {}
-            break;
-        }
-        // a machine that reads `Every` sees the removed machines gone only in the next sweep,
-        // and last messages may need another round: stop when a sweep removes nothing and
-        // the queue is empty
-        let removed = plan.sweep(app, &mut core);
-        if removed == 0 && core.queue.is_empty() {
+        core.end_after_stop();
+        plan.sweep(app, &mut core, &mut seen);
+        core.end_after_stop();
+        if core.report.stopped.is_some() || core.queue.is_empty() {
             break;
         }
     }
