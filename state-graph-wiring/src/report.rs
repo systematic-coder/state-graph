@@ -170,7 +170,8 @@ impl<A: Door> Report<A> {
     /// not always a mistake in this library: a machine may be started while what it needs is
     /// not there (a lease whose call was refused, say), and its effect can send before the
     /// sweep at the end of the round ends it. Such a machine is in `removed` of the same
-    /// report. If every machine that could have sent it lives on, it is a bug here.
+    /// report. It is also listed when the target is started later in the same round than the
+    /// send, which is no bug either: the send ran before the start.
     pub fn broken<T: Wired<A>>(&self) -> &[Option<T::Id>] {
         self.lists::<T>().map_or(&[], |lists| &lists.broken)
     }
