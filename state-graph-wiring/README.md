@@ -87,8 +87,9 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
   supported: the program relies on the machine accessors reaching one `Locked`, and on the
   plan listing every `Machines<T>` field, and Rust cannot check either for a handwritten impl.
 - `impl Wired<App>` for each machine struct: `StartedBy` (`Outside`, or the machine
-  type whose effect starts it) and `on_effect`, which gets the machine's id, an outbox
-  and the effect. `on_end` has a default that does nothing.
+  type whose effect starts it), `Needs` and `lives_while` (see "What keeps a machine alive"),
+  and `on_effect`, which gets the machine's id, an outbox and the effect. `on_end` has a
+  default that does nothing.
 - `impl Door for App`: `Event` is what enters the app, and `door` turns it into starts and
   restores, messages and edits. `Out` is the type of `Report::out`, the list of what the app
   hands back.
@@ -314,7 +315,8 @@ and answers one question:
 
 - `type Needs`: what the machine reads. `Nothing`; `SameId<T>`, the machine of type `T` with
   the same id (both types must use the same id type); `Unique<T>`, the one machine of type
-  `T` (a second one is refused with `duplicate`, so the app has one at most); `Every<T>`,
+  `T` (a second one is refused with `only_one`, so the app has one at most, and `Unique<T>` in
+  `send` or `send_maybe` builds only when some machine has `Unique<T>` in its `Needs`); `Every<T>`,
   all machines of type `T`; or two to four of these in a tuple.
 - `fn lives_while(&self, needs) -> bool`: given what it reads, does this machine go on? A
   machine whose need is missing ends without being asked.
@@ -325,8 +327,15 @@ thousand (`report.life_checks` counts the questions). Machines that end are remo
 order: the types that need the others go first, a type's higher id before its lower, and a
 type's `on_end` runs after its removal. `report.removed::<T>()` lists them.
 
-- A machine that reads `Every<T>` sees machines of `T` that are ending until they are removed, so it
-  ends in the next sweep. The round sweeps until a sweep removes nothing and the queue is empty.
+- A machine that is ending is already gone for everything that reads it: `Machines<T>` does
+  not show it (`get`, `contains`, `iter`, `len`), so a machine that counts others ends in the
+  same sweep as the last one. A round sweeps, runs what the last words sent, and sweeps
+  again, until the queue is empty after a sweep.
+- `lives_while` may depend only on the machine itself and on what it needs. Nothing asks it
+  again because of a clock or a cell shared outside the app.
+- Checks are not counted by `cap_steps`. One ending that changes something thousands of
+  machines need makes thousands of checks (10,000 endings that each change something
+  10,000 others need took 8.75 s), so keep `lives_while` cheap and `Every` readers few.
 - `on_end(&self, id, out)` can send last messages. They are queued, run in the same round
   and count against the limits like any message, with the ending machine as the sender.
   `SameId` does not work there, because the machine is gone; use `Every`, `Unique` or
@@ -338,7 +347,8 @@ type's `on_end` runs after its removal. `report.removed::<T>()` lists them.
 - `send` is for what a machine needs, since that cannot be missing. For anything else use
   `send_maybe::<S>(input, gone)`, which says what happens when nothing is there. A `send`
   that finds nothing (a machine started without its need, before the sweep ends it) is
-  listed in `report.broken::<T>()`, never silently dropped.
+  listed in `report.broken::<T>()`, never silently dropped. That list also holds a target that
+  started later in the same round.
 - If the needs of the app's machine types go in a circle, the build fails: the order of the
   sweep would have no start.
 

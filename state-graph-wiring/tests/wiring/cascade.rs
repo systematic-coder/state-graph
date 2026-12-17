@@ -173,6 +173,23 @@ fn what_an_ending_machine_says_can_end_another_in_a_second_sweep() {
     assert!(program.audit().is_ok());
 }
 
+#[test]
+fn a_second_sweep_asks_only_about_what_changed_since_the_first() {
+    let mut program = Program::<Cascade>::new();
+    let _ = program.send_all([Event::Fuse(1), Event::Lamp(1)]);
+    // 200 lamps start and the fuse ends in one round: the first sweep asks about all of them,
+    // and the second only about lamp 1, which the fuse's last message flipped
+    let mut batch: Vec<Event> = (2..=201).map(Event::Lamp).collect();
+    batch.push(Event::FlipFuse(1));
+    let report = program.send(Event::Batch(batch));
+    assert_eq!(report.removed::<Lamp>(), [LampId(1)]);
+    assert!(
+        report.life_checks <= 210,
+        "{} checks for 201 machines asked and one asked again",
+        report.life_checks
+    );
+}
+
 fn phoenix_program() -> Program<Cascade> {
     let mut program = Program::<Cascade>::new();
     let _ = program.send(Event::Maker);

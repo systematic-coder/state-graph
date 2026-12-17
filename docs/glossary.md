@@ -104,13 +104,15 @@ Words used in the code, the README and the diagrams.
   changed whether it lives, marks the ones that do not, and removes them: the types
   that need others first, a type's higher id before its lower.
 - **Broken send**: a `send` to a need that was not there, because the machine was
-  started without it. Listed in `report.broken::<T>()`.
+  started without it, or started later in the same round. Listed in `report.broken::<T>()`.
 - **Door**: the trait of the app that turns each event from outside into starts,
   restores, messages and edits, and names what the app hands back (`Out`).
 - **Outside**: the marker for "started by an event from outside"; also the sender
   type of the door's outbox.
 - **Round**: one event run until nothing is left to do: the door, then the queue
-  until it is empty. `send` runs one round, `send_all` one per event, and
+  until it is empty, then the sweep, then the queue again if the last words of the machines
+  that ended sent anything, and so on until the queue is empty after a sweep. A limit that
+  stops the round runs nothing more, throws away what waits, and still sweeps once. `send` runs one round, `send_all` one per event, and
   `restored` one whose door is the closure that puts the saved machines back.
 - **Restore**: putting a saved machine back in any state, skipping the start rules
   and running no effect. Only the door's outbox can do it.
