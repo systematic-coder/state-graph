@@ -395,6 +395,8 @@ the caller keeps, say.
 - Reactions read it as `change.given`. The snapshot rule: the caller builds one
   `Given` immediately before the step, and the same value goes to the row and to
   every reaction; a given fact never shows the effect of its own step.
+- Start a machine with given facts and no shared data with `Running::start(state)`;
+  the given facts come with each step.
 - Step with `running.apply_with(&input, &given)`. `apply` exists only for machines
   with no given facts: on a machine that declares them it is rustc's E0599 "the method
   `apply` exists for struct `Running<..>`, but its trait bounds were not satisfied", and
@@ -496,6 +498,10 @@ that no sample reached fails too. So an `unchanged` row needs samples that carry
 the data a reaction would react to (a tray with two open items, not only an empty
 one). The guard cannot see a wrong `unchanged` answer when a reaction compares
 old and new; the list of unchanged samples in the file shows it.
+
+The file lists effect names, not what is inside them. A reaction that returns the
+right effect with the wrong content leaves the file unchanged, so test the content
+of effects in a separate test.
 
 The shared data type needs `PartialEq` for the last check. The state needs no
 `Clone`. The file shows only what the samples produced: a row that makes one

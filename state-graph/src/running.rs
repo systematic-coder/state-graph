@@ -105,8 +105,9 @@ where
     }
 }
 
-impl<M: Machine<Shared = NoShared, Given = NoGiven>> Running<M> {
-    /// Start a machine that has no shared data.
+impl<M: Machine<Shared = NoShared>> Running<M> {
+    /// Start a machine that has no shared data. Given facts are passed per step, so they
+    /// do not matter here.
     pub fn start(state: M::State) -> Self {
         Self::new(state, NoShared)
     }

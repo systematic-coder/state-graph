@@ -211,7 +211,7 @@ mod bare {
 
     #[test]
     fn a_machine_with_given_and_no_shared_data_works() {
-        let mut run = Running::<Bare>::new(State::A(A), state_graph::NoShared);
+        let mut run = Running::<Bare>::start(State::A(A));
         assert!(matches!(
             run.apply_with(&Input::Go(Go), &Given { depth: 3 }),
             Applied::Moved { .. }

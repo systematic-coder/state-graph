@@ -19,7 +19,7 @@ machine! {
 }
 
 fn run() {
-    let mut running = state_graph::Running::<M>::new(State::A(A), state_graph::NoShared);
+    let mut running = state_graph::Running::<M>::start(State::A(A));
     running.apply(&Input::Go(Go));
 }
 
