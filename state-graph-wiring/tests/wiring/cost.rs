@@ -171,3 +171,31 @@ fn time_per_event_with_rows() {
         );
     }
 }
+
+/// Time of a hundred edits of one title, sent one at a time and sent in one `send_all`, with a
+/// thousand calls and titles of 8 characters: `cargo test --release -- --ignored --nocapture
+/// time_of_a_hundred_edits`.
+#[test]
+#[ignore = "a timing, read by hand"]
+fn time_of_a_hundred_edits() {
+    let edits = |from: usize| -> Vec<Event> {
+        (from..from + 100)
+            .map(|at| Event::Title(CallId(7), format!("title {:03}", at % 1_000)))
+            .collect()
+    };
+    for round in 0..3 {
+        let mut program = a_thousand_calls();
+        let started = std::time::Instant::now();
+        for event in edits(round * 100) {
+            let _ = program.send(event);
+        }
+        let one_by_one = started.elapsed();
+        let mut program = a_thousand_calls();
+        let started = std::time::Instant::now();
+        let _ = program.send_all(edits(round * 100));
+        let together = started.elapsed();
+        println!(
+            "100 edits, 1,000 rows: {one_by_one:?} one at a time, {together:?} in one send_all"
+        );
+    }
+}

@@ -889,7 +889,8 @@ struct, and `program.value::<ThatStruct>()` outside.
   `lives_while` cannot: what they decide on comes from machines.
 - `PartialEq` of a machine's states and shared data must compare everything in them. A move
   after which both are equal to what they were counts as no change: no value is worked out and
-  no `lives_while` is asked.
+  no `lives_while` is asked. The same holds for `Out`: its `PartialEq` must compare
+  everything in it, or a change in a skipped field is reported as no change and nobody is told.
 
 When it is worked out: once when the program is built (`Program::new`), and once at the end
 of each `send`, `send_all` and `restored`, after the last sweep, also when a limit stopped the
@@ -897,8 +898,8 @@ call. A call that added, moved, edited and removed nothing works out nothing. Fo
 the call is the whole list of events, so a value is worked out once however many events it
 holds.
 
-`report.computed_changed` lists, by name (the full path when two values share a name) and in the order values are worked out, the values
-whose output at the end of the call differs from the output at its start. A value that changed
+`report.computed_changed` lists, by name (the full path when two values share a name) and in
+the order values are worked out, the values whose output at the end of the call differs from the output at its start. A value that changed
 and changed back is not listed, nor is one that was worked out and came out the same.
 
 What it costs: a value is worked out from scratch, so its cost is the cost of its `compute`
@@ -1062,6 +1063,12 @@ there) or `program.values_of::<ThatStruct>()` for all rows in id order.
   characters long, against 2 microseconds for an event that changes nothing. The work grows
   with the number of machines and the size of `Out`: keep `Out` small (an id, a flag, a short
   text), and keep what is large in the machine.
+- Many events at once, such as streamed text that comes in pieces, are best collected and handed
+  over in one `send_all` for each frame that is drawn: the values and the rows are worked out
+  once for the whole list, not once for each event. With 1,000 calls, 100 edits of one title
+  took about 39 milliseconds sent one at a time and about 0.6 milliseconds in one
+  `send_all`, in a release build. The events still run one after the other, each seeing what
+  the one before did; only the values wait.
 
 A screen that draws a list draws again only the rows in `each_changed` and erases those in
 `removed`:
@@ -1546,6 +1553,13 @@ hit the limit did not happen, and the program is usable; the next call starts wi
 counters. A stop is a bug in the wiring: find the machines in the sentence and break the
 loop. After the fix, `send_all(report.not_run)` runs the rest, and the stopped event needs a
 look of its own. Raise a limit only when the load is real.
+
+## After a panic
+
+A panic inside a call (in a `compute`, a handler or the door) that is caught by the caller
+leaves the program half-done: machines changed by the steps before it stay changed, the
+values are not worked out again, and the rest of the round never ran. Throw the program away
+and build a new one, with `Program::restored` from what was saved.
 
 ## Ids
 
