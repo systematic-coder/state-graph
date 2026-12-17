@@ -78,12 +78,12 @@ where
 impl<M: Machine> core::fmt::Debug for Running<M>
 where
     M::State: core::fmt::Debug,
-    M::Shared: core::fmt::Debug,
+    for<'a> M::SharedNow<'a>: core::fmt::Debug,
 {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Running")
             .field("state", &self.state)
-            .field("shared", &self.shared)
+            .field("shared", &self.shared())
             .finish()
     }
 }

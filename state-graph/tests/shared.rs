@@ -201,6 +201,21 @@ mod gate {
     }
 
     #[test]
+    fn running_debug_prints_what_shared_returns() {
+        let mut run = Running::<Gate>::new(State::Open(Open), Books { entries: 1 });
+        assert_eq!(
+            format!("{run:?}"),
+            "Running { state: Open(Open), shared: Some(Books { entries: 1 }) }"
+        );
+        let _ = run.apply(&Input::Go(Go));
+        let _ = run.apply(&Input::Go(Go));
+        assert_eq!(
+            format!("{run:?}"),
+            "Running { state: Closed(Closed), shared: None }"
+        );
+    }
+
+    #[test]
     fn graph_records_the_shared_declaration_and_its_except_list() {
         assert_eq!(Gate::GRAPH.shared, Some("Books"));
         assert_eq!(Gate::GRAPH.shared_except, &["Closed"]);
