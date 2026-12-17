@@ -649,6 +649,18 @@ assert!(effects.is_empty());
   `state-graph/tests/no_std_consumer.rs` builds such a library
   (`state-graph/tests/no_std_consumer/`, one machine with every part, one with none)
   on the host and for `thumbv7em-none-eabihf`.
+  The crate's `Cargo.toml` turns off `coded-error`'s default features, because the
+  default one, `anyhow`, needs `std`. Use this rev of `coded-error` or a later one:
+
+  ```toml
+  [dependencies]
+  state-graph = { git = "https://github.com/systematic-coder/state-graph.git", rev = "<rev>" }
+  coded-error = { git = "https://github.com/systematic-coder/coded-error.git", rev = "ad7215039514a765872e9fa9a98e3c1a29dc1e9e", default-features = false }
+  ```
+
+  Its `lib.rs` starts with `#![no_std]` and `extern crate alloc;`.
+- `cargo test` in this repo builds that library for `thumbv7em-none-eabihf` too, so it
+  fails when the target is not installed.
 - Add a `clippy.toml` to keep clock and thread-local reads out of machine code:
 
   ```toml
