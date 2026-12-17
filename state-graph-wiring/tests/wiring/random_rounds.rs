@@ -1,10 +1,15 @@
 //! Random events against the real domain, with the app checked from scratch after each one.
-//! This is the test that finds what nobody thought of: the audit does not share the sweep's
-//! marking or waking, so a machine the sweep missed, ended too early, or ended in the wrong
-//! order shows up as a machine whose needs do not hold.
+//! This is the test that finds what nobody thought of. It keeps its own model of who lives,
+//! written here and sharing nothing with the crate's readers, marking or waking: before every
+//! sweep it takes a copy of the app and works out who lives by taking away, again and again,
+//! whatever the rules of the domain say should not stay; after the sweep the app must hold
+//! exactly those machines. A machine the sweep missed, ended too early, or ended in the wrong
+//! order shows up at once, and so does anything that runs after a limit stopped the round.
 
 use crate::support::*;
+use state_graph_wiring::__private::Moment;
 use state_graph_wiring::*;
+use std::collections::BTreeSet;
 
 /// A small seeded generator, so a failing seed can be run again.
 struct Xorshift(u64);
@@ -98,8 +103,87 @@ fn stamps(program: &Program<App>) -> Stamps {
     all
 }
 
+/// The ids of the machines of the domain that decide who lives, by type.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Present {
+    turns: BTreeSet<u32>,
+    calls: BTreeSet<u32>,
+    approvals: BTreeSet<u32>,
+    leases: BTreeSet<u32>,
+    watches: BTreeSet<u32>,
+}
+
+fn present(app: &App) -> Present {
+    Present {
+        turns: app.turns.iter().map(|(id, _)| id.0).collect(),
+        calls: app.calls.iter().map(|(id, _)| id.0).collect(),
+        approvals: app.approvals.iter().map(|(id, _)| id.0).collect(),
+        leases: app.leases.iter().map(|(id, _)| id.0).collect(),
+        watches: app.watches.iter().map(|(id, _)| id.0).collect(),
+    }
+}
+
+/// Who still lives out of the machines in `world`, by the rules of the domain written out
+/// again: a turn while it is not closed; a call while the turn is there; an approval while it
+/// is asking and its call is there and open; a lease while its call is there and open and the
+/// turn is there; a watch while any call is there.
+fn model_survivors(world: &App) -> Present {
+    let mut now = present(world);
+    loop {
+        let before = now.clone();
+        now.turns.retain(|id| {
+            world
+                .turns
+                .get(&TurnId(*id))
+                .is_some_and(|turn| !matches!(turn.machine.get().state(), turn::State::Closed(_)))
+        });
+        let turn_there = !now.turns.is_empty();
+        now.calls.retain(|_| turn_there);
+        let calls = now.calls.clone();
+        let call_open = |id: &u32| {
+            calls.contains(id)
+                && world.calls.get(&CallId(*id)).is_some_and(|call| {
+                    matches!(
+                        call.machine.get().state(),
+                        call::State::Running(_) | call::State::Asking(_)
+                    )
+                })
+        };
+        now.approvals.retain(|id| {
+            call_open(id)
+                && world.approvals.get(&CallId(*id)).is_some_and(|approval| {
+                    matches!(approval.machine.get().state(), approval::State::Asking(_))
+                })
+        });
+        now.leases.retain(|id| call_open(id) && turn_there);
+        if calls.is_empty() {
+            now.watches.clear();
+        }
+        if now == before {
+            return now;
+        }
+    }
+}
+
+fn removed_between(before: &Present, after: &Present) -> Vec<(&'static str, u32)> {
+    let mut gone = Vec::new();
+    let pairs = [
+        ("Turn", &before.turns, &after.turns),
+        ("Call", &before.calls, &after.calls),
+        ("Approval", &before.approvals, &after.approvals),
+        ("Lease", &before.leases, &after.leases),
+        ("Watch", &before.watches, &after.watches),
+    ];
+    for (name, before, after) in pairs {
+        for id in before.difference(after) {
+            gone.push((name, *id));
+        }
+    }
+    gone
+}
+
 /// What must end before what: a call's approval and lease before the call, and every call
-/// before the turn. (`Every` readers end a sweep later, so they are left out.)
+/// before the turn.
 fn removal_order_holds(out: &[Output]) -> Result<(), String> {
     let left: Vec<(&str, u32)> = out
         .iter()
@@ -126,17 +210,72 @@ fn removal_order_holds(out: &[Output]) -> Result<(), String> {
 fn run_seed(seed: u64) -> Result<(), String> {
     let mut random = Xorshift(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut program = Program::<App>::new();
+    // some seeds run with a step limit so low that rounds stop, in the queue and in the sweep
+    let limited = seed.is_multiple_of(3);
+    if limited {
+        program.cap_steps(random.below(6) as usize);
+    }
     let mut before = stamps(&program);
     for step in 0..300 {
         let event = some_event(&mut random, 0);
-        let report = program.send(event.clone());
+        let mut snapshot: Option<App> = None;
+        let mut mistakes: Vec<String> = Vec::new();
+        let mut gone: Vec<(&'static str, u32)> = Vec::new();
+        let report =
+            program.send_all_watching([event.clone()], &mut |moment, app, report| match moment {
+                Moment::Item => {
+                    if report.stopped.is_some() {
+                        mistakes.push("an item ran after the round had stopped".into());
+                    }
+                }
+                Moment::BeforeSweep => snapshot = Some(app.clone()),
+                Moment::AfterSweep => {
+                    let Some(world) = &snapshot else {
+                        mistakes.push("a sweep ended that did not start".into());
+                        return;
+                    };
+                    let expected = model_survivors(world);
+                    let found = present(app);
+                    if expected != found {
+                        mistakes.push(format!(
+                            "a sweep left {found:?} where the rules leave {expected:?}"
+                        ));
+                    }
+                    gone.extend(removed_between(&present(world), &found));
+                }
+            });
+        if let Some(why) = mistakes.first() {
+            return Err(format!("step {step} {event:?}: {why}"));
+        }
+        let mut reported: Vec<(&'static str, u32)> = Vec::new();
+        reported.extend(report.removed::<Turn>().iter().map(|id| ("Turn", id.0)));
+        reported.extend(report.removed::<Call>().iter().map(|id| ("Call", id.0)));
+        reported.extend(
+            report
+                .removed::<Approval>()
+                .iter()
+                .map(|id| ("Approval", id.0)),
+        );
+        reported.extend(report.removed::<Lease>().iter().map(|id| ("Lease", id.0)));
+        reported.extend(report.removed::<Watch>().iter().map(|id| ("Watch", id.0)));
+        reported.sort_unstable();
+        gone.sort_unstable();
+        if reported != gone {
+            return Err(format!(
+                "step {step} {event:?}: the report says {reported:?} ended, the sweeps ended {gone:?}"
+            ));
+        }
         if let Some(why) = &report.stopped {
-            return Err(format!("step {step} {event:?}: stopped: {why}"));
+            if !limited {
+                return Err(format!("step {step} {event:?}: stopped: {why}"));
+            }
         }
         if let Err(why) = program.audit() {
             return Err(format!("step {step} {event:?}: {why}"));
         }
-        if !report.broken::<Approval>().is_empty() || !report.broken::<Call>().is_empty() {
+        if !limited
+            && (!report.broken::<Approval>().is_empty() || !report.broken::<Call>().is_empty())
+        {
             return Err(format!(
                 "step {step} {event:?}: a send found nothing: {report:?}"
             ));

@@ -6,6 +6,16 @@ use crate::{Door, Outbox, Outside, Report};
 use alloc::string::String;
 use alloc::sync::Arc;
 
+/// The moments a test can look at the app during a round. Not part of the API.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// An item of the queue is about to run.
+    Item,
+    BeforeSweep,
+    AfterSweep,
+}
+
 /// The running app: it owns the app struct, runs its rounds and gives read-only access.
 pub struct Program<A: Door> {
     app: A,
@@ -37,6 +47,7 @@ impl<A: Door + Default> Program<A> {
             &mut program.versions,
             &mut report,
             program.caps,
+            &mut |_, _, _| {},
             restore,
         );
         (program, report)
@@ -57,6 +68,18 @@ impl<A: Door> Program<A> {
 
     /// Runs one round for each event, in turn, and gives one report for all of them.
     pub fn send_all(&mut self, events: impl IntoIterator<Item = A::Event>) -> Report<A> {
+        self.send_all_watching(events, &mut |_, _, _| {})
+    }
+
+    /// Like `send_all`, and `watch` is called with the app and the report so far before every
+    /// item of the queue runs and before and after every sweep, so a test can compare the app
+    /// at each of those moments with its own model. For tests; not part of the API.
+    #[doc(hidden)]
+    pub fn send_all_watching(
+        &mut self,
+        events: impl IntoIterator<Item = A::Event>,
+        watch: &mut dyn FnMut(Moment, &A, &Report<A>),
+    ) -> Report<A> {
         let mut report = Report::new();
         let mut events = events.into_iter();
         while let Some(event) = events.next() {
@@ -66,6 +89,7 @@ impl<A: Door> Program<A> {
                 &mut self.versions,
                 &mut report,
                 self.caps,
+                watch,
                 |out| A::door(out, event),
             );
             if report.stopped.is_some() {

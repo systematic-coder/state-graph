@@ -41,6 +41,7 @@ pub mod __private {
         Node, NotInNeeds, OneIsKept, UniqueFact,
     };
     pub use crate::private::{CanWire, IdKind, MayStart, Starter, Store};
+    pub use crate::program::Moment;
     pub use crate::read::{Ctx, Dep, Deps, Kind, Needable, Read, SameIdType};
     pub use crate::sweep::Plan;
     pub use crate::versions::Stamp;

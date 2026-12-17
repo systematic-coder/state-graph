@@ -1,5 +1,6 @@
 use crate::limits::{Caps, Limits};
 use crate::outbox::Item;
+use crate::program::Moment;
 use crate::sweep::Plan;
 use crate::versions::Versions;
 use crate::which::Who;
@@ -99,6 +100,7 @@ pub(crate) fn run<A: Door>(
     versions: &mut Versions,
     report: &mut Report<A>,
     caps: Caps,
+    watch: &mut dyn FnMut(Moment, &A, &Report<A>),
     door: impl FnOnce(&mut Outbox<A, Outside>),
 ) {
     let mut outbox = Outbox::new(());
@@ -117,11 +119,14 @@ pub(crate) fn run<A: Door>(
             let Some(item) = core.queue.pop_front() else {
                 break;
             };
+            watch(Moment::Item, app, core.report);
             core.report.steps += 1;
             item.run(app, &mut core);
         }
         core.end_after_stop();
+        watch(Moment::BeforeSweep, app, core.report);
         plan.sweep(app, &mut core, &mut seen);
+        watch(Moment::AfterSweep, app, core.report);
         core.end_after_stop();
         if core.report.stopped.is_some() || core.queue.is_empty() {
             break;
