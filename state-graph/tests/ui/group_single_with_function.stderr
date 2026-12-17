@@ -1,4 +1,4 @@
-error: a grouped row takes one plain result: `refused(reason)`, `unchanged("why")` or one unit target. Write rows that need a function or several results one by one
+error: a grouped row takes one plain result: `refused(reason)`, `unchanged("why")` or one unit target. Write rows that need a function or several results one by one. Only `same | refused(reason) by f` may name a function
   --> tests/ui/group_single_with_function.rs:14:17
    |
 14 |         [A] + X => B by f;

@@ -82,7 +82,8 @@ Closed + [LoadSent, Ready] => refused(closed);
 A group stands for one row per pair of names, so the first line above is the two
 rows `Idle + Pause` and `Done + Pause`. Every name is written out: there is no
 "all" and no "rest". A grouped row has no `by` function and exactly one result,
-either `refused(reason)` or one target. A `by` function or several results gives
+either `refused(reason)` or one target. The one exception is the `same` group
+below. A `by` function or several results gives
 a build error that tells you to write those rows one by one. A target that holds
 data needs a function, so a group that names one gets the usual
 "row needs a function" error.
@@ -126,6 +127,31 @@ fn matches_request(
   compare against must be a field of one of them.
 - It must not read a clock, a global or a thread-local. Rust cannot stop that,
   so lint for it (see below).
+
+### Same-state group functions
+
+When several states take one input, stay where they are and only change shared
+data, one function can serve them all:
+
+```ignore
+[Idle, Busy] + Queue => same | refused(queue_full) by queue_up;
+
+fn queue_up(i: &Queue, books: &mut Books) -> Result<(), QueueUpRefusal> { .. }
+```
+
+- `same` is a target that names the state the machine is in. It is a move, so
+  reactions run, even though the state did not change. Use `unchanged` when
+  nothing should run. `A + Ping => same;` (no function) also stays and moves.
+- The function takes the input and the shared data, never the state, and answers
+  `Ok(())` to stay or one of its own refusals. Its refusal enum is named after the
+  function (`QueueUpRefusal`) and has one variant per `refused(..)` code of the
+  group. A function taking the state is one type error at its name.
+- A unit state is rebuilt; a state that carries data is cloned, so it must be
+  `Clone` (a build error from rustc at the group otherwise).
+- One input per group, and a function belongs to one group or row. The machine
+  must declare `shared`, since changing it is the function's only job. A group
+  that lists a state in `except` is the usual "a row leaves ..." error.
+  `same | unchanged` is not supported.
 
 ### Shared data
 

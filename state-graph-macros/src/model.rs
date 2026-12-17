@@ -48,7 +48,19 @@ pub struct RowDecl {
     pub refusals: Vec<Ident>,
     pub function: Option<Path>,
     pub unchanged: Unchanged,
+    /// Written `same`: the target is the state itself (already in `targets`), and with a
+    /// function the function sees the input and shared data but never the state.
+    pub same: bool,
+    /// Which written row this came from, so a group's pairs can be told from another row.
+    pub written: usize,
     pub span: Span,
+}
+
+impl RowDecl {
+    /// A `same` row that names a function: `same | refused(r) by f`.
+    pub fn same_function(&self) -> Option<&Path> {
+        self.function.as_ref().filter(|_| self.same)
+    }
 }
 
 /// The build error for `unchanged("why")` next to any other alternative or a function.

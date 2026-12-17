@@ -4,8 +4,10 @@
 use super::row_refusal_enum;
 use super::{derive_attr, field_ident, lit, refusal_reasons, refusal_variant, row_enum};
 use crate::model::{Kind, RowDecl, Table, Unchanged};
-use proc_macro2::TokenStream;
+use crate::names::same_refusal_name;
+use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
+use syn::Ident;
 
 pub fn items(table: &Table) -> TokenStream {
     let derive = derive_attr(table);
@@ -16,14 +18,16 @@ pub fn items(table: &Table) -> TokenStream {
     let rows = table
         .rows
         .iter()
-        .filter(|row| row.function.is_some())
+        .filter(|row| row.function.is_some() && !row.same)
         .map(|row| row_items(row, &derive));
+    let same = same_function_items(table);
     let refusal = refusal_items(table);
     quote! {
         #(#structs)*
         #state
         #input
         #(#rows)*
+        #(#same)*
         #refusal
     }
 }
@@ -145,6 +149,48 @@ fn row_items(row: &RowDecl, derive: &TokenStream) -> TokenStream {
             }
         }
     }
+}
+
+/// For each function of a `same` group: its refusal enum (the group's declared refusals) and
+/// the conversion into `Refusal`. The function returns `Result<(), ThatEnum>`.
+fn same_function_items(table: &Table) -> Vec<TokenStream> {
+    let mut seen = Vec::new();
+    let mut items = Vec::new();
+    for row in &table.rows {
+        let Some(function) = row.same_function() else {
+            continue;
+        };
+        let name = Ident::new(&same_refusal_name(function), Span::call_site());
+        if seen.contains(&name) {
+            continue;
+        }
+        seen.push(name.clone());
+        let reasons: Vec<_> = row
+            .refusals
+            .iter()
+            .map(|reason| refusal_variant(&reason.to_string()))
+            .collect();
+        let conversion = if reasons.is_empty() {
+            quote! { match reason {} }
+        } else {
+            quote! {
+                match reason {
+                    #(#name::#reasons => Refusal::#reasons,)*
+                }
+            }
+        };
+        items.push(quote! {
+            #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+            pub enum #name { #(#reasons,)* }
+
+            impl ::core::convert::From<#name> for Refusal {
+                fn from(reason: #name) -> Self {
+                    #conversion
+                }
+            }
+        });
+    }
+    items
 }
 
 /// `Refusal`: one variant per distinct reason, each coded `namespace.reason`. With no

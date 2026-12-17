@@ -2,8 +2,9 @@
 //! returned as one combined `syn::Error`.
 
 use crate::model::{Kind, RowDecl, Table, Unchanged, UNCHANGED_ALONE};
-use crate::names::upper_camel;
+use crate::names::{same_refusal_name, upper_camel};
 use proc_macro2::Span;
+use quote::ToTokens;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Display;
 use syn::Ident;
@@ -29,6 +30,7 @@ pub fn check(table: &Table) -> Result<(), syn::Error> {
     check_names(table, &mut errors);
     check_refusals(table, &mut errors);
     check_rows(table, &mut errors);
+    check_same_functions(table, &mut errors);
     check_shared(table, &mut errors);
     check_start_and_finals(table, &mut errors);
     check_graph(table, &mut errors);
@@ -147,7 +149,11 @@ fn check_names(table: &Table, errors: &mut Errors) {
     // Each row with a function generates a result enum and a refusal enum. Those
     // names share one namespace with the states, inputs and reserved names.
     let mut generated: BTreeMap<String, String> = BTreeMap::new();
-    for row in table.rows.iter().filter(|r| r.function.is_some()) {
+    for row in table
+        .rows
+        .iter()
+        .filter(|r| r.function.is_some() && !r.same)
+    {
         let (state, input) = (row.state.to_string(), row.input.to_string());
         let description = format!("row `{state} + {input}`");
         for name in [format!("{state}{input}"), format!("{state}{input}Refusal")] {
@@ -169,6 +175,94 @@ fn check_names(table: &Table, errors: &mut Errors) {
                     }
                 }
             }
+        }
+    }
+
+    // A function of a `same` group generates one refusal enum, named after the function.
+    let mut by_function: BTreeSet<String> = BTreeSet::new();
+    for row in &table.rows {
+        let Some(function) = row.same_function() else {
+            continue;
+        };
+        let text = function.to_token_stream().to_string();
+        if !by_function.insert(text.clone()) {
+            continue;
+        }
+        let name = same_refusal_name(function);
+        let description = format!("function `{text}`");
+        if seen.contains(&name) || RESERVED.contains(&name.as_str()) || name == machine {
+            errors.push(
+                row.span,
+                format!(
+                    "generated name clash: `{name}` from {description} is already a state, input or reserved name"
+                ),
+            );
+        } else {
+            match generated.get(&name).cloned() {
+                Some(other) => errors.push(
+                    row.span,
+                    format!(
+                        "generated name clash: `{name}` from {description} is also made by {other}"
+                    ),
+                ),
+                None => {
+                    generated.insert(name, description);
+                }
+            }
+        }
+    }
+}
+
+/// `same` rows with a function: one written row or group per function, and the machine
+/// must declare shared data for the function to change.
+fn check_same_functions(table: &Table, errors: &mut Errors) {
+    let mut written_by: BTreeMap<String, usize> = BTreeMap::new();
+    let mut described = BTreeSet::new();
+    let mut reported = BTreeSet::new();
+    for row in &table.rows {
+        let Some(function) = row.same_function() else {
+            continue;
+        };
+        let text = function.to_token_stream().to_string();
+        match written_by.get(&text) {
+            Some(&first) if first != row.written => {
+                if reported.insert(row.written) {
+                    errors.push(
+                        row.span,
+                        format!(
+                            "function `{text}` is named by two rows or groups: a group function belongs to one group"
+                        ),
+                    );
+                }
+            }
+            Some(_) => {}
+            None => {
+                written_by.insert(text.clone(), row.written);
+            }
+        }
+        if table.shared.is_none() && described.insert(row.written) {
+            let states: Vec<String> = table
+                .rows
+                .iter()
+                .filter(|other| other.written == row.written)
+                .map(|other| other.state.to_string())
+                .collect();
+            let side = match states.as_slice() {
+                [one] => one.clone(),
+                many => format!("[{}]", many.join(", ")),
+            };
+            let kind = if states.len() == 1 {
+                "row"
+            } else {
+                "row group"
+            };
+            errors.push(
+                row.span,
+                format!(
+                    "{kind} `{side} + {} => same by {text}`: machine {} declares no shared data, so `{text}` has nothing to change: remove `by {text}` or declare `shared`",
+                    row.input, table.name
+                ),
+            );
         }
     }
 }
@@ -242,13 +336,7 @@ fn check_rows(table: &Table, errors: &mut Errors) {
         }
         let mut unknown_target = false;
         for target in &row.targets {
-            if target == "same" && !matches!(row.unchanged, Unchanged::Never) {
-                unknown_target = true;
-                errors.push(
-                    target.span(),
-                    "`same | unchanged` is not supported: no row needs it yet",
-                );
-            } else if !declared(states, target) {
+            if !declared(states, target) {
                 unknown_target = true;
                 errors.push(
                     target.span(),
@@ -330,6 +418,8 @@ fn check_unchanged(row: &RowDecl, errors: &mut Errors) {
 /// A row with no `by` is plain when it goes to exactly one unit state, or is exactly one refusal.
 fn is_plain(row: &RowDecl, states: &[Kind]) -> bool {
     match (row.targets.as_slice(), row.refusals.len()) {
+        // `same` stays in the state, rebuilt from the state itself, so it needs no data.
+        ([_], 0) if row.same => true,
         ([target], 0) => is_unit(states, target),
         ([], 1) => true,
         _ => false,
@@ -1056,10 +1146,6 @@ mod tests {
         fails_with(
             &rows("A + X => unchanged(\"quiet\") by f; B + X => refused(r);"),
             "a row that says `unchanged(\"why\")` has no target and no function",
-        );
-        fails_with(
-            &rows("A + X => same | unchanged by f; B + X => refused(r);"),
-            "`same | unchanged` is not supported: no row needs it yet",
         );
     }
 

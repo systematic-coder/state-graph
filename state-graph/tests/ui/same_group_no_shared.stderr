@@ -1,0 +1,5 @@
+error: row group `[A, B] + Queue => same by queue_up`: machine M declares no shared data, so `queue_up` has nothing to change: remove `by queue_up` or declare `shared`
+  --> tests/ui/same_group_no_shared.rs:20:10
+   |
+20 |         [A, B] + Queue => same | refused(full) by queue_up;
+   |          ^

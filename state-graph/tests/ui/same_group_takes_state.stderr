@@ -1,0 +1,16 @@
+error[E0308]: mismatched types
+  --> tests/ui/same_group_takes_state.rs:21:51
+   |
+ 6 | / machine! {
+ 7 | |     name: M;
+ 8 | |     refusals: "app.m";
+ 9 | |     derive: Debug, Clone, PartialEq;
+...  |
+21 | |         [A, B] + Queue => same | refused(full) by queue_up;
+   | |                                                   ^^^^^^^^ incorrect number of function parameters
+22 | |     }
+23 | | }
+   | |_- expected due to this
+   |
+   = note: expected fn pointer `for<'a, 'b> fn(&'a Queue, &'b mut Books) -> Result<(), QueueUpRefusal>`
+                 found fn item `for<'a, 'b, 'c> fn(&'a A, &'b Queue, &'c mut Books) -> Result<(), QueueUpRefusal> {queue_up}`

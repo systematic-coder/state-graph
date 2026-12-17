@@ -1,0 +1,5 @@
+error: a `same` group with a function takes one input: write `[A, B] + X`, not several inputs
+  --> tests/ui/same_group_two_inputs.rs:21:26
+   |
+21 |         [A, B] + [Queue, Poke] => same | refused(full) by queue_up;
+   |                          ^^^^

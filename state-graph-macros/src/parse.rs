@@ -117,8 +117,10 @@ impl Parse for Table {
         let body;
         braced!(body in input);
         let mut rows = Vec::new();
+        let mut written = 0;
         while !body.is_empty() {
-            rows.extend(parse_rows(&body)?);
+            rows.extend(parse_rows(&body, written)?);
+            written += 1;
         }
 
         Ok(Table {
@@ -245,7 +247,7 @@ fn parse_side(input: ParseStream) -> Result<Side> {
 
 /// Reads one written row and expands it to one `RowDecl` per (state, input) pair, state-major.
 /// A group is expanded here, before any check, so every later stage sees one row per pair.
-fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
+fn parse_rows(input: ParseStream, written: usize) -> Result<Vec<RowDecl>> {
     let states = parse_side(input)?;
     input.parse::<Token![+]>()?;
     let inputs = parse_side(input)?;
@@ -260,19 +262,46 @@ fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
     input.parse::<Token![;]>()?;
 
     let grouped = states.grouped || inputs.grouped;
-    if grouped && (function.is_some() || alts.len() != 1) {
+    let has_same = alts
+        .iter()
+        .any(|alt| matches!(alt, Alt::Target(target) if target == "same"));
+    let only_same_or_refusals = alts.iter().all(|alt| {
+        matches!(alt, Alt::Refusal(_)) || matches!(alt, Alt::Target(target) if target == "same")
+    });
+    let plain = function.is_none() && alts.len() == 1;
+    if grouped && !plain && !(has_same && only_same_or_refusals) {
         return Err(Error::new(
             arrow.spans[0],
             "a grouped row takes one plain result: `refused(reason)`, `unchanged(\"why\")` or one unit target. \
-             Write rows that need a function or several results one by one",
+             Write rows that need a function or several results one by one. \
+             Only `same | refused(reason) by f` may name a function",
+        ));
+    }
+    if grouped && function.is_some() && inputs.names.len() > 1 {
+        return Err(Error::new(
+            inputs.names[1].span(),
+            "a `same` group with a function takes one input: write `[A, B] + X`, not several inputs",
         ));
     }
 
     let mut targets = Vec::new();
     let mut refusals = Vec::new();
     let mut unchanged = Unchanged::Never;
+    let mut same: Option<Ident> = None;
     for alt in alts {
         match alt {
+            Alt::Target(target) if target == "same" => {
+                if same.is_some() {
+                    return Err(Error::new(target.span(), "`same` is written twice"));
+                }
+                if !matches!(unchanged, Unchanged::Never) {
+                    return Err(Error::new(
+                        target.span(),
+                        "write the targets before `unchanged`",
+                    ));
+                }
+                same = Some(target);
+            }
             Alt::Target(target) => {
                 if !matches!(unchanged, Unchanged::Never) {
                     return Err(Error::new(
@@ -299,6 +328,21 @@ fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
         }
     }
 
+    if let Some(word) = &same {
+        if !targets.is_empty() {
+            return Err(Error::new(
+                word.span(),
+                "`same` stays in the state, so it cannot be combined with another target",
+            ));
+        }
+        if !matches!(unchanged, Unchanged::Never) {
+            return Err(Error::new(
+                word.span(),
+                "`same | unchanged` is not supported: no row needs it yet",
+            ));
+        }
+    }
+
     let mut rows = Vec::new();
     for (at, state) in states.names.iter().enumerate() {
         // A row's errors, a repeated pair among them, are reported at the row's span: the
@@ -314,10 +358,16 @@ fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
             rows.push(RowDecl {
                 state: state.clone(),
                 input: event.clone(),
-                targets: targets.clone(),
+                targets: if same.is_some() {
+                    vec![state.clone()]
+                } else {
+                    targets.clone()
+                },
                 refusals: refusals.clone(),
                 function: function.clone(),
                 unchanged: unchanged.clone(),
+                same: same.is_some(),
+                written,
                 span: row_span,
             });
         }

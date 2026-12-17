@@ -1,0 +1,5 @@
+error: function `queue_up` is named by two rows or groups: a group function belongs to one group
+  --> tests/ui/same_group_function_twice.rs:22:10
+   |
+22 |         [A, B] + Poke => same | refused(full) by queue_up;
+   |          ^

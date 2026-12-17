@@ -3,9 +3,11 @@
 
 use super::{local, refusal_variant, row_enum, row_refusal_enum};
 use crate::model::{RowDecl, Table, Unchanged};
+use crate::names::same_refusal_name;
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{quote, quote_spanned};
 use syn::Error;
+use syn::Ident;
 
 pub fn body(table: &Table) -> TokenStream {
     let arms = table.rows.iter().map(|row| arm(row, table));
@@ -20,8 +22,69 @@ pub fn body(table: &Table) -> TokenStream {
 
 fn arm(row: &RowDecl, table: &Table) -> TokenStream {
     match &row.function {
+        Some(function) if row.same => same_function_arm(row, function, table),
         Some(function) => function_arm(row, function, table),
+        None if row.same => same_arm(row, table),
         None => plain_arm(row),
+    }
+}
+
+/// The state again, for a `same` row: a unit state is rebuilt, a state with data is cloned
+/// by a call spanned at the row, so a state that is not `Clone` is one E0277 there.
+fn stay(row: &RowDecl, table: &Table) -> TokenStream {
+    let state = &row.state;
+    let is_unit = table
+        .states
+        .iter()
+        .any(|kind| kind.name == *state && kind.fields.is_empty());
+    if is_unit {
+        quote! { State::#state(#state) }
+    } else {
+        let s = local("s");
+        quote_spanned! { row.span=>
+            State::#state({
+                fn again<T: ::core::clone::Clone>(value: &T) -> T {
+                    ::core::clone::Clone::clone(value)
+                }
+                again(#s)
+            })
+        }
+    }
+}
+
+/// `A + X => same;`: stays in the state, changes nothing, and is a move.
+fn same_arm(row: &RowDecl, table: &Table) -> TokenStream {
+    let (state, input) = (&row.state, &row.input);
+    let rebuilt = stay(row, table);
+    let s = local("s");
+    quote! {
+        (State::#state(#s), Input::#input(_)) => {
+            let _ = #s;
+            ::state_graph::Step::Moved(#rebuilt)
+        },
+    }
+}
+
+/// `same | refused(r) by f`: the function gets the input and the shared data, never the
+/// state, and answers `Ok(())` to stay or an error of its own refusal enum.
+fn same_function_arm(row: &RowDecl, function: &syn::Path, table: &Table) -> TokenStream {
+    let (state, input) = (&row.state, &row.input);
+    let rebuilt = stay(row, table);
+    let refusal_enum = Ident::new(&same_refusal_name(function), proc_macro2::Span::call_site());
+    let (s, i, reason, pointer) = (local("s"), local("i"), local("reason"), local("row"));
+    let shared = local("shared");
+    let ty = table.shared.as_ref().map(|shared| &shared.ty);
+    quote! {
+        (State::#state(#s), Input::#input(#i)) => {
+            let _ = #s;
+            let #pointer: fn(&#input, &mut #ty)
+                -> ::core::result::Result<(), #refusal_enum> = #function;
+            match #pointer(#i, #shared) {
+                ::core::result::Result::Ok(()) => ::state_graph::Step::Moved(#rebuilt),
+                ::core::result::Result::Err(#reason) =>
+                    ::state_graph::Step::Refused(#reason.into()),
+            }
+        },
     }
 }
 

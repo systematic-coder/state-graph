@@ -1,0 +1,28 @@
+error[E0277]: the trait bound `B: Clone` is not satisfied
+  --> tests/ui/same_group_not_clone.rs:6:1
+   |
+ 6 | / machine! {
+ 7 | |     name: M;
+ 8 | |     refusals: "app.m";
+...  |
+20 | |         [A, B] + Queue => same | refused(full) by queue_up;
+   | |             - required by a bound introduced by this call
+21 | |     }
+22 | | }
+   | |_^ unsatisfied trait bound
+   |
+help: the trait `Clone` is not implemented for `B`
+  --> tests/ui/same_group_not_clone.rs:6:1
+   |
+ 6 | / machine! {
+ 7 | |     name: M;
+ 8 | |     refusals: "app.m";
+ 9 | |
+10 | |     states { A, B { n: u32 } }
+   | |_________________^
+note: required by a bound in `again`
+  --> tests/ui/same_group_not_clone.rs:20:13
+   |
+20 |         [A, B] + Queue => same | refused(full) by queue_up;
+   |             ^ required by this bound in `again`
+   = note: this error originates in the macro `machine` (in Nightly builds, run with -Z macro-backtrace for more info)

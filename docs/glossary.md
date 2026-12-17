@@ -48,6 +48,10 @@ Words used in the code, the README and the diagrams.
   `Applied::Unchanged`. A row says it with `unchanged("why")` (always) or
   `| unchanged by f` (the row function decides at run time). It is not a move, so
   no reaction runs, and it is not a target in the graph.
+- **Same**: the target of a row that stays in the state it is in. It names the
+  state, so it is a move and reactions run. With `by f`, the function sees the
+  input and the shared data, never the state (`[Idle, Busy] + Queue => same |
+  refused(full) by queue_up`).
 - **Shared data**: data declared once with `shared:` that lives beside the state.
   A row function changes a working copy that is kept only when the row moves.
   `except [..]` lists final states that have none. A row that can only enter such
