@@ -19,7 +19,6 @@ mod read;
 mod report;
 mod round;
 mod sweep;
-mod versions;
 mod which;
 mod wired;
 
@@ -46,6 +45,5 @@ pub mod __private {
     pub use crate::program::Moment;
     pub use crate::read::{Ctx, Dep, Deps, Kind, Needable, Read, SameIdType};
     pub use crate::sweep::Plan;
-    pub use crate::versions::Stamp;
     pub use crate::which::{AtTheDoor, CanBeGone, Ender, NeverMissing, Which, Who};
 }

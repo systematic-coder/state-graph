@@ -191,13 +191,3 @@ fn the_report_prints_every_list_that_is_not_empty() {
     assert!(text.contains("duplicate"), "{text}");
     assert!(!text.contains("added"), "{text}");
 }
-
-#[test]
-fn a_machine_started_later_gets_a_later_spawn_stamp() {
-    let mut program = Program::<App>::new();
-    let _ = program.send(Event::NewJob(JobId(1)));
-    let _ = program.send(Event::NewJob(JobId(2)));
-    let first = program.app().jobs.spawn_stamp(&JobId(1));
-    let second = program.app().jobs.spawn_stamp(&JobId(2));
-    assert!(first < second);
-}

@@ -1,7 +1,6 @@
 use crate::limits::Caps;
 use crate::round::run;
 use crate::sweep::Plan;
-use crate::versions::Versions;
 use crate::{Door, Outbox, Outside, Report};
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -19,7 +18,6 @@ pub enum Moment {
 /// The running app: it owns the app struct, runs its rounds and gives read-only access.
 pub struct Program<A: Door> {
     app: A,
-    versions: Versions,
     caps: Caps,
     plan: Arc<Plan<A>>,
 }
@@ -29,7 +27,6 @@ impl<A: Door + Default> Program<A> {
     pub fn new() -> Self {
         Self {
             app: A::default(),
-            versions: Versions::default(),
             caps: Caps::default(),
             plan: Arc::new(A::__derive_only_plan()),
         }
@@ -44,7 +41,6 @@ impl<A: Door + Default> Program<A> {
         run(
             &program.plan.clone(),
             &mut program.app,
-            &mut program.versions,
             &mut report,
             program.caps,
             &mut |_, _, _| {},
@@ -86,7 +82,6 @@ impl<A: Door> Program<A> {
             run(
                 &self.plan.clone(),
                 &mut self.app,
-                &mut self.versions,
                 &mut report,
                 self.caps,
                 watch,
@@ -138,7 +133,6 @@ impl<A: Door + Clone> Clone for Program<A> {
     fn clone(&self) -> Self {
         Self {
             app: self.app.clone(),
-            versions: self.versions.clone(),
             caps: self.caps,
             plan: self.plan.clone(),
         }

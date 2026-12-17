@@ -1,7 +1,6 @@
 use crate::private::Store;
 use crate::read::Read;
 use crate::round::Core;
-use crate::versions::{Stamp, Versions};
 use crate::which::Ender;
 use crate::{Door, HoldsMachine, Locked, Wired};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -49,9 +48,6 @@ impl<I> Default for Log<I> {
 #[derive(Clone)]
 struct Entry<T> {
     value: T,
-    spawned: Stamp,
-    machine: Stamp,
-    data: Stamp,
     /// The parents it was added with. Fixed for as long as the machine lives.
     parents: Vec<Ender>,
 }
@@ -110,24 +106,6 @@ impl<T: HoldsMachine> Machines<T> {
     /// The struct with this id, also when it is marked to end. Only the sweep asks for this.
     pub(crate) fn get_any(&self, id: &T::Id) -> Option<&T> {
         self.entries.get(id).map(|entry| &entry.value)
-    }
-
-    /// When this id was last started. Not part of the API.
-    #[doc(hidden)]
-    pub fn spawn_stamp(&self, id: &T::Id) -> Option<Stamp> {
-        self.entries.get(id).map(|entry| entry.spawned)
-    }
-
-    /// When this id's machine last changed. Not part of the API.
-    #[doc(hidden)]
-    pub fn machine_stamp(&self, id: &T::Id) -> Option<Stamp> {
-        self.entries.get(id).map(|entry| entry.machine)
-    }
-
-    /// When the data beside this id's machine last changed. Not part of the API.
-    #[doc(hidden)]
-    pub fn data_stamp(&self, id: &T::Id) -> Option<Stamp> {
-        self.entries.get(id).map(|entry| entry.data)
     }
 
     pub(crate) fn has_marks(&self) -> bool {
@@ -206,46 +184,30 @@ impl<T: HoldsMachine> Machines<T> {
         self.log = Log::default();
     }
 
-    /// Both stamps of an entry are never before its start. For the audit.
-    pub(crate) fn stamps_in_order(&self) -> Option<&T::Id> {
-        self.entries
-            .iter()
-            .find(|(_, entry)| entry.machine < entry.spawned || entry.data < entry.spawned)
-            .map(|(id, _)| id)
-    }
-
     pub(crate) fn machine_mut(&mut self, id: &T::Id) -> Option<&mut Locked<T::Machine>> {
         let entry = self.entries.get_mut(id)?;
         Some(entry.value.__derive_only_locked_mut())
     }
 
-    pub(crate) fn machine_changed(&mut self, versions: &mut Versions, id: &T::Id) {
-        if let Some(entry) = self.entries.get_mut(id) {
-            entry.machine = versions.stamp();
+    pub(crate) fn machine_changed(&mut self, id: &T::Id) {
+        if self.entries.contains_key(id) {
             self.log.touches.push((id.clone(), Touch::Machine));
         }
     }
 
     /// Runs the closure on the struct and puts the program's own machine back.
-    pub(crate) fn edit(
-        &mut self,
-        versions: &mut Versions,
-        id: &T::Id,
-        change: impl FnOnce(&mut T),
-    ) -> bool {
+    pub(crate) fn edit(&mut self, id: &T::Id, change: impl FnOnce(&mut T)) -> bool {
         let Some(entry) = self.entries.get_mut(id) else {
             return false;
         };
         let mine = entry.value.machine().clone();
         change(&mut entry.value);
         *entry.value.__derive_only_locked_mut() = mine;
-        entry.data = versions.stamp();
         self.log.touches.push((id.clone(), Touch::Data));
         true
     }
 
-    fn insert(&mut self, versions: &mut Versions, id: T::Id, value: T, parents: Vec<Ender>) {
-        let now = versions.stamp();
+    fn insert(&mut self, id: T::Id, value: T, parents: Vec<Ender>) {
         self.log.touches.push((id.clone(), Touch::Added));
         for parent in &parents {
             self.children
@@ -253,16 +215,7 @@ impl<T: HoldsMachine> Machines<T> {
                 .or_default()
                 .insert(id.clone());
         }
-        self.entries.insert(
-            id,
-            Entry {
-                value,
-                spawned: now,
-                machine: now,
-                data: now,
-                parents,
-            },
-        );
+        self.entries.insert(id, Entry { value, parents });
     }
 }
 
@@ -321,8 +274,7 @@ where
             return false;
         }
     }
-    app.store_mut()
-        .insert(core.versions, id.clone(), value, parents);
+    app.store_mut().insert(id.clone(), value, parents);
     core.report.lists_mut::<T>().added.push(id);
     true
 }

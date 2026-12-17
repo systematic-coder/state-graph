@@ -690,16 +690,16 @@ fn standing(app: &App) -> Standing {
     }
 }
 
-/// The link a room was added with: what the shadow recorded for this very start, else what its
-/// struct says (a new machine has not been edited).
+/// The link a room was added with: what the shadow recorded, unless the room was added in this
+/// call (then it is a new start and its struct has not been edited).
 fn link_of(
     world: &App,
-    shadow: &BTreeMap<u32, (state_graph_wiring::__private::Stamp, Option<u32>)>,
+    shadow: &BTreeMap<u32, Option<u32>>,
+    added: &[RoomId],
     id: u32,
 ) -> Option<u32> {
-    let stamp = world.rooms.spawn_stamp(&RoomId(id));
     match shadow.get(&id) {
-        Some((known, link)) if Some(*known) == stamp => *link,
+        Some(link) if !added.contains(&RoomId(id)) => *link,
         _ => world
             .rooms
             .get(&RoomId(id))
@@ -711,10 +711,7 @@ fn link_of(
 /// A machine by type name and id.
 type Who = (&'static str, u32);
 
-fn survivors(
-    world: &App,
-    shadow: &BTreeMap<u32, (state_graph_wiring::__private::Stamp, Option<u32>)>,
-) -> Standing {
+fn survivors(world: &App, shadow: &BTreeMap<u32, Option<u32>>, added: &[RoomId]) -> Standing {
     let mut now = standing(world);
     loop {
         let before = now.clone();
@@ -725,10 +722,11 @@ fn survivors(
                 .is_some_and(|hall| matches!(hall.machine.get().state(), gate::State::Open(_)))
         });
         let halls = now.halls.clone();
-        now.rooms.retain(|id| match link_of(world, shadow, *id) {
-            None => true,
-            Some(hall) => halls.contains(&hall),
-        });
+        now.rooms
+            .retain(|id| match link_of(world, shadow, added, *id) {
+                None => true,
+                Some(hall) => halls.contains(&hall),
+            });
         let rooms = now.rooms.clone();
         now.shelves.retain(|id| rooms.contains(id));
         if now == before {
@@ -747,7 +745,7 @@ fn run_seed(seed: u64) -> Result<(), String> {
         let mut mistakes = Vec::new();
         let mut pairs: Vec<(Who, Who)> = Vec::new();
         let report =
-            program.send_all_watching([event.clone()], &mut |moment, app, _| match moment {
+            program.send_all_watching([event.clone()], &mut |moment, app, so_far| match moment {
                 Moment::Item => {}
                 Moment::BeforeSweep => snapshot = Some(app.clone()),
                 Moment::AfterSweep => {
@@ -755,7 +753,7 @@ fn run_seed(seed: u64) -> Result<(), String> {
                         mistakes.push("a sweep ended that did not start".to_string());
                         return;
                     };
-                    let expected = survivors(world, &shadow);
+                    let expected = survivors(world, &shadow, so_far.added::<Room>());
                     let found = standing(app);
                     if expected != found {
                         mistakes.push(format!(
@@ -785,7 +783,8 @@ fn run_seed(seed: u64) -> Result<(), String> {
                     // each machine that ended with the one it hangs from must go before it
                     for (name, id) in &ended {
                         let parent = match *name {
-                            "Room" => link_of(world, &shadow, *id).map(|hall| ("Hall", hall)),
+                            "Room" => link_of(world, &shadow, so_far.added::<Room>(), *id)
+                                .map(|hall| ("Hall", hall)),
                             "Shelf" => Some(("Room", *id)),
                             _ => None,
                         };
@@ -820,14 +819,11 @@ fn run_seed(seed: u64) -> Result<(), String> {
         let app = program.app();
         let mut fresh = BTreeMap::new();
         for (id, room) in app.rooms.iter() {
-            let Some(stamp) = app.rooms.spawn_stamp(id) else {
-                continue;
-            };
             let link = match shadow.get(&id.0) {
-                Some((known, link)) if *known == stamp => *link,
+                Some(link) if !report.added::<Room>().contains(id) => *link,
                 _ => room.hall.map(|hall| hall.0),
             };
-            fresh.insert(id.0, (stamp, link));
+            fresh.insert(id.0, link);
         }
         shadow = fresh;
     }

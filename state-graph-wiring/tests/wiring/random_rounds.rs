@@ -61,48 +61,6 @@ fn some_event(random: &mut Xorshift, depth: u32) -> Event {
     }
 }
 
-/// Every machine's three stamps, to see that none ever goes back for the same start.
-type Stamps = Vec<(
-    &'static str,
-    u32,
-    state_graph_wiring::__private::Stamp,
-    state_graph_wiring::__private::Stamp,
-    state_graph_wiring::__private::Stamp,
-)>;
-
-fn stamps(program: &Program<App>) -> Stamps {
-    let app = program.app();
-    let mut all = Vec::new();
-    for (id, _) in app.turns.iter() {
-        if let (Some(s), Some(m), Some(d)) = (
-            app.turns.spawn_stamp(id),
-            app.turns.machine_stamp(id),
-            app.turns.data_stamp(id),
-        ) {
-            all.push(("Turn", id.0, s, m, d));
-        }
-    }
-    for (id, _) in app.calls.iter() {
-        if let (Some(s), Some(m), Some(d)) = (
-            app.calls.spawn_stamp(id),
-            app.calls.machine_stamp(id),
-            app.calls.data_stamp(id),
-        ) {
-            all.push(("Call", id.0, s, m, d));
-        }
-    }
-    for (id, _) in app.approvals.iter() {
-        if let (Some(s), Some(m), Some(d)) = (
-            app.approvals.spawn_stamp(id),
-            app.approvals.machine_stamp(id),
-            app.approvals.data_stamp(id),
-        ) {
-            all.push(("Approval", id.0, s, m, d));
-        }
-    }
-    all
-}
-
 /// The ids of the machines of the domain that decide who lives, by type.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Present {
@@ -215,7 +173,6 @@ fn run_seed(seed: u64) -> Result<(), String> {
     if limited {
         program.cap_steps(random.below(6) as usize);
     }
-    let mut before = stamps(&program);
     for step in 0..300 {
         let event = some_event(&mut random, 0);
         let mut snapshot: Option<App> = None;
@@ -283,19 +240,6 @@ fn run_seed(seed: u64) -> Result<(), String> {
         if let Err(why) = removal_order_holds(&report.out) {
             return Err(format!("step {step} {event:?}: {why}: {:?}", report.out));
         }
-        let after = stamps(&program);
-        for (name, id, spawned, machine, data) in &before {
-            // the same machine (same start) never has a stamp that went back
-            if let Some((_, _, _, m, d)) = after
-                .iter()
-                .find(|(n, i, s, _, _)| n == name && i == id && s == spawned)
-            {
-                if m < machine || d < data {
-                    return Err(format!("step {step}: a stamp of {name} {id} went back"));
-                }
-            }
-        }
-        before = after;
     }
     Ok(())
 }

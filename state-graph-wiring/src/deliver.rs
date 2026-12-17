@@ -102,7 +102,7 @@ fn deliver<A, T, Me>(
     match machine.step().apply_with(&input, &NoGiven) {
         Applied::Moved { effects } => {
             if !<T::Machine as CanWire>::same(before.get(), machine.get()) {
-                machines.machine_changed(core.versions, &id);
+                machines.machine_changed(&id);
                 core.report.lists_mut::<T>().moved.push(id.clone());
             }
             for effect in effects {

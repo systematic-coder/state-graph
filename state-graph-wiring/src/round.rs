@@ -2,7 +2,6 @@ use crate::limits::{Caps, Limits};
 use crate::outbox::Item;
 use crate::program::Moment;
 use crate::sweep::Plan;
-use crate::versions::Versions;
 use crate::which::Who;
 use crate::{Door, Nothing, Outbox, Outside, Report};
 use alloc::collections::VecDeque;
@@ -11,7 +10,6 @@ use alloc::string::String;
 /// What a queue item may touch besides the app.
 pub(crate) struct Core<'a, A: Door> {
     pub(crate) report: &'a mut Report<A>,
-    pub(crate) versions: &'a mut Versions,
     pub(crate) queue: VecDeque<Item<A>>,
     pub(crate) limits: Limits,
 }
@@ -97,7 +95,6 @@ impl<A: Door> Core<'_, A> {
 pub(crate) fn run<A: Door>(
     plan: &Plan<A>,
     app: &mut A,
-    versions: &mut Versions,
     report: &mut Report<A>,
     caps: Caps,
     watch: &mut dyn FnMut(Moment, &A, &Report<A>),
@@ -107,7 +104,6 @@ pub(crate) fn run<A: Door>(
     door(&mut outbox);
     let mut core = Core {
         report,
-        versions,
         queue: VecDeque::new(),
         limits: Limits::new(caps),
     };

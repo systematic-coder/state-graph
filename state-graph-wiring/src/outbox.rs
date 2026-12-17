@@ -217,7 +217,7 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         self.items.push(plain(
             || text::<T>("an edit of"),
             move |app: &mut A, core| {
-                if app.store_mut().edit(core.versions, &id, change) {
+                if app.store_mut().edit(&id, change) {
                     core.report.lists_mut::<T>().edited.push(id);
                 } else {
                     core.report.missing::<T>(Some(id), Some(gone));

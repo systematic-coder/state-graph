@@ -219,11 +219,6 @@ where
             "{name}: the links to parents and their index differ"
         ));
     }
-    if let Some(id) = store.stamps_in_order() {
-        return Err(format!(
-            "{name} {id:?}: a stamp is before the machine's start"
-        ));
-    }
     let ctx = Ctx { app, seen: &[] };
     for (id, me) in store.iter() {
         match <T::Needs as Read<A, T>>::fetch(&ctx, id, me) {
