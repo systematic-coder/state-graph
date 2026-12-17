@@ -1,66 +1,75 @@
-//! `machine!` output builds in a `#![no_std]` crate except for the `coded-error` derive's
-//! own `std` paths. Delete the first test when `coded-error` stops using them.
+//! `machine!` output builds in a `#![no_std]` crate that has `alloc`: on the host, and for a
+//! target with no `std` at all.
 
 use std::path::Path;
 use std::process::Command;
 
-/// The derive reports the same error twice; the short format prints it once.
-const REMAINING_ERRORS: &[&str] = &["src/lib.rs:14:1: error[E0433]: cannot find `std` in the list of imported crates: could not find `std` in the list of imported crates"];
-
-#[test]
-fn a_no_std_library_fails_only_in_the_coded_error_derive() {
+fn check_fixture(extra: &[&str]) {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/no_std_consumer");
     let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("no_std_consumer");
     let output = Command::new(env!("CARGO"))
-        .args([
-            "check",
-            "--locked",
-            "--message-format",
-            "short",
-            "--color",
-            "never",
-        ])
+        .args(["check", "--locked", "--color", "never"])
+        .args(extra)
         .arg("--manifest-path")
         .arg(fixture.join("Cargo.toml"))
         .env("CARGO_TARGET_DIR", &target)
         .output()
         .unwrap_or_else(|error| panic!("cannot run cargo: {error}"));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let errors: Vec<&str> = stderr
-        .lines()
-        .filter(|line| line.contains(": error"))
-        .collect();
-    assert_eq!(errors, REMAINING_ERRORS, "full output:\n{stderr}");
-    assert!(!output.status.success());
+    assert!(output.status.success(), "{stderr}");
 }
 
-/// Nothing the macro writes may name `std`: a string search over its expansion code
-/// catches a `::std` path that a no_std build would only reject much later.
+#[test]
+fn a_no_std_library_builds_on_the_host() {
+    check_fixture(&[]);
+}
+
+/// A missing target is a failure here, as in `scripts/check.sh`: nothing is installed for you.
+#[test]
+fn a_no_std_library_builds_for_a_target_with_no_std() {
+    check_fixture(&["--target", "thumbv7em-none-eabihf"]);
+}
+
+/// A `std` path in the macro's source fails here at once, with its line, and not only in a
+/// consumer's build. The macro's own `use std::` runs at build time and is fine.
 #[test]
 fn the_macro_source_names_no_std_path() {
-    let expand = Path::new(env!("CARGO_MANIFEST_DIR")).join("../state-graph-macros/src");
-    let mut files = vec![expand.join("expand.rs")];
-    for entry in std::fs::read_dir(expand.join("expand")).unwrap_or_else(|e| panic!("{e}")) {
-        files.push(entry.unwrap_or_else(|e| panic!("{e}")).path());
-    }
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../state-graph-macros/src");
     let mut found = Vec::new();
-    for file in files {
-        let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{e}"));
-        for (number, line) in text.lines().enumerate() {
-            let code = line.split("//").next().unwrap_or("");
-            if code.contains("::std") || code.contains("\"std") {
-                found.push(format!(
-                    "{}:{}: {}",
-                    file.display(),
-                    number + 1,
-                    line.trim()
-                ));
+    let mut dirs = vec![source];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{e}")) {
+            let path = entry.unwrap_or_else(|e| panic!("{e}")).path();
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}"));
+            for (number, line) in text.lines().enumerate() {
+                let code = line.split("//").next().unwrap_or("");
+                if code.trim_start().starts_with("use std::") {
+                    continue;
+                }
+                let names_std = code.match_indices("std::").any(|(at, _)| {
+                    !code[..at]
+                        .chars()
+                        .next_back()
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_')
+                });
+                if names_std || code.contains("\"std") {
+                    found.push(format!(
+                        "{}:{}: {}",
+                        path.display(),
+                        number + 1,
+                        line.trim()
+                    ));
+                }
             }
         }
     }
     assert!(
         found.is_empty(),
-        "generated code names std:\n{}",
+        "macro source names std:\n{}",
         found.join("\n")
     );
 }

@@ -636,21 +636,19 @@ assert!(effects.is_empty());
 ## Using it in a crate
 
 - The consumer depends on `coded-error`, pinned by git rev and https URL, since
-  the generated `Refusal` derives `CodedError`. The consumer also links `std`.
+  the generated `Refusal` derives `CodedError`.
   The core crate is `#![no_std]` (it uses `alloc` for the fold helpers) with no
   outside dependency (only its own macro crate).
-- Only the `state-graph` core crate claims `no_std`, and `scripts/check.sh` builds
-  it for `thumbv7em-none-eabihf` to keep the claim true. The step fails when that
+- `scripts/check.sh` builds the `state-graph` core crate for `thumbv7em-none-eabihf`
+  to keep its `no_std` claim true. The step fails when that
   target is not installed (`rustup target add thumbv7em-none-eabihf`); the script
   installs nothing.
-- The code `machine!` generates names only `core`, `alloc` and `state_graph`, so a
-  `#![no_std]` crate with `extern crate alloc;` can use it as far as this library
-  goes. One thing is left, in `coded-error`: the `CodedError` derive on the generated
-  `Refusal` writes `std` paths of its own, so such a crate still fails with
-  `cannot find std` until `coded-error` stops doing that. The test
-  `state-graph/tests/no_std_consumer.rs` builds a `#![no_std]` library
-  (`state-graph/tests/no_std_consumer/`) and expects exactly that error; when
-  `coded-error` is fixed, change it to expect a clean build and update this bullet.
+- The code `machine!` generates names only `core`, `alloc` and `state_graph`, and
+  `coded-error` is `no_std` with `default-features = false`, so a `#![no_std]` crate
+  with `extern crate alloc;` can use `machine!`. The test
+  `state-graph/tests/no_std_consumer.rs` builds such a library
+  (`state-graph/tests/no_std_consumer/`, one machine with every part, one with none)
+  on the host and for `thumbv7em-none-eabihf`.
 - Add a `clippy.toml` to keep clock and thread-local reads out of machine code:
 
   ```toml
