@@ -34,6 +34,10 @@ Words used in the code, the README and the diagrams.
   reaches one has finished.
 - **Graph**: the machine's table as constant data (`GRAPH`). Checks, diagrams and
   tests read it.
+- **Given**: facts a machine needs from outside, declared in `given { name: Type }`.
+  The caller builds one `Given` snapshot right before each step
+  (`running.apply_with(&input, &given)`); row functions take `&Given` last and
+  reactions read `change.given`. It always derives `Clone` and `PartialEq`.
 - **Reaction**: the pure code that turns one `Change` into effects. It runs only
   when a row moves, never on a refusal or an `unchanged` answer. The generated
   `react_with` calls the reactions listed in the `reactions { f -> T; }` block of

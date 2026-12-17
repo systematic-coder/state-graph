@@ -59,8 +59,13 @@ state, so a refusal cannot change it.
   (`=> A` or `=> A | B`), its refusals (`=> refused(reason)`), `unchanged` when
   the row may leave everything as it was (see "Unchanged" below), and optionally
   a row function (`by f`).
-- `shared:` (optional, after `inputs` and before `start`) declares data that
-  lives next to the state and is not part of it (see "Shared data" below).
+- `shared:` (optional, after `inputs`) declares data that lives next to the state
+  and is not part of it (see "Shared data" below).
+- `given { .. }` (optional, after `shared`) declares facts the caller supplies
+  for each step. `reactions { .. }` (optional, after `given`) lists the functions
+  that turn a move into effects. The header order is fixed: `shared`, `given`,
+  `reactions`, then `start`. A block out of order is a build error that says
+  which one it must follow.
 - `derive:` (optional) applies to the state and input structs, the `State` and
   `Input` enums and each row's result enum. Without it nothing is derived, so
   `assert_eq!` on a `Step` needs `Debug, PartialEq`. Refusal enums always derive
@@ -334,8 +339,47 @@ state.
 
 Refusals are coded errors. Map stored enums to states with exhaustive matches, so
 a new stored value fails to compile. Reactions and effects are declared in the
-`reactions` block (below). The `machine!` macro has no syntax yet for given
-facts.
+`reactions` block and facts from outside in the `given` block (below).
+
+### Machines that read the world
+
+```ignore
+machine! {
+    ...
+    given { open_items: usize }
+    ...
+}
+
+fn close_items(change: &Change<'_>) -> Vec<CloseItems> {
+    if change.given.open_items > 0 { vec![CloseItems] } else { vec![] }
+}
+fn outside_loose(s: &Outside, i: &Loose, given: &Given) -> Result<OutsideLoose, OutsideLooseRefusal> { .. }
+```
+
+`given` names facts the machine needs but does not own: the count of open items
+the caller keeps, say.
+
+- It generates `pub struct Given { pub open_items: usize }` and sets the machine's
+  `Given` to it. Leaving a field out when building `Given { .. }` is rustc's own
+  "missing field" error. `Given` has no `Default`, so nothing can be left out.
+- `Given` always derives `Clone` and `PartialEq` (a router compares snapshots to see a
+  change), plus whatever `derive:` lists. A field whose type lacks `Clone` or
+  `PartialEq` is a type error.
+- Row functions take `&Given` as their last parameter, after the shared data when
+  there is any: `fn(&State, &Input, &mut Shared, &Given)`. A `same` group function is
+  `fn(&Input, &mut Shared, &Given)`. Rows without a function do not see it. A wrong
+  number of parameters is one type error at the function name.
+- Reactions read it as `change.given`. The snapshot rule: the caller builds one
+  `Given` immediately before the step, and the same value goes to the row and to
+  every reaction; a given fact never shows the effect of its own step.
+- Step with `running.apply_with(&input, &given)`. `apply` exists only for machines
+  with no given facts: on a machine that declares them it is rustc's E0599 "the method
+  `apply` exists for struct `Running<..>`, but its trait bounds were not satisfied", and
+  the two-argument `Machine::transition` is E0271. Both mean "supply the given
+  facts".
+- In generic code, build the value through an alias: `type G = <M as Machine>::Given;`
+  then `G { open_items: 2 }` (the long form written inline is not accepted by rustc).
+- Names inside `given` are unique, and the block is not empty.
 
 ### Reactions and effects
 
@@ -435,6 +479,96 @@ The shared data type needs `PartialEq` for the last check. The state needs no
 effect and lacks a second is not caught, and a mark is checked only on the samples.
 Take samples from the machine's own tests; a state real use cannot reach can make
 a row look reached.
+
+### One machine with everything
+
+```rust
+use state_graph::{machine, Applied, Running};
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Tally {
+    pub taps: u32,
+    pub wipes: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Announce {
+    pub taps: u32,
+}
+
+machine! {
+    name: Lamp;
+    refusals: "app.lamp";
+    derive: Debug, Clone, PartialEq;
+
+    states { Off, On, Broken }
+    inputs { Tap, Wipe, Smash, Hum }
+    shared: Tally except [Broken];
+    given { max_taps: u32 }
+    reactions { announce -> Announce; }
+
+    start: Off;
+    final: [Broken];
+
+    transitions {
+        // A row function decides between its targets and its refusals.
+        Off + Tap => On | refused(worn_out) by tap_on;
+        On + Tap => Off;
+        // One function for several states that stay where they are.
+        [Off, On] + Wipe => same | refused(too_dusty) by count_wipe
+            no_effects("wiping only counts");
+        [Off, On] + Smash => Broken;
+        [Off, On] + Hum => unchanged("a hum changes nothing");
+        Broken + [Tap, Wipe, Smash, Hum] => refused(broken);
+    }
+}
+
+fn tap_on(
+    _state: &Off,
+    _input: &Tap,
+    tally: &mut Tally,
+    given: &Given,
+) -> Result<OffTap, OffTapRefusal> {
+    if tally.taps >= given.max_taps {
+        return Err(OffTapRefusal::WornOut);
+    }
+    tally.taps += 1;
+    Ok(OffTap::On(On))
+}
+
+fn count_wipe(_input: &Wipe, tally: &mut Tally, _given: &Given) -> Result<(), CountWipeRefusal> {
+    if tally.wipes >= 1 {
+        return Err(CountWipeRefusal::TooDusty);
+    }
+    tally.wipes += 1;
+    Ok(())
+}
+
+// Runs after every move, with the whole change.
+fn announce(change: &Change<'_>) -> Vec<Announce> {
+    if change.old == change.new {
+        return vec![];
+    }
+    vec![Announce { taps: change.old_shared.taps }]
+}
+
+let given = Given { max_taps: 1 };
+let mut lamp = Running::<Lamp>::new(State::Off(Off), Tally::default());
+
+let Applied::Moved { effects } = lamp.apply_with(&Input::Tap(Tap), &given) else {
+    panic!("the first tap moves");
+};
+assert_eq!(effects, vec![Effect::Announce(Announce { taps: 0 })]);
+assert!(matches!(lamp.apply_with(&Input::Hum(Hum), &given), Applied::Unchanged));
+assert!(matches!(lamp.apply_with(&Input::Tap(Tap), &given), Applied::Moved { .. }));
+// The lamp is off again and has used its one tap.
+assert!(matches!(lamp.apply_with(&Input::Tap(Tap), &given), Applied::Refused { .. }));
+// Wiping stays in the state and a reaction sees no change, so no effect.
+let Applied::Moved { effects } = lamp.apply_with(&Input::Wipe(Wipe), &given) else {
+    panic!("a wipe is a move");
+};
+assert!(effects.is_empty());
+```
 
 ## Using it in a crate
 
