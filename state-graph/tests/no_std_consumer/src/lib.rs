@@ -1,5 +1,5 @@
 //! A `#![no_std]` library using every part of `machine!`: shared data with `except`, given, a
-//! reaction, a `same` group, `unchanged`, `no_effects`, and a second machine with none of them.
+//! reaction, group functions (`same` and targets), `unchanged`, `no_effects`, and a second machine with none of them.
 #![no_std]
 extern crate alloc;
 use alloc::string::String;
@@ -21,7 +21,7 @@ pub mod full {
     machine! {
         name: Full; refusals: "app.full"; derive: Debug, Clone, PartialEq;
         states { Idle, Busy { who: String }, Closed }
-        inputs { Go { who: String }, Bump, Quiet, Shut }
+        inputs { Go { who: String }, Bump, Quiet, Shut, Pick }
         shared: Books except [Closed];
         given { limit: u32 }
         reactions { told -> Told; }
@@ -33,7 +33,8 @@ pub mod full {
             Busy + Go => Busy | unchanged by again;
             Idle + Shut => Closed;
             Busy + Shut => Closed by shut;
-            Closed + [Go, Bump, Quiet, Shut] => refused(closed);
+            [Idle, Busy] + Pick => Idle | Busy | unchanged | refused(too_many) by pick;
+            Closed + [Go, Bump, Quiet, Shut, Pick] => refused(closed);
         }
     }
     fn start_it(_s: &Idle, i: &Go, b: &mut Books, _g: &Given) -> Result<IdleGo, IdleGoRefusal> {
@@ -46,6 +47,18 @@ pub mod full {
         } else {
             b.n += 1;
             Ok(())
+        }
+    }
+    fn pick(_i: &Pick, b: &mut Books, g: &Given) -> Result<PickResult, PickRefusal> {
+        b.n += 1;
+        if b.n > g.limit {
+            Err(PickRefusal::TooMany)
+        } else if b.n == g.limit {
+            Ok(PickResult::Unchanged)
+        } else if b.n % 2 == 0 {
+            Ok(PickResult::Idle(Idle))
+        } else {
+            Ok(PickResult::Busy(Busy { who: String::new() }))
         }
     }
     fn again(s: &Busy, i: &Go, _b: &mut Books, _g: &Given) -> Result<BusyGo, BusyGoRefusal> {

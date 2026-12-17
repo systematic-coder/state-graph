@@ -2,7 +2,7 @@
 //! returned as one combined `syn::Error`.
 
 use crate::model::{Kind, RowDecl, Table, Unchanged, UNCHANGED_ALONE};
-use crate::names::{same_refusal_name, upper_camel};
+use crate::names::{group_refusal_name, group_result_name, upper_camel};
 use proc_macro2::Span;
 use quote::ToTokens;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -11,7 +11,7 @@ use syn::spanned::Spanned;
 use syn::Ident;
 
 /// Names the generated code uses for itself. A state, input or machine name may not be one.
-const RESERVED: [&str; 12] = [
+const RESERVED: [&str; 13] = [
     "State",
     "Input",
     "Effect",
@@ -22,6 +22,7 @@ const RESERVED: [&str; 12] = [
     "Step",
     "Machine",
     "Unchanged",
+    "Same",
     "same",
     "unchanged",
 ];
@@ -31,7 +32,7 @@ pub fn check(table: &Table) -> Result<(), syn::Error> {
     check_names(table, &mut errors);
     check_refusals(table, &mut errors);
     check_rows(table, &mut errors);
-    check_same_functions(table, &mut errors);
+    check_group_functions(table, &mut errors);
     check_reactions(table, &mut errors);
     check_given(table, &mut errors);
     check_no_effects(table, &mut errors);
@@ -156,7 +157,7 @@ fn check_names(table: &Table, errors: &mut Errors) {
     for row in table
         .rows
         .iter()
-        .filter(|r| r.function.is_some() && !r.same)
+        .filter(|r| r.function.is_some() && r.group_function().is_none())
     {
         let (state, input) = (row.state.to_string(), row.input.to_string());
         let description = format!("row `{state} + {input}`");
@@ -182,35 +183,41 @@ fn check_names(table: &Table, errors: &mut Errors) {
         }
     }
 
-    // A function of a `same` group generates one refusal enum, named after the function.
+    // A group function generates a refusal enum and, unless it can only stay, a result enum,
+    // both named after the function.
     let mut by_function: BTreeSet<String> = BTreeSet::new();
     for row in &table.rows {
-        let Some(function) = row.same_function() else {
+        let Some(function) = row.group_function() else {
             continue;
         };
         let text = function.to_token_stream().to_string();
         if !by_function.insert(text.clone()) {
             continue;
         }
-        let name = same_refusal_name(function);
         let description = format!("function `{text}`");
-        if seen.contains(&name) || RESERVED.contains(&name.as_str()) || name == machine {
-            errors.push(
-                row.span,
-                format!(
-                    "generated name clash: `{name}` from {description} is already a state, input or reserved name"
-                ),
-            );
-        } else {
-            match generated.get(&name).cloned() {
-                Some(other) => errors.push(
-                    row.span,
+        let mut names = vec![group_refusal_name(function)];
+        if !row.group_function_only_stays() {
+            names.push(group_result_name(function));
+        }
+        for name in names {
+            if seen.contains(&name) || RESERVED.contains(&name.as_str()) || name == machine {
+                errors.push(
+                    function.span(),
                     format!(
-                        "generated name clash: `{name}` from {description} is also made by {other}"
+                        "generated name clash: `{name}` from {description} is already a state, input or reserved name"
                     ),
-                ),
-                None => {
-                    generated.insert(name, description);
+                );
+            } else {
+                match generated.get(&name).cloned() {
+                    Some(other) => errors.push(
+                        function.span(),
+                        format!(
+                            "generated name clash: `{name}` from {description} is also made by {other}"
+                        ),
+                    ),
+                    None => {
+                        generated.insert(name, description.clone());
+                    }
                 }
             }
         }
@@ -294,14 +301,14 @@ fn check_reactions(table: &Table, errors: &mut Errors) {
     }
 }
 
-/// `same` rows with a function: one written row or group per function, and the machine
-/// must declare shared data for the function to change.
-fn check_same_functions(table: &Table, errors: &mut Errors) {
+/// A group function belongs to one written row or group. One that can only stay needs the
+/// machine to declare shared data, since changing it is its only job.
+fn check_group_functions(table: &Table, errors: &mut Errors) {
     let mut written_by: BTreeMap<String, usize> = BTreeMap::new();
     let mut described = BTreeSet::new();
     let mut reported = BTreeSet::new();
     for row in &table.rows {
-        let Some(function) = row.same_function() else {
+        let Some(function) = row.group_function() else {
             continue;
         };
         let text = function.to_token_stream().to_string();
@@ -311,7 +318,7 @@ fn check_same_functions(table: &Table, errors: &mut Errors) {
                     errors.push(
                         row.span,
                         format!(
-                            "function `{text}` is named by two rows or groups: a group function belongs to one group"
+                            "function `{text}` is named by two rows or groups: a group function belongs to one group, so give each group its own function"
                         ),
                     );
                 }
@@ -321,7 +328,10 @@ fn check_same_functions(table: &Table, errors: &mut Errors) {
                 written_by.insert(text.clone(), row.written);
             }
         }
-        if table.shared.is_none() && described.insert(row.written) {
+        if table.shared.is_none()
+            && row.group_function_only_stays()
+            && described.insert(row.written)
+        {
             let states: Vec<String> = table
                 .rows
                 .iter()

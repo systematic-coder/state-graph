@@ -1,4 +1,4 @@
-//! The parsed `machine!` table as plain data. Checking it is Task 3's job.
+//! The parsed `machine!` table as plain data.
 
 use proc_macro2::Span;
 use syn::{Ident, LitStr, Path, Type};
@@ -66,18 +66,26 @@ pub struct RowDecl {
     pub unchanged: Unchanged,
     /// `no_effects("why")`: the promise that this row's move causes nothing.
     pub no_effects: Option<String>,
-    /// Written `same`: the target is the state itself (already in `targets`), and with a
-    /// function the function sees the input and shared data but never the state.
+    /// Written `same`: the target is the state itself (already in `targets`).
     pub same: bool,
+    /// Written inside brackets on either side, even around one name.
+    pub grouped: bool,
     /// Which written row this came from, so a group's pairs can be told from another row.
     pub written: usize,
     pub span: Span,
 }
 
 impl RowDecl {
-    /// A `same` row that names a function: `same | refused(r) by f`.
-    pub fn same_function(&self) -> Option<&Path> {
-        self.function.as_ref().filter(|_| self.same)
+    /// The function of a grouped row or a `same` row. It sees the input, the shared data and
+    /// the given facts, never the state, since one function serves several states.
+    pub fn group_function(&self) -> Option<&Path> {
+        self.function.as_ref().filter(|_| self.same || self.grouped)
+    }
+
+    /// A group function that can only stay: `same | refused(r) by f`. It returns
+    /// `Result<(), Refusal>`, and only changing shared data gives it a job.
+    pub fn group_function_only_stays(&self) -> bool {
+        self.group_function().is_some() && self.same && matches!(self.unchanged, Unchanged::Never)
     }
 }
 

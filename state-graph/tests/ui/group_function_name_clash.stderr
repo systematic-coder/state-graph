@@ -1,0 +1,5 @@
+error: generated name clash: `PickResult` from function `pick` is already a state, input or reserved name
+  --> tests/ui/group_function_name_clash.rs:14:32
+   |
+14 |         [A, B] + X => A | B by pick;
+   |                                ^^^^

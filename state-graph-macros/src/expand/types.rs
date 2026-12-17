@@ -4,7 +4,7 @@
 use super::row_refusal_enum;
 use super::{derive_attr, field_ident, lit, refusal_reasons, refusal_variant, row_enum};
 use crate::model::{Kind, RowDecl, Table, Unchanged};
-use crate::names::same_refusal_name;
+use crate::names::{group_refusal_name, group_result_name};
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::Ident;
@@ -18,16 +18,16 @@ pub fn items(table: &Table) -> TokenStream {
     let rows = table
         .rows
         .iter()
-        .filter(|row| row.function.is_some() && !row.same)
+        .filter(|row| row.function.is_some() && row.group_function().is_none())
         .map(|row| row_items(row, &derive));
-    let same = same_function_items(table);
+    let group = group_function_items(table, &derive);
     let refusal = refusal_items(table);
     quote! {
         #(#structs)*
         #state
         #input
         #(#rows)*
-        #(#same)*
+        #(#group)*
         #refusal
     }
 }
@@ -171,20 +171,39 @@ fn row_items(row: &RowDecl, derive: &TokenStream) -> TokenStream {
     }
 }
 
-/// For each function of a `same` group: its refusal enum (the group's declared refusals) and
-/// the conversion into `Refusal`. The function returns `Result<(), ThatEnum>`.
-fn same_function_items(table: &Table) -> Vec<TokenStream> {
+/// For each group function: its result enum (the group's targets, `Same` and `Unchanged` as
+/// listed), its refusal enum (the group's declared refusals) and the conversion into
+/// `Refusal`. A function that can only stay returns `Result<(), ThatRefusal>`, so it has no
+/// result enum.
+fn group_function_items(table: &Table, derive: &TokenStream) -> Vec<TokenStream> {
     let mut seen = Vec::new();
     let mut items = Vec::new();
     for row in &table.rows {
-        let Some(function) = row.same_function() else {
+        let Some(function) = row.group_function() else {
             continue;
         };
-        let name = Ident::new(&same_refusal_name(function), Span::call_site());
+        let name = Ident::new(&group_refusal_name(function), Span::call_site());
         if seen.contains(&name) {
             continue;
         }
         seen.push(name.clone());
+        let result = (!row.group_function_only_stays()).then(|| {
+            let result = Ident::new(&group_result_name(function), Span::call_site());
+            let targets = if row.same {
+                vec![quote! { Same, }]
+            } else {
+                row.targets
+                    .iter()
+                    .map(|target| quote! { #target(#target), })
+                    .collect()
+            };
+            let unchanged =
+                matches!(row.unchanged, Unchanged::Decided).then(|| quote! { Unchanged, });
+            quote! {
+                #derive
+                pub enum #result { #(#targets)* #unchanged }
+            }
+        });
         let reasons: Vec<_> = row
             .refusals
             .iter()
@@ -200,6 +219,8 @@ fn same_function_items(table: &Table) -> Vec<TokenStream> {
             }
         };
         items.push(quote! {
+            #result
+
             #[derive(Debug, Clone, Copy, PartialEq, Eq)]
             pub enum #name { #(#reasons,)* }
 

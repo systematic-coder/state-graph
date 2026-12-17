@@ -1,0 +1,5 @@
+error: `same` stays in the state, so it cannot be combined with another target: write `same` with `refused(..)` or `unchanged` only, or list every state to move to
+  --> tests/ui/group_function_same_with_target.rs:14:23
+   |
+14 |         [A, B] + X => same | B by pick;
+   |                       ^^^^

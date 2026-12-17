@@ -1,0 +1,5 @@
+error: duplicate row: `A + X` is declared twice
+  --> tests/ui/group_function_duplicate_row.rs:14:16
+   |
+14 |         [A, B, A] + X => B | C | refused(r) by pick;
+   |                ^

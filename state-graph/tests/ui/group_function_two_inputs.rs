@@ -8,11 +8,15 @@ machine! {
     inputs { X, Y }
 
     start: A;
-    final: [B];
+    final: [];
 
     transitions {
-        [A, B] + X => B by f;
+        [A, B] + [X, Y] => A | B by pick;
     }
+}
+
+fn pick(_i: &X) -> Result<PickResult, PickRefusal> {
+    Ok(PickResult::A(A))
 }
 
 fn main() {}

@@ -1,0 +1,11 @@
+error: missing row: C + X
+ --> tests/ui/group_function_missing_row.rs:7:20
+  |
+7 |     states { A, B, C }
+  |                    ^
+
+error: missing row: C + Y
+ --> tests/ui/group_function_missing_row.rs:7:20
+  |
+7 |     states { A, B, C }
+  |                    ^

@@ -1,4 +1,4 @@
-error: a `same` group with a function takes one input: write `[A, B] + X`, not several inputs
+error: a group with a function takes one input: write `[A, B] + X by f`, and give each other input its own line
   --> tests/ui/same_group_two_inputs.rs:21:26
    |
 21 |         [A, B] + [Queue, Poke] => same | refused(full) by queue_up;

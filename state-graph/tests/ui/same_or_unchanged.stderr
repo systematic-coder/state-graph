@@ -1,5 +1,0 @@
-error: `same | unchanged` is not supported: no row needs it yet
-  --> tests/ui/same_or_unchanged.rs:18:30
-   |
-18 |         Showing + Refresh => same | unchanged by f;
-   |                              ^^^^

@@ -1,0 +1,15 @@
+error[E0308]: mismatched types
+  --> tests/ui/group_function_takes_state.rs:14:45
+   |
+ 3 | / machine! {
+ 4 | |     name: M;
+ 5 | |     refusals: "app.m";
+...  |
+14 | |         [A, B] + X => A | B | refused(r) by pick;
+   | |                                             ^^^^ incorrect number of function parameters
+...  |
+18 | | }
+   | |_- expected due to this
+   |
+   = note: expected fn pointer `for<'a> fn(&'a X) -> Result<PickResult, PickRefusal>`
+                 found fn item `for<'a, 'b> fn(&'a A, &'b X) -> Result<PickResult, PickRefusal> {pick}`

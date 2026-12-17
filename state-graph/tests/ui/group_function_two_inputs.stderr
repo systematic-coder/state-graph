@@ -1,0 +1,5 @@
+error: a group with a function takes one input: write `[A, B] + X by f`, and give each other input its own line
+  --> tests/ui/group_function_two_inputs.rs:14:22
+   |
+14 |         [A, B] + [X, Y] => A | B by pick;
+   |                      ^

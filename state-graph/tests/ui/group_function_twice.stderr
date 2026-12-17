@@ -1,0 +1,5 @@
+error: function `pick` is named by two rows or groups: a group function belongs to one group, so give each group its own function
+  --> tests/ui/group_function_twice.rs:15:10
+   |
+15 |         [A, B] + Y => A | B by pick;
+   |          ^

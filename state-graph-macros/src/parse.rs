@@ -350,25 +350,20 @@ fn parse_rows(input: ParseStream, written: usize) -> Result<Vec<RowDecl>> {
     input.parse::<Token![;]>()?;
 
     let grouped = states.grouped || inputs.grouped;
-    let has_same = alts
-        .iter()
-        .any(|alt| matches!(alt, Alt::Target(target) if target == "same"));
-    let only_same_or_refusals = alts.iter().all(|alt| {
-        matches!(alt, Alt::Refusal(_)) || matches!(alt, Alt::Target(target) if target == "same")
-    });
-    let plain = function.is_none() && alts.len() == 1;
-    if grouped && !plain && !(has_same && only_same_or_refusals) {
+    if grouped && function.is_none() && alts.len() != 1 {
         return Err(Error::new(
             arrow.spans[0],
-            "a grouped row takes one plain result: `refused(reason)`, `unchanged(\"why\")` or one unit target. \
-             Write rows that need a function or several results one by one. \
-             Only `same | refused(reason) by f` may name a function",
+            "a grouped row without a function takes one plain result: `refused(reason)`, \
+             `unchanged(\"why\")` or one unit target. To choose between several results, \
+             add `by f` (the function sees the input, not the state); \
+             a row that needs its state is written on its own",
         ));
     }
     if grouped && function.is_some() && inputs.names.len() > 1 {
         return Err(Error::new(
             inputs.names[1].span(),
-            "a `same` group with a function takes one input: write `[A, B] + X`, not several inputs",
+            "a group with a function takes one input: write `[A, B] + X by f`, \
+             and give each other input its own line",
         ));
     }
 
@@ -420,13 +415,8 @@ fn parse_rows(input: ParseStream, written: usize) -> Result<Vec<RowDecl>> {
         if !targets.is_empty() {
             return Err(Error::new(
                 word.span(),
-                "`same` stays in the state, so it cannot be combined with another target",
-            ));
-        }
-        if !matches!(unchanged, Unchanged::Never) {
-            return Err(Error::new(
-                word.span(),
-                "`same | unchanged` is not supported: no row needs it yet",
+                "`same` stays in the state, so it cannot be combined with another target: \
+                 write `same` with `refused(..)` or `unchanged` only, or list every state to move to",
             ));
         }
     }
@@ -456,6 +446,7 @@ fn parse_rows(input: ParseStream, written: usize) -> Result<Vec<RowDecl>> {
                 unchanged: unchanged.clone(),
                 no_effects: no_effects.clone(),
                 same: same.is_some(),
+                grouped,
                 written,
                 span: row_span,
             });

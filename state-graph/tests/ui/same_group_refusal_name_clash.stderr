@@ -1,5 +1,5 @@
 error: generated name clash: `QueueUpRefusal` from function `queue_up` is also made by row `Queue + Up`
-  --> tests/ui/same_group_refusal_name_clash.rs:22:10
+  --> tests/ui/same_group_refusal_name_clash.rs:22:57
    |
 22 |         [A, Queue] + Enqueue => same | refused(full) by queue_up;
-   |          ^
+   |                                                         ^^^^^^^^
