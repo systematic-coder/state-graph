@@ -140,7 +140,7 @@ shared: Books except [Closed];
 - The type must be `Clone` and at least as visible as the machine's generated
   items. A private or `pub(crate)` type in a `pub` machine fails with rustc's
   E0446 at the `shared:` line.
-- A row function gets it as a third parameter, `&mut Books`. The function changes
+- A row function gets it as a third parameter, `&mut Books` (`&Books` in one case, below). The function changes
   a working copy. The copy replaces the real data only when the row moves to a
   state. A refusal or an `unchanged` answer drops it, so a function that changed
   the data and then refused leaves no trace. A row without a function leaves the
@@ -149,9 +149,19 @@ shared: Books except [Closed];
   and `Change::new_shared` are `Option<&Books>`, `None` there. Only a final state
   can be listed. No row may leave a listed state, and no row on it may have a
   function (write `refused(..)` or `unchanged(..)`).
-- A row that enters a listed state still gets `&mut Books` to work with. What it
-  writes is never seen again: after the move the data is gone (`new_shared` is
-  `None`), and a reaction sees only `old_shared`, the value from before the row.
+- A row function gets `&mut Books` when it can move to a state that has shared data
+  and when it has no target at all. A row whose targets are all listed in `except`
+  gets `&Books`: it may read the data, but writing is a build error, because the
+  data is gone after the move and the write would be lost. Writing through it
+  fails with "cannot assign ... behind a `&` reference", and a function written
+  with `&mut Books` fails with a type error at its name ("types differ in
+  mutability"). Rustc's message does not say why the row is read-only; this is the
+  rule. A value worth keeping when the machine ends belongs in the final state's
+  own data (`Closed { total: u32 }`), not in the shared data.
+- A row with several targets, some listed and some not, keeps `&mut Books`. What
+  it writes counts when it moves to a state with data, and is lost when it moves
+  to a listed state. After a move into a listed state a reaction sees only
+  `old_shared`, the value from before the row, and `new_shared` is `None`.
 - `GRAPH.shared` and `GRAPH.shared_except` record the declaration.
 
 ### Unchanged

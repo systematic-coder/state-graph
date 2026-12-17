@@ -179,8 +179,9 @@ mod gate {
         Ok(OpenGo::Busy(Busy))
     }
 
-    fn finish(_s: &Busy, _i: &Go, books: &mut Books) -> Result<BusyGo, BusyGoRefusal> {
-        books.entries += 10;
+    // Only enters `Closed`, which has no shared data: the data is read-only here.
+    fn finish(_s: &Busy, _i: &Go, books: &Books) -> Result<BusyGo, BusyGoRefusal> {
+        assert!(books.entries > 0);
         Ok(BusyGo::Closed(Closed))
     }
 
@@ -196,7 +197,7 @@ mod gate {
             panic!("expected a move into Closed");
         };
         assert_eq!(new, State::Closed(Closed));
-        assert_eq!(working.entries, 11);
+        assert_eq!(working.entries, 1);
         assert_eq!(Gate::shared_now(&new, &working), None);
     }
 
@@ -231,5 +232,59 @@ mod gate {
         assert_eq!(run.state(), &State::Closed(Closed));
         assert_eq!(run.shared(), None);
         assert!(matches!(run.apply(&Input::Go(Go)), Applied::Refused { .. }));
+    }
+}
+
+mod mixed {
+    use super::*;
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Books {
+        pub entries: u32,
+    }
+
+    machine! {
+        name: Either;
+        refusals: "app.either";
+        derive: Debug, Clone, PartialEq;
+
+        states { Open, Busy, Closed }
+        inputs { Go, Stop }
+        shared: Books except [Closed];
+
+        start: Open;
+        final: [Closed];
+
+        transitions {
+            Open   + Go   => Busy | Closed by choose;
+            Open   + Stop => refused(no) | unchanged by nothing_to_stop;
+            Busy   + Go   => Closed;
+            Busy   + Stop => refused(no);
+            Closed + Go   => refused(done);
+            Closed + Stop => refused(done);
+        }
+    }
+
+    // Can move to `Busy`, which has shared data, so it may write.
+    fn choose(_s: &Open, _i: &Go, books: &mut Books) -> Result<OpenGo, OpenGoRefusal> {
+        books.entries += 1;
+        Ok(OpenGo::Busy(Busy))
+    }
+
+    // No target at all: keeps `&mut Books`.
+    fn nothing_to_stop(
+        _s: &Open,
+        _i: &Stop,
+        books: &mut Books,
+    ) -> Result<OpenStop, OpenStopRefusal> {
+        books.entries += 1;
+        Ok(OpenStop::Unchanged)
+    }
+
+    #[test]
+    fn a_row_that_can_also_move_to_a_state_with_data_may_write() {
+        let mut run = Running::<Either>::new(State::Open(Open), Books { entries: 0 });
+        let _ = run.apply(&Input::Go(Go));
+        assert_eq!(run.shared(), Some(&Books { entries: 1 }));
     }
 }

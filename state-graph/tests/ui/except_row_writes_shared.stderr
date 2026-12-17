@@ -1,0 +1,10 @@
+error[E0594]: cannot assign to `books.n`, which is behind a `&` reference
+  --> tests/ui/except_row_writes_shared.rs:26:5
+   |
+26 |     books.n += 1;
+   |     ^^^^^^^^^^^^ `books` is a `&` reference, so it cannot be written to
+   |
+help: consider changing this to be a mutable reference
+   |
+25 | fn close(_s: &Open, _i: &Go, books: &mut Books) -> Result<OpenGo, OpenGoRefusal> {
+   |                                      +++

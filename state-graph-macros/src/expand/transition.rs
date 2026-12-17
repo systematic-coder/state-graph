@@ -5,11 +5,10 @@ use super::{local, refusal_variant, row_enum, row_refusal_enum};
 use crate::model::{RowDecl, Table, Unchanged};
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Error, Type};
+use syn::Error;
 
 pub fn body(table: &Table) -> TokenStream {
-    let shared = table.shared.as_ref().map(|shared| &shared.ty);
-    let arms = table.rows.iter().map(|row| arm(row, shared));
+    let arms = table.rows.iter().map(|row| arm(row, table));
     // Generated locals are mixed-site, so a row function named `state` is still that function.
     let (state, input) = (local("state"), local("input"));
     quote! {
@@ -19,9 +18,9 @@ pub fn body(table: &Table) -> TokenStream {
     }
 }
 
-fn arm(row: &RowDecl, shared: Option<&Type>) -> TokenStream {
+fn arm(row: &RowDecl, table: &Table) -> TokenStream {
     match &row.function {
-        Some(function) => function_arm(row, function, shared),
+        Some(function) => function_arm(row, function, table),
         None => plain_arm(row),
     }
 }
@@ -56,7 +55,17 @@ fn plain_arm(row: &RowDecl) -> TokenStream {
 /// A row with a function: the function decides, and each outcome maps to its state.
 /// The function is first bound to a typed function pointer, so a wrong signature is one
 /// type error at the function's name in the table.
-fn function_arm(row: &RowDecl, function: &syn::Path, shared: Option<&Type>) -> TokenStream {
+fn function_arm(row: &RowDecl, function: &syn::Path, table: &Table) -> TokenStream {
+    let shared = table.shared.as_ref();
+    // A row that can only enter states without shared data gets `&Books`: whatever it
+    // wrote would be lost, so writing is a type error. Any other row gets `&mut Books`.
+    let read_only = shared.is_some_and(|shared| {
+        !row.targets.is_empty()
+            && row
+                .targets
+                .iter()
+                .all(|target| shared.except.contains(target))
+    });
     let (state, input) = (&row.state, &row.input);
     let result = row_enum(&row.state, &row.input);
     let refusal_enum = row_refusal_enum(&row.state, &row.input);
@@ -81,11 +90,18 @@ fn function_arm(row: &RowDecl, function: &syn::Path, shared: Option<&Type>) -> T
         outcomes.push(quote! { ::core::result::Result::Ok(#never) => match #never {}, });
     }
     // The shared data, when declared, is the third parameter.
-    let (shared_param, shared_arg) = match shared {
-        Some(ty) => (quote! { , &mut #ty }, {
-            let shared = local("shared");
-            quote! { , #shared }
-        }),
+    let (shared_param, shared_arg) = match shared.map(|shared| &shared.ty) {
+        Some(ty) => (
+            if read_only {
+                quote! { , &#ty }
+            } else {
+                quote! { , &mut #ty }
+            },
+            {
+                let shared = local("shared");
+                quote! { , #shared }
+            },
+        ),
         None => (TokenStream::new(), TokenStream::new()),
     };
     quote! {

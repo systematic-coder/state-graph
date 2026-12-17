@@ -50,7 +50,9 @@ Words used in the code, the README and the diagrams.
   no reaction runs, and it is not a target in the graph.
 - **Shared data**: data declared once with `shared:` that lives beside the state.
   A row function changes a working copy that is kept only when the row moves.
-  `except [..]` lists final states that have none.
+  `except [..]` lists final states that have none. A row that can only enter such
+  states gets the data as `&Books` (read only), since a write would be lost; a
+  value to keep belongs in the final state's own data.
 - **Running**: a machine in motion: its current state and shared data.
   `apply` and `apply_with` step it and return an `Applied`; the state and shared
   data change together on a move and not otherwise.
