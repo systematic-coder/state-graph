@@ -13,6 +13,8 @@ pub(crate) struct Caps {
     pub(crate) repeats: usize,
     /// How many machines of one type may be started in one round.
     pub(crate) spawns: usize,
+    /// How many items handlers may add to the queue in one round, all kinds together.
+    pub(crate) steps: usize,
 }
 
 impl Default for Caps {
@@ -20,6 +22,7 @@ impl Default for Caps {
         Self {
             repeats: 1_000,
             spawns: 10_000,
+            steps: 1_000_000,
         }
     }
 }
@@ -35,6 +38,7 @@ pub(crate) struct Limits {
     caps: Caps,
     repeats: BTreeMap<(TypeId, TypeId), Box<dyn Any>>,
     spawns: BTreeMap<TypeId, usize>,
+    steps: usize,
 }
 
 impl Limits {
@@ -43,6 +47,7 @@ impl Limits {
             caps,
             repeats: BTreeMap::new(),
             spawns: BTreeMap::new(),
+            steps: 0,
         }
     }
 
@@ -91,6 +96,22 @@ impl Limits {
             ));
         }
         Ok(())
+    }
+
+    /// Counts `more` items that handlers are about to add. `false` means the round is over its
+    /// step limit and nothing may be added. It counts before anything is built, so a long list
+    /// costs nothing once the limit is passed.
+    pub(crate) fn admit_steps(&mut self, more: usize) -> bool {
+        self.steps = self.steps.saturating_add(more);
+        self.steps <= self.caps.steps
+    }
+
+    /// The sentence for a step stop. `last` says what was being added.
+    pub(crate) fn steps_sentence(&self, last: &str) -> String {
+        format!(
+            "cap_steps: one event caused {} steps; the last was {}",
+            self.caps.steps, last
+        )
     }
 
     /// Counts one machine of type `T` being started. `Err` is the sentence for the report.

@@ -1,10 +1,14 @@
 //! The one place a machine is stepped, so that anything watching steps has one door to hook.
-use crate::outbox::{InputOf, Item};
+use crate::limits::short_name;
+use crate::outbox::{InputOf, Item, Step};
 use crate::private::{CanWire, Store};
 use crate::round::Core;
 use crate::which::Who;
 use crate::{Door, Gone, Outbox, Wired};
 use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::String;
+use core::marker::PhantomData;
 use state_graph::{Applied, Machine, NoGiven};
 
 /// One input on its way to one machine. `gone` is `None` for a target that cannot be missing.
@@ -19,7 +23,50 @@ where
     T: Wired<A>,
     Me: Who,
 {
-    Box::new(move |app, core| deliver::<A, T, Me>(app, core, id, input, gone, sender))
+    Box::new(Message::<A, T, Me> {
+        id,
+        input,
+        gone,
+        sender,
+        app: PhantomData,
+    })
+}
+
+struct Message<A: Door + Store<T>, T: Wired<A>, Me: Who> {
+    id: T::Id,
+    input: InputOf<T>,
+    gone: Option<Gone>,
+    sender: Me::MyId,
+    app: PhantomData<fn(&mut A)>,
+}
+
+impl<A, T, Me> Step<A> for Message<A, T, Me>
+where
+    A: Door + Store<T>,
+    T: Wired<A>,
+    Me: Who,
+{
+    fn run(self: Box<Self>, app: &mut A, core: &mut Core<'_, A>) {
+        let Self {
+            id,
+            input,
+            gone,
+            sender,
+            ..
+        } = *self;
+        deliver::<A, T, Me>(app, core, id, input, gone, sender);
+    }
+
+    fn describe(&self) -> String {
+        format!(
+            "{} {:?} sending {} to {} {:?}",
+            short_name::<Me>(),
+            self.sender,
+            <T::Machine as Machine>::input_name(&self.input),
+            short_name::<T>(),
+            self.id
+        )
+    }
 }
 
 fn deliver<A, T, Me>(
@@ -61,6 +108,9 @@ fn deliver<A, T, Me>(
                     value.on_effect(&id, &mut outbox, effect);
                 }
                 core.take(outbox);
+                if core.report.stopped.is_some() {
+                    break;
+                }
             }
         }
         Applied::Refused { reason } => {

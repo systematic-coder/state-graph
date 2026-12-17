@@ -76,6 +76,13 @@ impl<A: Door> Program<A> {
         self.caps.repeats = most;
     }
 
+    /// How many items handlers may add to the queue in one round before it is stopped: every
+    /// message, start, edit or restore a machine's handler pushes, and every message a machine's
+    /// `send` turns into. The default is 1,000,000. What the door pushes does not count.
+    pub fn cap_steps(&mut self, most: usize) {
+        self.caps.steps = most;
+    }
+
     /// How many machines of one type may be started in one round before it is stopped. The
     /// default is 10,000. Restored machines do not count.
     pub fn cap_spawns(&mut self, most: usize) {

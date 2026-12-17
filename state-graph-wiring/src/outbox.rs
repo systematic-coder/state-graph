@@ -1,10 +1,13 @@
 use crate::deliver::message;
+use crate::limits::short_name;
 use crate::machines::add;
 use crate::private::{MayStart, Store};
 use crate::round::Core;
 use crate::which::{AtTheDoor, NeverMissing, Who};
 use crate::{Door, Gone, HoldsMachine, Locked, Wired};
 use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::String;
 use alloc::vec::Vec;
 use state_graph::Machine;
 
@@ -13,7 +16,75 @@ pub(crate) type InputOf<T> = <<T as HoldsMachine>::Machine as Machine>::Input;
 type SharedOf<T> = <<T as HoldsMachine>::Machine as Machine>::Shared;
 
 /// One thing a handler asked for, run when the round reaches it.
-pub(crate) type Item<A> = Box<dyn FnOnce(&mut A, &mut Core<'_, A>)>;
+pub(crate) type Item<A> = Box<dyn Step<A>>;
+
+/// An item of the queue: it runs once, and can say in words what it is, for the sentence of a
+/// stop.
+pub(crate) trait Step<A: Door> {
+    fn run(self: Box<Self>, app: &mut A, core: &mut Core<'_, A>);
+    fn describe(&self) -> String;
+}
+
+/// A start, an edit or a restore: what it is is told by the type alone.
+struct Plain<F> {
+    run: F,
+    what: fn() -> String,
+}
+
+impl<A: Door, F: FnOnce(&mut A, &mut Core<'_, A>)> Step<A> for Plain<F> {
+    fn run(self: Box<Self>, app: &mut A, core: &mut Core<'_, A>) {
+        (self.run)(app, core);
+    }
+
+    fn describe(&self) -> String {
+        (self.what)()
+    }
+}
+
+fn plain<A: Door>(
+    what: fn() -> String,
+    run: impl FnOnce(&mut A, &mut Core<'_, A>) + 'static,
+) -> Item<A> {
+    Box::new(Plain { run, what })
+}
+
+fn text<T: HoldsMachine>(verb: &str) -> String {
+    format!("{verb} {}", short_name::<T>())
+}
+
+/// A `send` that has not yet been turned into messages.
+struct SendToEvery<A, S: NeverMissing<A, Me>, Me: Who>
+where
+    A: Door + Store<S::T>,
+{
+    input: InputOf<S::T>,
+    me: Me::MyId,
+}
+
+impl<A, S, Me> Step<A> for SendToEvery<A, S, Me>
+where
+    A: Door + Store<S::T>,
+    S: NeverMissing<A, Me>,
+    Me: Who,
+{
+    fn run(self: Box<Self>, app: &mut A, core: &mut Core<'_, A>) {
+        let Self { input, me } = *self;
+        let ids = S::ids(app, &me).into_iter();
+        core.put_first::<Me>(
+            ids.map(|id| message::<A, S::T, Me>(id, input.clone(), None, me.clone())),
+        );
+    }
+
+    fn describe(&self) -> String {
+        format!(
+            "{} {:?} sending {} to every {}, before it was turned into messages",
+            short_name::<Me>(),
+            self.me,
+            <<S::T as HoldsMachine>::Machine as Machine>::input_name(&self.input),
+            short_name::<S::T>()
+        )
+    }
+}
 
 /// What a handler pushes into: starts and restores. `Me` is who is pushing: it decides what may
 /// be started.
@@ -42,12 +113,9 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         S: NeverMissing<A, Me>,
         A: Store<S::T>,
     {
-        let me = self.me.clone();
-        self.items.push(Box::new(move |app, core| {
-            let ids = S::ids(app, &me).into_iter();
-            core.put_first(
-                ids.map(|id| message::<A, S::T, Me>(id, input.clone(), None, me.clone())),
-            );
+        self.items.push(Box::new(SendToEvery::<A, S, Me> {
+            input,
+            me: self.me.clone(),
         }));
     }
 
@@ -81,23 +149,28 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         A: Store<T>,
         T::StartedBy: MayStart<Me>,
     {
-        self.items.push(Box::new(move |app, core| {
-            if <T::Machine as Machine>::state_name(&state) != <T::Machine as Machine>::GRAPH.start {
-                core.report
-                    .lists_mut::<T>()
-                    .refused
-                    .push((id, "wrong_start_state"));
-                return;
-            }
-            if let Err(why) = core.limits.admit_spawn::<T>() {
-                core.stop(why);
-                return;
-            }
-            let mine = Locked::at(state, shared);
-            let mut value = make(mine.clone());
-            *value.__derive_only_locked_mut() = mine;
-            add(app, core, id, value);
-        }));
+        self.items.push(plain(
+            || text::<T>("a start of"),
+            move |app, core| {
+                if <T::Machine as Machine>::state_name(&state)
+                    != <T::Machine as Machine>::GRAPH.start
+                {
+                    core.report
+                        .lists_mut::<T>()
+                        .refused
+                        .push((id, "wrong_start_state"));
+                    return;
+                }
+                if let Err(why) = core.limits.admit_spawn::<T>() {
+                    core.stop(why);
+                    return;
+                }
+                let mine = Locked::at(state, shared);
+                let mut value = make(mine.clone());
+                *value.__derive_only_locked_mut() = mine;
+                add(app, core, id, value);
+            },
+        ));
     }
 
     /// Changes the data beside a machine, never the machine.
@@ -107,13 +180,16 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         A: Store<T>,
         Me: AtTheDoor,
     {
-        self.items.push(Box::new(move |app, core| {
-            if app.store_mut().edit(core.versions, &id, change) {
-                core.report.lists_mut::<T>().edited.push(id);
-            } else {
-                core.report.missing::<T>(id, gone);
-            }
-        }));
+        self.items.push(plain(
+            || text::<T>("an edit of"),
+            move |app: &mut A, core| {
+                if app.store_mut().edit(core.versions, &id, change) {
+                    core.report.lists_mut::<T>().edited.push(id);
+                } else {
+                    core.report.missing::<T>(id, gone);
+                }
+            },
+        ));
     }
 
     /// Puts back a machine that was saved, in any state. It skips the start rules and runs no
@@ -124,10 +200,13 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         A: Store<T>,
         Me: AtTheDoor,
     {
-        self.items.push(Box::new(move |app, core| {
-            if add(app, core, id.clone(), value) {
-                core.report.lists_mut::<T>().restored.push(id);
-            }
-        }));
+        self.items.push(plain(
+            || text::<T>("a restore of"),
+            move |app, core| {
+                if add(app, core, id.clone(), value) {
+                    core.report.lists_mut::<T>().restored.push(id);
+                }
+            },
+        ));
     }
 }

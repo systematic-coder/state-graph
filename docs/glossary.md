@@ -121,8 +121,9 @@ Words used in the code, the README and the diagrams.
 - **Stop**: a round ended early because it hit a cap. The report's `stopped` holds one
   sentence, `dropped` the queue items thrown away, and `not_run` the unrun events of a
   `send_all`. Nothing is rolled back.
-- **Cap**: a setting that ends a runaway round: `cap_repeats` (default 1,000) and
-  `cap_spawns` (default 10,000), both counted from the start of the round.
+- **Cap**: a setting that ends a runaway round: `cap_repeats` (default 1,000),
+  `cap_spawns` (default 10,000) and `cap_steps` (default 1,000,000, all items handlers add),
+  all counted from the start of the round.
 - **Repeat key**: what `cap_repeats` counts: sender machine and id, target machine and id,
   and the input's name (never its data). Door events are not counted.
 - **Queue step**: one item of the queue run: a start, a restore, an edit, a message

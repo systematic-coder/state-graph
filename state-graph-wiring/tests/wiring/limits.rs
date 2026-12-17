@@ -418,6 +418,7 @@ enum Event {
     Count(CounterId),
     PokeRing,
     GoA(AId),
+    NoteAll,
 }
 
 impl Door for Limits {
@@ -466,6 +467,7 @@ impl Door for Limits {
             Event::GoA(id) => {
                 out.send_to::<Aa>(id, a_side::Input::Go(a_side::Go), Gone::Ignore("no a"))
             }
+            Event::NoteAll => out.send::<Every<Sink>>(sink::Input::Note(sink::Note)),
             Event::PokeRing => out.send::<Every<Ring>>(ring::Input::Poke(ring::Poke)),
         }
     }
@@ -599,9 +601,14 @@ fn a_stop_inside_send_all_hands_back_the_rest() {
         Event::End,
         Event::Tell,
     ];
-    let report = program.send_all(events);
+    let report = program.send_all(events.clone());
     assert!(report.stopped.is_some());
     assert_eq!(report.not_run, [Event::Tell, Event::End, Event::Tell]);
+    // the event that stopped is the one just before the first of `not_run`
+    assert_eq!(
+        events[events.len() - report.not_run.len() - 1],
+        Event::Poke(LatchId(1))
+    );
     // the event whose round stopped is not handed back, and what ran before it is reported
     assert!(!report.moved::<Latch>().is_empty());
     let rest = report.not_run;
@@ -744,4 +751,97 @@ fn types_that_start_each_other_in_turn_stop_at_the_spawn_limit() {
     );
     assert_eq!(report.added::<Bb>().len(), 20);
     assert_eq!(report.added::<Aa>().len(), 20);
+}
+
+fn crowd(count: u32) -> Program<Limits> {
+    let (program, _) = Program::<Limits>::restored(|out| {
+        for id in 1..=count {
+            out.restore::<Ring>(
+                RingId(id),
+                Ring {
+                    machine: Locked::at(ring::State::Off(ring::Off), NoShared),
+                },
+            );
+        }
+    });
+    program
+}
+
+#[test]
+fn a_crowd_that_tells_itself_stops_at_the_step_limit() {
+    for count in [100, 1_000] {
+        let mut program = crowd(count);
+        let start = std::time::Instant::now();
+        let report = program.send(Event::PokeRing);
+        let took = start.elapsed();
+        let why = report.stopped.as_deref().unwrap_or("not stopped");
+        println!(
+            "crowd {count}: {took:?}, steps {}, dropped {}, {why}",
+            report.steps, report.dropped
+        );
+        assert!(
+            why.starts_with("cap_steps: one event caused 1000000 steps; the last was Ring RingId("),
+            "{why}"
+        );
+        assert!(why.contains(" sending Poke to "), "{why}");
+        assert!(
+            report.steps <= 1_000_001 + count as usize,
+            "{}",
+            report.steps
+        );
+    }
+}
+
+#[test]
+fn a_small_crowd_still_stops_at_the_repeat_limit() {
+    // three machines reach 1,000 of one key long before a million steps
+    let mut program = crowd(3);
+    let report = program.send(Event::PokeRing);
+    let why = report.stopped.as_deref().unwrap_or("not stopped");
+    assert!(why.starts_with("cap_repeats: Ring"), "{why}");
+}
+
+#[test]
+fn a_door_message_to_every_machine_does_not_count_toward_the_step_limit() {
+    let (mut program, _) = Program::<Limits>::restored(|out| {
+        for id in 1..=1_500 {
+            out.restore::<Sink>(
+                SinkId(id),
+                Sink {
+                    machine: Locked::at(sink::State::Idle(sink::Idle), NoShared),
+                },
+            );
+        }
+    });
+    program.cap_steps(1_000);
+    let report = program.send(Event::NoteAll);
+    assert!(report.stopped.is_none(), "{:?}", report.stopped);
+    assert_eq!(report.steps, 1_501);
+}
+
+#[test]
+fn the_step_limit_is_a_setting_and_names_a_send_not_yet_turned_into_messages() {
+    let mut program = crowd(3);
+    program.cap_steps(4);
+    program.cap_repeats(1_000_000);
+    let report = program.send(Event::PokeRing);
+    let why = report.stopped.as_deref().unwrap_or("not stopped");
+    assert!(
+        why.starts_with("cap_steps: one event caused 4 steps; the last was Ring RingId("),
+        "{why}"
+    );
+    assert!(report.dropped <= 4);
+}
+
+#[test]
+fn a_handler_that_adds_many_items_names_the_first_one_over_the_limit() {
+    // with a limit of zero the first item a handler adds is refused, and the rest are not looked at
+    let mut program = latches(2);
+    program.cap_steps(0);
+    let report = program.send(Event::Poke(LatchId(1)));
+    let why = report.stopped.as_deref().unwrap_or("not stopped");
+    assert!(
+        why.contains("Latch LatchId(1) sending Poke to Latch LatchId(2)"),
+        "{why}"
+    );
 }

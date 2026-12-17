@@ -300,14 +300,15 @@ the first one caused. To put several things in one round, handle them in one doo
 Each call returns one `Report` that holds the typed lists of what happened (`added::<T>()`,
 `restored::<T>()`, `refused::<T>()`, `moved::<T>()`, `edited::<T>()`, `ignored::<T>()`,
 `gone::<T>()`), the outputs in `out`, `steps`, the number of queue items that ran, and
-`stopped`, `dropped` and `not_run` (see the next section). A
+`stopped`, `dropped` and `not_run` (see "When a round does not end"). A
 `Program` and a `Report` can move to another thread. A program can be cloned when the app
 can; stepping one copy leaves the other as it was.
 
 ## When a round does not end
 
-Two machines that answer each other can send forever, and so can two machine types that
-start each other. Two limits end such a round. Both count from the start of the round.
+Machines that answer each other can send forever, and machine types that start each other
+can too. Three limits end such a round. All count from the start of the round, and all can
+be set on the `Program`.
 
 - `cap_repeats(n)`, default 1,000: how often one machine may send one kind of input to
   one machine. The key is the sender, the target machine and id, and the input's name,
@@ -316,19 +317,31 @@ start each other. Two limits end such a round. Both count from the start of the 
   the same sender in one round is stopped too: raise the limit for it.
 - `cap_spawns(n)`, default 10,000: how many machines of one type a round may start. Restored
   machines do not count.
+- `cap_steps(n)`, default 1,000,000: how many items machines' handlers may add to the
+  queue in one round: each message, start, edit or restore they push, and each message a
+  `send` turns into. What the door pushes, and what the door's `send` turns into, does not
+  count. It is counted when it is added, before any memory is taken for it, so it bounds
+  time and memory.
+
+A small loop (two machines poking each other, a start that starts itself) is stopped by
+the first two limits, and their sentences name what loops. A crowd of machines that all
+tell all the others reaches a million steps long before any one key reaches 1,000, so
+`cap_steps` is the one a person sees there. With the defaults in a debug build, 100 such
+machines stop after about 4 seconds and 1,000 after about 8.
 
 At a stop the call ends. The report has `stopped`, one sentence that names the limit and what
-hit it (`cap_repeats: Latch LatchId(2) got Poke 1000 times from Latch LatchId(1)`),
-`dropped`, the number of queue items thrown away, and, for `send_all`, `not_run`, the events
-after the one that stopped, in order. A stop shows in the report's `Debug` text. Nothing is
-rolled back: machines stay as the steps before the stop left them, the message or spawn that
+hit it (`cap_repeats: Latch LatchId(2) got Poke 1000 times from Latch LatchId(1)`, or
+`cap_steps: one event caused 1000000 steps; the last was Ring RingId(1) sending Poke to every
+Ring, before it was turned into messages`); `dropped`, the number of items that were waiting
+in the queue and were thrown away (items a limit refused to add were never queued, so they
+are not in it); and, for `send_all`, `not_run`, the events after the one that stopped, in
+order. The event that stopped is not in `not_run` and its work is partly done: it is the
+event just before the first one in `not_run`. A stop shows in the report's `Debug` text.
+Nothing is rolled back: machines stay as the steps before the stop left them, the item that
 hit the limit did not happen, and the program is usable; the next call starts with fresh
-counters. A stop is a bug in the wiring: find the two machines in the sentence and break the
-loop. After the fix, `send_all(report.not_run)` runs the rest. Raise a limit only when the
-load is real.
-
-A round that fans out to every machine of a type (`send::<Every<T>>`) from inside every
-machine of that type grows fast before a key reaches its limit; the limit still ends it.
+counters. A stop is a bug in the wiring: find the machines in the sentence and break the
+loop. After the fix, `send_all(report.not_run)` runs the rest, and the stopped event needs a
+look of its own. Raise a limit only when the load is real.
 
 ## Ids
 

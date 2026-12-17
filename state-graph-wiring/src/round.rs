@@ -19,28 +19,50 @@ impl<A: Door> Core<'_, A> {
     /// report. What a message causes therefore runs after everything already waiting.
     pub(crate) fn take<Me: Who>(&mut self, outbox: Outbox<A, Me>) {
         let (items, out) = outbox.into_parts();
-        self.queue.extend(items);
+        if Me::COUNTS {
+            for item in items {
+                if !self.limits.admit_steps(1) {
+                    let why = self.limits.steps_sentence(&item.describe());
+                    self.stop(why);
+                    break;
+                }
+                self.queue.push_back(item);
+            }
+        } else {
+            self.queue.extend(items);
+        }
         self.report.out.extend(out);
     }
 
-    /// Stops the round: this is the one place a limit is recorded. The first reason stays; the
-    /// round ends after the item that is running (see `run`), and `end_after_stop` leaves the
-    /// state a stop promises.
+    /// Stops the round: this is the one place a limit is recorded. Whoever stops returns at
+    /// once and the step that was running adds nothing more, so one item causes one stop; the
+    /// round ends after that item (see `run`).
     pub(crate) fn stop(&mut self, why: String) {
-        if self.report.stopped.is_none() {
-            self.report.stopped = Some(why);
-        }
+        self.report.stopped = Some(why);
     }
 
-    /// What a stop leaves behind: everything still waiting is thrown away and counted.
+    /// What a stop leaves behind: everything still waiting in the queue is counted as dropped.
+    /// The queue itself goes away with the round.
     fn end_after_stop(&mut self) {
         self.report.dropped += self.queue.len();
-        self.queue = VecDeque::new();
     }
 
     /// Puts the messages that a `send` turned into at the front, in the order given, so that
     /// they run before anything the sender pushed after it.
-    pub(crate) fn put_first(&mut self, items: impl DoubleEndedIterator<Item = Item<A>>) {
+    ///
+    /// For a machine's `send` the list counts against the step limit before any message is
+    /// built; if it does not fit, none of it is queued and the first message is built only to
+    /// name it in the sentence.
+    pub(crate) fn put_first<Me: Who>(
+        &mut self,
+        mut items: impl ExactSizeIterator<Item = Item<A>> + DoubleEndedIterator,
+    ) {
+        if Me::COUNTS && !self.limits.admit_steps(items.len()) {
+            let last = items.next().map(|item| item.describe()).unwrap_or_default();
+            let why = self.limits.steps_sentence(&last);
+            self.stop(why);
+            return;
+        }
         for item in items.rev() {
             self.queue.push_front(item);
         }
@@ -67,7 +89,7 @@ pub(crate) fn run<A: Door>(
     core.take(outbox);
     while let Some(item) = core.queue.pop_front() {
         core.report.steps += 1;
-        item(app, &mut core);
+        item.run(app, &mut core);
         if core.report.stopped.is_some() {
             core.end_after_stop();
             break;

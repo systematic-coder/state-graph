@@ -18,10 +18,12 @@ pub struct Report<A: Door> {
     /// back, and the program is usable. A stop is a bug in the app, not something the library
     /// repairs.
     pub stopped: Option<String>,
-    /// How many queue items were thrown away at the stop.
+    /// How many items were waiting in the queue and were thrown away at the stop. Items a limit
+    /// refused to add are not in it: they were never queued.
     pub dropped: usize,
     /// The events of a `send_all` that were not run because of a stop, in order. The event
-    /// whose round stopped is not among them. Send them again after fixing the cause.
+    /// whose round stopped is not among them, and its work is partly done: it is the event
+    /// just before the first one in `not_run`. Send these again after fixing the cause.
     pub not_run: Vec<A::Event>,
     lists: Vec<(TypeId, Box<dyn List>)>,
 }
