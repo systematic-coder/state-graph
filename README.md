@@ -207,6 +207,75 @@ anything out. The consumer:
    new state and shared data only on a move.
 3. Writes the result back, then carries out the `effects`.
 
+Build a `Running` from a state and the shared data, or from the state alone for a
+machine that declares no shared data:
+
+```rust
+use state_graph::{Applied, Running};
+
+mod light {
+    use state_graph::machine;
+
+    machine! {
+        name: Light;
+        refusals: "app.light";
+        derive: Debug, Clone, PartialEq;
+
+        states { Off, On }
+        inputs { Flip }
+
+        start: Off;
+        final: [];
+
+        transitions {
+            Off + Flip => On;
+            On  + Flip => Off;
+        }
+    }
+}
+
+mod counter {
+    use state_graph::machine;
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Flips(pub u32);
+
+    machine! {
+        name: Counted;
+        refusals: "app.counted";
+        derive: Debug, Clone, PartialEq;
+
+        states { Idle, Done }
+        inputs { Tick }
+        shared: Flips;
+
+        start: Idle;
+        final: [Done];
+
+        transitions {
+            Idle + Tick => Done by count;
+            Done + Tick => refused(finished);
+        }
+    }
+
+    fn count(_s: &Idle, _i: &Tick, flips: &mut Flips) -> Result<IdleTick, IdleTickRefusal> {
+        flips.0 += 1;
+        Ok(IdleTick::Done(Done))
+    }
+}
+
+// No shared data: `start` takes the state alone.
+let mut light = Running::<light::Light>::start(light::State::Off(light::Off));
+assert!(matches!(light.apply(&light::Input::Flip(light::Flip)), Applied::Moved { .. }));
+assert_eq!(light.state(), &light::State::On(light::On));
+
+// Shared data: `new` takes the state and the data.
+use counter::*;
+let mut run = Running::<Counted>::new(State::Idle(Idle), Flips(0));
+assert!(matches!(run.apply(&Input::Tick(Tick)), Applied::Moved { .. }));
+assert_eq!(run.shared(), &Flips(1));
+```
+
 `Running` owns the rule that a step either commits state and shared data
 together or changes neither. Reactions (the code that turns a move into effects)
 see a `Change`: the input, the old and new state, the old and new shared data.
