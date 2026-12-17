@@ -2,3 +2,32 @@
 #![doc = include_str!("../README.md")]
 
 extern crate alloc;
+
+mod deliver;
+mod door;
+mod holds;
+mod locked;
+mod machines;
+mod outbox;
+mod private;
+mod program;
+mod report;
+mod round;
+mod versions;
+mod wired;
+
+pub use door::Door;
+pub use holds::HoldsMachine;
+pub use locked::Locked;
+pub use machines::Machines;
+pub use outbox::Outbox;
+pub use program::Program;
+pub use report::Report;
+pub use wired::{Nothing, Outside, Wired, Wiring};
+
+/// Plumbing the derives write. Not part of the API, and no promise that it stays.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::private::{CanWire, IdKind, MayStart, Plan, Starter, Store};
+    pub use crate::versions::Stamp;
+}

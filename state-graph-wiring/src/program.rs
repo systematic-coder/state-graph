@@ -1,0 +1,72 @@
+use crate::round::run;
+use crate::versions::Versions;
+use crate::{Door, Outbox, Outside, Report};
+
+/// The running app: it owns the app struct, runs its rounds and gives read-only access.
+pub struct Program<A: Door> {
+    app: A,
+    versions: Versions,
+}
+
+impl<A: Door + Default> Program<A> {
+    /// A program with no machines.
+    pub fn new() -> Self {
+        Self {
+            app: A::default(),
+            versions: Versions::default(),
+        }
+    }
+
+    /// A program built from saved machines: one full round whose door is `restore`, so the
+    /// program is in its settled state before the first event. No effect runs for a restored
+    /// machine.
+    pub fn restored(restore: impl FnOnce(&mut Outbox<A, Outside>)) -> (Self, Report<A>) {
+        let mut program = Self::new();
+        let mut report = Report::new();
+        run(
+            &mut program.app,
+            &mut program.versions,
+            &mut report,
+            restore,
+        );
+        (program, report)
+    }
+}
+
+impl<A: Door + Default> Default for Program<A> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<A: Door> Program<A> {
+    /// Runs one round for the event.
+    pub fn send(&mut self, event: A::Event) -> Report<A> {
+        self.send_all([event])
+    }
+
+    /// Runs one round for each event, in turn, and gives one report for all of them.
+    pub fn send_all(&mut self, events: impl IntoIterator<Item = A::Event>) -> Report<A> {
+        let mut report = Report::new();
+        for event in events {
+            run(&mut self.app, &mut self.versions, &mut report, |out| {
+                A::door(out, event)
+            });
+        }
+        report
+    }
+
+    /// The app, for reading. Only the program changes it.
+    pub fn app(&self) -> &A {
+        &self.app
+    }
+}
+
+impl<A: Door + Clone> Clone for Program<A> {
+    fn clone(&self) -> Self {
+        Self {
+            app: self.app.clone(),
+            versions: self.versions.clone(),
+        }
+    }
+}

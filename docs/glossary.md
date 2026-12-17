@@ -88,3 +88,19 @@ Words used in the code, the README and the diagrams.
 - **Glitch**: a key visited while something it reads is stale (changed, but not
   yet visited).
 - **Over cap**: `settle` used all its allowed visits with keys still waiting.
+- **Program**: the running app in `state-graph-wiring`. It owns the app struct, runs
+  its rounds and gives read-only access to it (`app()`).
+- **Machines**: the app struct's field type `Machines<T>`: every wired struct of
+  type `T`, by id. Having the field is what makes `T` exist in the app.
+- **Wired**: the trait one machine struct implements to say what starts it
+  (`StartedBy`) and what it does on its effects (`on_effect`) and on ending
+  (`on_end`).
+- **Door**: the trait of the app that turns each event from outside into starts and
+  restores, and names what the app hands back (`Out`).
+- **Outside**: the marker for "started by an event from outside"; also the sender
+  type of the door's outbox.
+- **Round**: one event run until nothing is left to do: the door, then the queue
+  until it is empty. `send` runs one round, `send_all` one per event, and
+  `restored` one whose door is the closure that puts the saved machines back.
+- **Restore**: putting a saved machine back in any state, skipping the start rules
+  and running no effect. Only the door's outbox can do it.
