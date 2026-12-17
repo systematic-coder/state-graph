@@ -1,0 +1,23 @@
+wiring of App   (written by a test; commit it and read its diff)
+
+machines
+  Ledger     id LedgerId   started by Outside   needs Nothing
+  Job        id JobId      started by Outside   needs Nothing
+  Turn       id TurnId     started by Outside   needs Nothing
+  Call       id CallId     started by Turn      needs Unique<Turn>
+  Approval   id CallId     started by Call      needs SameId<Call>
+  Lease      id CallId     started by Turn      needs (SameId<Call>, Unique<Turn>)
+  Watch      id WatchId    started by Outside   needs Every<Call>
+  removed in this order: Approval, Lease, Watch, Call, Ledger, Job, Turn
+  (what needs another goes first; within a type, the higher id first)
+
+values
+  Headline     reads (Computed<StatusText>, Computed<OpenCount>)
+  Idle         reads Computed<OpenCount>
+  StatusText   reads MayBeMissing<Unique<Turn>>
+  OpenCount    reads Every<Call>
+  TitleBytes   reads Every<Call>
+  worked out in this order: StatusText, OpenCount, TitleBytes, Headline, Idle
+  (a value comes after the values it reads; once at the end of a call that changed a machine)
+
+not shown: whether a machine goes on living (`lives_while`), what is sent to whom, what a door function edits, what `compute` works out, and the bodies of functions.

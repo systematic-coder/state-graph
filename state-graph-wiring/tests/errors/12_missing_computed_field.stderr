@@ -1,0 +1,20 @@
+error[E0277]: the app struct `App` does not list `Computed<OpenCount>`: add a field `name: Computed<OpenCount>`
+  --> tests/errors/12_missing_computed_field.rs:65:21
+   |
+65 |     let _ = program.value::<OpenCount>();
+   |                     ^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::__private::HasComputed<OpenCount>` is not implemented for `App`
+  --> tests/errors/12_missing_computed_field.rs:50:1
+   |
+50 | struct App {
+   | ^^^^^^^^^^
+note: required by a bound in `state_graph_wiring::Program::<A>::value`
+  --> src/program.rs
+   |
+   | impl<A: Door> Program<A> {
+...
+   |     pub fn value<C>(&self) -> &C::Out
+...
+   |         A: HasComputed<C>,
+   |            ^^^^^^^^^^^^^^ required by this bound in `Program::<A>::value`

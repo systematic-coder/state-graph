@@ -151,6 +151,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut errors: Option<Error> = None;
     let mut stores = Vec::new();
     let mut machine_types = Vec::new();
+    let mut computed_types: Vec<&Type> = Vec::new();
     for (index, field) in data.fields.iter().enumerate() {
         let member = match &field.ident {
             Some(ident) => Member::Named(ident.clone()),
@@ -178,6 +179,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 });
                 machine_types.push(machine);
             }
+            Some(("Computed", Some(value))) => computed_types.push(value),
             Some(("Computed" | "ComputedEach" | "When", _)) => {}
             _ => {
                 let label = field
@@ -280,6 +282,28 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             )
         })
         .collect();
+    let value_count = computed_types.len();
+    let value_indexes: Vec<usize> = (0..value_count).collect();
+    let value_names: Vec<String> = computed_types
+        .iter()
+        .map(|ty| quote!(#ty).to_string().replace(' ', ""))
+        .collect();
+    let value_itself_sentences: Vec<String> = value_names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` reads `Computed<{name}>`, its own value: a value cannot read itself. Break the circle by reading less"
+            )
+        })
+        .collect();
+    let value_circle_sentences: Vec<String> = value_names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` is in a circle of values: it reads values that, through their own reads, read `{name}` again. Break the circle by reading less"
+            )
+        })
+        .collect();
     let mut facts = Vec::new();
     for (me_index, me) in machine_types.iter().enumerate() {
         for (t_index, t) in machine_types.iter().enumerate() {
@@ -325,6 +349,32 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 }),*
             ];
             #[doc(hidden)]
+            const __DERIVE_ONLY_VALUE_READS: [::state_graph_wiring::__private::Deps; #value_count] = [
+                #(<<#computed_types as ::state_graph_wiring::Compute<#app>>::Reads
+                    as ::state_graph_wiring::__private::ValueRead<#app>>::DEPS),*
+            ];
+            #[doc(hidden)]
+            const __DERIVE_ONLY_VALUES: [::state_graph_wiring::__private::Node; #value_count] = [
+                #(::state_graph_wiring::__private::Node {
+                    name: "",
+                    needs: ::state_graph_wiring::__private::only_values(
+                        &Self::__DERIVE_ONLY_VALUE_READS[#value_indexes],
+                    ),
+                    starter: None,
+                    outlives: false,
+                    no_reason: false,
+                }),*
+            ];
+            #[doc(hidden)]
+            const __DERIVE_ONLY_VALUE_LEVELS: [usize; #value_count] =
+                ::state_graph_wiring::__private::levels(&Self::__DERIVE_ONLY_VALUES);
+            #[doc(hidden)]
+            const __DERIVE_ONLY_VALUE_ITSELF: [bool; #value_count] =
+                ::state_graph_wiring::__private::reads_itself(&Self::__DERIVE_ONLY_VALUES);
+            #[doc(hidden)]
+            const __DERIVE_ONLY_VALUE_CIRCLE: [bool; #value_count] =
+                ::state_graph_wiring::__private::in_a_circle(&Self::__DERIVE_ONLY_VALUES);
+            #[doc(hidden)]
             const __DERIVE_ONLY_LEVELS: [usize; #count] =
                 ::state_graph_wiring::__private::levels(&Self::__DERIVE_ONLY_NODES);
             #[doc(hidden)]
@@ -344,7 +394,10 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 ::state_graph_wiring::__private::in_a_circle(&Self::__DERIVE_ONLY_NODES);
             #[doc(hidden)]
             const __DERIVE_ONLY_ONE: [bool; #count] =
-                ::state_graph_wiring::__private::only_one(&Self::__DERIVE_ONLY_NODES);
+                ::state_graph_wiring::__private::only_one(
+                    &Self::__DERIVE_ONLY_NODES,
+                    &Self::__DERIVE_ONLY_VALUE_READS,
+                );
         }
         // evaluated by every build, so a mistake in the needs fails even under `cargo check`,
         // and the sentence names the machine
@@ -368,6 +421,19 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 #circle_sentences
             );
         )*
+        #(
+            const _: () = assert!(
+                !<#app>::__DERIVE_ONLY_VALUE_ITSELF[#value_indexes],
+                #value_itself_sentences
+            );
+            const _: () = assert!(
+                !<#app>::__DERIVE_ONLY_VALUE_CIRCLE[#value_indexes],
+                #value_circle_sentences
+            );
+            impl ::state_graph_wiring::__private::HasComputed<#computed_types> for #app {
+                const AT: usize = #value_indexes;
+            }
+        )*
         #(#facts)*
         impl ::state_graph_wiring::Wiring for #app {
             fn __derive_only_plan() -> ::state_graph_wiring::__private::Plan<Self>
@@ -376,6 +442,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             {
                 ::state_graph_wiring::__private::Plan::new()
                     #(.machine::<#machine_types>(<#app>::__DERIVE_ONLY_LEVELS[#level_indexes]))*
+                    #(.value::<#computed_types>(<#app>::__DERIVE_ONLY_VALUE_LEVELS[#value_indexes]))*
             }
         }
         #(#stores)*

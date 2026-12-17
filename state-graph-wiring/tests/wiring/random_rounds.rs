@@ -165,6 +165,51 @@ fn removal_order_holds(out: &[Output]) -> Result<(), String> {
     Ok(())
 }
 
+/// Every value of the app, worked out again by a plain loop over the machines, in the order
+/// the program works them out: status, open count, title bytes, headline, idle.
+fn model_values(app: &App) -> [(&'static str, String); 5] {
+    let mut open = 0;
+    let mut bytes = 0;
+    for (_, call) in app.calls.iter() {
+        if matches!(
+            call.machine.get().state(),
+            call::State::Running(_) | call::State::Asking(_)
+        ) {
+            open += 1;
+        }
+        bytes += call.title.len();
+    }
+    let status = match app.turns.iter().next() {
+        None => "no turn".to_string(),
+        Some((_, turn)) => {
+            let word = match turn.machine.get().state() {
+                turn::State::Open(_) => "open",
+                turn::State::Ending(_) => "ending",
+                turn::State::Closed(_) => "closed",
+            };
+            format!("turn {:?} is {word}", turn.name)
+        }
+    };
+    [
+        ("StatusText", status.clone()),
+        ("OpenCount", open.to_string()),
+        ("TitleBytes", bytes.to_string()),
+        ("Headline", format!("{status}, {open} open")),
+        ("Idle", (open == 0).to_string()),
+    ]
+}
+
+/// What the program holds, in the same form as `model_values`.
+fn held_values(program: &Program<App>) -> [(&'static str, String); 5] {
+    [
+        ("StatusText", program.value::<StatusText>().clone()),
+        ("OpenCount", program.value::<OpenCount>().to_string()),
+        ("TitleBytes", program.value::<TitleBytes>().to_string()),
+        ("Headline", program.value::<Headline>().clone()),
+        ("Idle", program.value::<Idle>().to_string()),
+    ]
+}
+
 fn run_seed(seed: u64) -> Result<(), String> {
     let mut random = Xorshift(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut program = Program::<App>::new();
@@ -173,6 +218,7 @@ fn run_seed(seed: u64) -> Result<(), String> {
     if limited {
         program.cap_steps(random.below(6) as usize);
     }
+    let mut values_before = model_values(program.app());
     for step in 0..300 {
         let event = some_event(&mut random, 0);
         let mut snapshot: Option<App> = None;
@@ -230,6 +276,28 @@ fn run_seed(seed: u64) -> Result<(), String> {
         if let Err(why) = program.audit() {
             return Err(format!("step {step} {event:?}: {why}"));
         }
+        // every value is what a plain loop over the machines gives, and the report lists the
+        // values that differ from before the call, in the order they are worked out
+        let values_now = model_values(program.app());
+        let held = held_values(&program);
+        if held != values_now {
+            return Err(format!(
+                "step {step} {event:?}: the program holds {held:?}, a loop over the machines gives {values_now:?}"
+            ));
+        }
+        let differ: Vec<&str> = values_before
+            .iter()
+            .zip(&values_now)
+            .filter(|(before, now)| before != now)
+            .map(|(_, now)| now.0)
+            .collect();
+        if report.computed_changed != differ {
+            return Err(format!(
+                "step {step} {event:?}: the report lists {:?} as changed, they are {differ:?}",
+                report.computed_changed
+            ));
+        }
+        values_before = values_now;
         if !limited
             && (!report.broken::<Approval>().is_empty() || !report.broken::<Call>().is_empty())
         {

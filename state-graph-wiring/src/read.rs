@@ -13,6 +13,8 @@ pub enum Kind {
     Unique,
     Every,
     Parent,
+    /// Another computed value; `at` is its place among the app's values.
+    Value,
 }
 
 /// One thing a reader reads: the position of a machine type in the app, and how.

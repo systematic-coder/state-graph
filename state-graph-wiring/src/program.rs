@@ -1,3 +1,4 @@
+use crate::compute::{Compute, HasComputed, Values};
 use crate::limits::Caps;
 use crate::round::run;
 use crate::sweep::Plan;
@@ -18,6 +19,7 @@ pub enum Moment {
 /// The running app: it owns the app struct, runs its rounds and gives read-only access.
 pub struct Program<A: Door> {
     app: A,
+    values: Values,
     caps: Caps,
     plan: Arc<Plan<A>>,
 }
@@ -25,10 +27,15 @@ pub struct Program<A: Door> {
 impl<A: Door + Default> Program<A> {
     /// A program with no machines.
     pub fn new() -> Self {
+        let plan = Arc::new(A::__derive_only_plan());
+        let app = A::default();
+        let mut values = plan.empty_values();
+        plan.refresh_values(&app, &mut values, None);
         Self {
-            app: A::default(),
+            app,
+            values,
             caps: Caps::default(),
-            plan: Arc::new(A::__derive_only_plan()),
+            plan,
         }
     }
 
@@ -46,6 +53,7 @@ impl<A: Door + Default> Program<A> {
             &mut |_, _, _| {},
             restore,
         );
+        program.refresh(&mut report);
         (program, report)
     }
 }
@@ -92,7 +100,33 @@ impl<A: Door> Program<A> {
                 break;
             }
         }
+        self.refresh(&mut report);
         report
+    }
+
+    /// Works the values out again when the call changed a machine, after the last sweep and
+    /// also when a limit stopped the call.
+    fn refresh(&mut self, report: &mut Report<A>) {
+        if report.changed_machines() {
+            self.plan.refresh_values(
+                &self.app,
+                &mut self.values,
+                Some(&mut report.computed_changed),
+            );
+        }
+    }
+
+    /// The value `C`, as worked out at the end of the last call. It is right before the first
+    /// event, and after `restored`.
+    pub fn value<C>(&self) -> &C::Out
+    where
+        C: Compute<A>,
+        A: HasComputed<C>,
+    {
+        match self.values.get::<C::Out>(<A as HasComputed<C>>::AT) {
+            Some(out) => out,
+            None => unreachable!("every value is worked out when the program is built"),
+        }
     }
 
     /// How many times one machine may send one kind of input to one machine in one round
@@ -133,6 +167,7 @@ impl<A: Door + Clone> Clone for Program<A> {
     fn clone(&self) -> Self {
         Self {
             app: self.app.clone(),
+            values: self.values.clone(),
             caps: self.caps,
             plan: self.plan.clone(),
         }

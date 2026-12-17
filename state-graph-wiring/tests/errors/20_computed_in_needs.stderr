@@ -1,0 +1,56 @@
+error[E0277]: `state_graph_wiring::Computed<OpenCount>` cannot stand in `Needs`: a need on a value would end a machine through a derived fact; read the machines it comes from
+  --> tests/errors/20_computed_in_needs.rs:39:18
+   |
+39 |     type Needs = Computed<OpenCount>;
+   |                  ^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::NotInNeedsComputed<state_graph_wiring::Computed<OpenCount>>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::__private::Needable` is conditionally implemented for `state_graph_wiring::Computed<C>`
+  --> src/compute.rs
+   |
+   | impl<C> Needable for Computed<C> where (): NotInNeedsComputed<Self> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^------------------------
+   |                                            |
+   |                                            unsatisfied requirement introduced here: `(): state_graph_wiring::compute::NotInNeedsComputed<state_graph_wiring::Computed<OpenCount>>`
+   = note: required for `state_graph_wiring::Computed<OpenCount>` to implement `state_graph_wiring::__private::Needable`
+note: required by a bound in `state_graph_wiring::Wired::Needs`
+  --> src/wired.rs
+   |
+   | pub trait Wired<A: Door>: HoldsMachine {
+...
+   |     type Needs: Read<A, Self> + Needable;
+   |                                 ^^^^^^^^ required by this bound in `Wired::Needs`
+
+error[E0277]: `state_graph_wiring::Computed<OpenCount>` cannot stand in `Needs`: a need on a value would end a machine through a derived fact; read the machines it comes from
+  --> tests/errors/20_computed_in_needs.rs:40:5
+   |
+40 |     fn lives_while(&self, (): ()) -> bool {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::NotInNeedsComputed<state_graph_wiring::Computed<OpenCount>>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::Computed<C>`
+  --> src/compute.rs
+   |
+   | / impl<A, Me: Who, C> Read<A, Me> for Computed<C>
+   | | where
+   | |     (): NotInNeedsComputed<Self>,
+   | |_________------------------------^
+   |           |
+   |           unsatisfied requirement introduced here: `(): state_graph_wiring::compute::NotInNeedsComputed<state_graph_wiring::Computed<OpenCount>>`
+   = note: required for `state_graph_wiring::Computed<OpenCount>` to implement `state_graph_wiring::__private::Read<App, Hall>`
+
+error[E0277]: `state_graph_wiring::Computed<OpenCount>` cannot stand in `Needs`: a need on a value would end a machine through a derived fact; read the machines it comes from
+  --> tests/errors/20_computed_in_needs.rs:49:19
+   |
+49 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ the trait `state_graph_wiring::compute::NotInNeedsComputed<state_graph_wiring::Computed<OpenCount>>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::Computed<C>`
+  --> src/compute.rs
+   |
+   | / impl<A, Me: Who, C> Read<A, Me> for Computed<C>
+   | | where
+   | |     (): NotInNeedsComputed<Self>,
+   | |_________------------------------^
+   |           |
+   |           unsatisfied requirement introduced here: `(): state_graph_wiring::compute::NotInNeedsComputed<state_graph_wiring::Computed<OpenCount>>`
+   = note: required for `state_graph_wiring::Computed<OpenCount>` to implement `state_graph_wiring::__private::Read<App, Hall>`
+   = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)

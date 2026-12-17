@@ -1,0 +1,98 @@
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value belongs to the whole app and has no parent; read the machines with `Every<..>`
+  --> tests/errors/30_parent_in_reads.rs:49:19
+   |
+49 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ the trait `state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::__private::ValueRead<A>` is conditionally implemented for `state_graph_wiring::Parent<T>`
+  --> src/compute.rs
+   |
+   | / impl<A, T: 'static> ValueRead<A> for Parent<T>
+   | | where
+   | |     (): NoParentHere<Self>,
+   | |_________------------------^
+   |           |
+   |           unsatisfied requirement introduced here: `(): state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>`
+   = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::ValueRead<App>`
+   = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value belongs to the whole app and has no parent; read the machines with `Every<..>`
+  --> tests/errors/30_parent_in_reads.rs:58:18
+   |
+58 |     type Reads = MayBeMissing<Parent<Hall>>;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::__private::ValueRead<A>` is conditionally implemented for `state_graph_wiring::MayBeMissing<R>`
+  --> src/compute.rs
+   |
+   | impl<A, R: Maybe<A>> ValueRead<A> for MayBeMissing<R> {
+   | ^^^^^^^^^^^--------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |            |
+   |            unsatisfied requirement introduced here: `state_graph_wiring::Parent<Hall>: state_graph_wiring::__private::Maybe<App>`
+   = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::Maybe<App>`
+   = note: required for `state_graph_wiring::MayBeMissing<state_graph_wiring::Parent<Hall>>` to implement `state_graph_wiring::__private::ValueRead<App>`
+note: required by a bound in `state_graph_wiring::Compute::Reads`
+  --> src/compute.rs
+   |
+   | pub trait Compute<A: Door>: 'static {
+...
+   |     type Reads: ValueRead<A>;
+   |                 ^^^^^^^^^^^^ required by this bound in `Compute::Reads`
+
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value belongs to the whole app and has no parent; read the machines with `Every<..>`
+  --> tests/errors/30_parent_in_reads.rs:60:5
+   |
+60 |     fn compute(_: Option<&Hall>) -> usize {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::__private::Maybe<A>` is conditionally implemented for `state_graph_wiring::Parent<T>`
+  --> src/compute.rs
+   |
+   | / impl<A, T: 'static> Maybe<A> for Parent<T>
+   | | where
+   | |     (): NoParentHere<Self>,
+   | |_________------------------^
+   |           |
+   |           unsatisfied requirement introduced here: `(): state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>`
+   = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::Maybe<App>`
+
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value belongs to the whole app and has no parent; read the machines with `Every<..>`
+  --> tests/errors/30_parent_in_reads.rs:67:18
+   |
+67 |     type Reads = Parent<Hall>;
+   |                  ^^^^^^^^^^^^ the trait `state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::__private::ValueRead<A>` is conditionally implemented for `state_graph_wiring::Parent<T>`
+  --> src/compute.rs
+   |
+   | / impl<A, T: 'static> ValueRead<A> for Parent<T>
+   | | where
+   | |     (): NoParentHere<Self>,
+   | |_________------------------^
+   |           |
+   |           unsatisfied requirement introduced here: `(): state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>`
+   = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::ValueRead<App>`
+note: required by a bound in `state_graph_wiring::Compute::Reads`
+  --> src/compute.rs
+   |
+   | pub trait Compute<A: Door>: 'static {
+...
+   |     type Reads: ValueRead<A>;
+   |                 ^^^^^^^^^^^^ required by this bound in `Compute::Reads`
+
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value belongs to the whole app and has no parent; read the machines with `Every<..>`
+  --> tests/errors/30_parent_in_reads.rs:69:5
+   |
+69 |     fn compute(_: &Hall) -> usize {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::__private::ValueRead<A>` is conditionally implemented for `state_graph_wiring::Parent<T>`
+  --> src/compute.rs
+   |
+   | / impl<A, T: 'static> ValueRead<A> for Parent<T>
+   | | where
+   | |     (): NoParentHere<Self>,
+   | |_________------------------^
+   |           |
+   |           unsatisfied requirement introduced here: `(): state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>`
+   = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::ValueRead<App>`

@@ -3,6 +3,7 @@
 
 extern crate alloc;
 
+mod compute;
 mod deliver;
 mod door;
 mod gone;
@@ -22,6 +23,7 @@ mod sweep;
 mod which;
 mod wired;
 
+pub use compute::{Compute, Computed, MayBeMissing};
 pub use door::Door;
 pub use gone::{Code, Gone};
 pub use holds::{HasParent, HoldsMachine};
@@ -36,8 +38,9 @@ pub use wired::{Nothing, Outside, Wired, Wiring};
 /// Plumbing the derives write. Not part of the API, and no promise that it stays.
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::compute::{HasComputed, Maybe, ReadWord, ValueCtx, ValueRead};
     pub use crate::needs_table::{
-        in_a_circle, levels, only_one, reads_itself, same_id_grid, start_faults,
+        in_a_circle, levels, only_one, only_values, reads_itself, same_id_grid, start_faults,
         unique_and_parent_grid, Facts, InNeeds, Is, Node, NotInNeeds, OneIsKept, ParentIsNeeded,
         UniqueParentFact,
     };

@@ -29,6 +29,11 @@ pub struct Report<A: Door> {
     /// whose round stopped is not among them, and its work is partly done: it is the event
     /// just before the first one in `not_run`. Send these again after fixing the cause.
     pub not_run: Vec<A::Event>,
+    /// The values (`Compute`) whose output at the end of the call differs from the output at
+    /// its start, by name, in the order they are worked out. For `send_all` the call is the
+    /// whole list of events. A value that changed and changed back is not listed; no value is
+    /// worked out in a call that added, moved, edited and removed nothing.
+    pub computed_changed: Vec<&'static str>,
     lists: Vec<(TypeId, Box<dyn List>)>,
 }
 
@@ -49,6 +54,8 @@ pub(crate) struct Lists<T: HoldsMachine> {
 trait List: Any + Send + fmt::Debug {
     fn name(&self) -> &'static str;
     fn is_empty(&self) -> bool;
+    /// Whether a machine of this type went in, moved, was edited or went out.
+    fn changed_machines(&self) -> bool;
 }
 
 impl<T: HoldsMachine> Default for Lists<T> {
@@ -106,6 +113,14 @@ impl<T: HoldsMachine> List for Lists<T> {
         short_name::<T>()
     }
 
+    fn changed_machines(&self) -> bool {
+        !(self.added.is_empty()
+            && self.restored.is_empty()
+            && self.moved.is_empty()
+            && self.edited.is_empty()
+            && self.removed.is_empty())
+    }
+
     fn is_empty(&self) -> bool {
         self.added.is_empty()
             && self.restored.is_empty()
@@ -128,8 +143,15 @@ impl<A: Door> Report<A> {
             dropped: 0,
             life_checks: 0,
             not_run: Vec::new(),
+            computed_changed: Vec::new(),
             lists: Vec::new(),
         }
+    }
+
+    /// Whether any machine went in, moved, was edited or went out in this call: only then can
+    /// a value differ.
+    pub(crate) fn changed_machines(&self) -> bool {
+        self.lists.iter().any(|(_, list)| list.changed_machines())
     }
 
     fn lists<T: HoldsMachine>(&self) -> Option<&Lists<T>> {
@@ -238,6 +260,9 @@ where
         }
         if !self.not_run.is_empty() {
             report.field("not_run", &self.not_run);
+        }
+        if !self.computed_changed.is_empty() {
+            report.field("computed_changed", &self.computed_changed);
         }
         for (_, list) in &self.lists {
             if !list.is_empty() {

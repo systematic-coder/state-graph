@@ -1,0 +1,11 @@
+error[E0080]: evaluation panicked: `OpenCount` is in a circle of values: it reads values that, through their own reads, read `OpenCount` again. Break the circle by reading less
+  --> tests/errors/11_computed_circle.rs:49:19
+   |
+49 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: `Closable` is in a circle of values: it reads values that, through their own reads, read `Closable` again. Break the circle by reading less
+  --> tests/errors/11_computed_circle.rs:49:19
+   |
+49 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ evaluation of `_` failed here

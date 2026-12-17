@@ -265,6 +265,82 @@ pub struct App {
     pub approvals: Machines<Approval>,
     pub leases: Machines<Lease>,
     pub watches: Machines<Watch>,
+    // the values are listed before what they read, so the order of the fields is not the order
+    // they are worked out in
+    pub headline: Computed<Headline>,
+    pub idle: Computed<Idle>,
+    pub status: Computed<StatusText>,
+    pub open_count: Computed<OpenCount>,
+    pub title_bytes: Computed<TitleBytes>,
+}
+
+thread_local! {
+    /// How many times `OpenCount` was worked out, in this test's thread.
+    pub static OPEN_COUNT_RUNS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// How many times `TitleBytes` was worked out, in this test's thread.
+    pub static TITLE_BYTES_RUNS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// How many calls are running or asking.
+pub struct OpenCount;
+impl Compute<App> for OpenCount {
+    type Reads = Every<Call>;
+    type Out = usize;
+    fn compute(calls: &Machines<Call>) -> usize {
+        OPEN_COUNT_RUNS.with(|runs| runs.set(runs.get() + 1));
+        calls.iter().filter(|(_, call)| call.is_open()).count()
+    }
+}
+
+/// How many bytes the titles of all calls hold: it reads every call, data included.
+pub struct TitleBytes;
+impl Compute<App> for TitleBytes {
+    type Reads = Every<Call>;
+    type Out = usize;
+    fn compute(calls: &Machines<Call>) -> usize {
+        TITLE_BYTES_RUNS.with(|runs| runs.set(runs.get() + 1));
+        calls.iter().map(|(_, call)| call.title.len()).sum()
+    }
+}
+
+/// Whether no call is open.
+pub struct Idle;
+impl Compute<App> for Idle {
+    type Reads = Computed<OpenCount>;
+    type Out = bool;
+    fn compute(open: &usize) -> bool {
+        *open == 0
+    }
+}
+
+/// What the turn says, or that there is none.
+pub struct StatusText;
+impl Compute<App> for StatusText {
+    type Reads = MayBeMissing<Unique<Turn>>;
+    type Out = String;
+    fn compute(turn: Option<&Turn>) -> String {
+        match turn {
+            None => "no turn".into(),
+            Some(turn) => {
+                let word = match turn.machine.get().state() {
+                    turn::State::Open(_) => "open",
+                    turn::State::Ending(_) => "ending",
+                    turn::State::Closed(_) => "closed",
+                };
+                format!("turn {:?} is {word}", turn.name)
+            }
+        }
+    }
+}
+
+/// The status and the open calls in one line: it reads two values.
+pub struct Headline;
+impl Compute<App> for Headline {
+    type Reads = (Computed<StatusText>, Computed<OpenCount>);
+    type Out = String;
+    fn compute((status, open): (&String, &usize)) -> String {
+        format!("{status}, {open} open")
+    }
 }
 
 #[derive(Clone, HoldsMachine)]
@@ -347,7 +423,7 @@ pub struct Call {
 }
 
 impl Call {
-    fn is_open(&self) -> bool {
+    pub fn is_open(&self) -> bool {
         matches!(
             self.machine.get().state(),
             call::State::Running(_) | call::State::Asking(_)

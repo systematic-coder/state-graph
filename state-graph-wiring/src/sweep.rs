@@ -2,6 +2,7 @@
 //! needs or own state were touched whether it still lives, marks those that do not, and removes
 //! them in a fixed order. This file owns the marking and the order of removal; `round.rs` only
 //! decides when it runs.
+use crate::compute::{refresh, Compute, HasComputed, ReadWord, ValueRead, Values};
 use crate::machines::Touch;
 use crate::picture::{describe, Described};
 use crate::private::Store;
@@ -26,6 +27,16 @@ struct Ops<A: Door> {
     describe: fn() -> Described,
 }
 
+/// What the plan does with one value, as plain functions like `Ops`.
+struct ValueOps<A: Door> {
+    /// One more than the highest level among the values it reads.
+    level: usize,
+    name: fn() -> &'static str,
+    /// Works it out again; says whether the output differs from the old one.
+    refresh: fn(&A, &mut Values) -> bool,
+    reads: fn(&mut Vec<ReadWord>),
+}
+
 /// How far each machine type has looked in the log of each machine type during a round: the
 /// place of reader `r` in the log of type `t` is `at[r * n + t]`, both by position in the app.
 /// One flat list, so a round allocates once however many types the app has.
@@ -37,6 +48,10 @@ pub(crate) struct Seen {
 /// The machine types of the app, in field order. Written once for the app by the derive.
 pub struct Plan<A: Door> {
     types: Vec<Ops<A>>,
+    /// The values of the app, in field order.
+    values: Vec<ValueOps<A>>,
+    /// Positions in `values`, lowest level first: the order values are worked out in.
+    value_order: Vec<usize>,
 }
 
 impl<A: Door> Default for Plan<A> {
@@ -47,7 +62,11 @@ impl<A: Door> Default for Plan<A> {
 
 impl<A: Door> Plan<A> {
     pub fn new() -> Self {
-        Self { types: Vec::new() }
+        Self {
+            types: Vec::new(),
+            values: Vec::new(),
+            value_order: Vec::new(),
+        }
     }
 
     /// Adds the next field's type, with its level from the table of needs.
@@ -66,6 +85,64 @@ impl<A: Door> Plan<A> {
             describe: describe::<A, T>,
         });
         self
+    }
+
+    /// Adds the next `Computed` field's value, with its level from the table of reads.
+    #[must_use]
+    pub fn value<C: Compute<A>>(mut self, level: usize) -> Self
+    where
+        A: HasComputed<C>,
+    {
+        self.values.push(ValueOps {
+            level,
+            name: crate::limits::short_name::<C>,
+            refresh: refresh::<A, C>,
+            reads: <C::Reads as ValueRead<A>>::words,
+        });
+        let mut order: Vec<usize> = (0..self.values.len()).collect();
+        order.sort_by_key(|&at| self.values[at].level);
+        self.value_order = order;
+        self
+    }
+
+    /// The values the program holds, none worked out yet.
+    pub(crate) fn empty_values(&self) -> Values {
+        Values::with_len(self.values.len())
+    }
+
+    /// Works every value out again, each after the values it reads, and appends the name of
+    /// each whose output changed to `changed`.
+    pub(crate) fn refresh_values(
+        &self,
+        app: &A,
+        values: &mut Values,
+        mut changed: Option<&mut Vec<&'static str>>,
+    ) {
+        for &at in &self.value_order {
+            let ops = &self.values[at];
+            if (ops.refresh)(app, values) {
+                if let Some(changed) = changed.as_mut() {
+                    changed.push((ops.name)());
+                }
+            }
+        }
+    }
+
+    /// The positions of the values in `describe_values`, in the order they are worked out.
+    pub(crate) fn value_order(&self) -> &[usize] {
+        &self.value_order
+    }
+
+    /// What the values read, by name, in field order.
+    pub(crate) fn describe_values(&self) -> Vec<(&'static str, Vec<ReadWord>)> {
+        self.values
+            .iter()
+            .map(|ops| {
+                let mut words = Vec::new();
+                (ops.reads)(&mut words);
+                ((ops.name)(), words)
+            })
+            .collect()
     }
 
     /// Positions in field order, lowest level first: the order machines are asked in, so that

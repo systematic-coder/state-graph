@@ -864,11 +864,171 @@ let report = host.send(Event::Heard(ListenerId(2)));
 assert_eq!(report.moved::<Listener>(), [ListenerId(2)]);
 ```
 
+## Values worked out from the machines
+
+A fact about the whole app, such as how many calls are open, is a value. A person writes
+three things: a struct with `impl Compute<App>`, a field `Computed<ThatStruct>` in the app
+struct, and `program.value::<ThatStruct>()` outside.
+
+- `Reads` is what the value looks at: `Every<T>` (all machines of a type, data included),
+  `MayBeMissing<Unique<T>>` (the one `T`, or `None` when there is none), `Computed<Other>`
+  (another value), or two to four of these in a tuple. Nothing else builds, and each other
+  reader says in its error what to write instead. A bare `Unique<T>` has to be wrapped in
+  `MayBeMissing`, `Parent` and `SameId` have no meaning for a value of the whole app, and
+  `Computed` and `MayBeMissing` cannot stand in `Needs`.
+- `compute` receives what `Reads` names and gives `Out`, which is `Clone + PartialEq + Debug +
+  Send + Sync + 'static`. It must depend on nothing but its arguments: not a clock, not a
+  counter, not a file. The program works it out again whenever it likes, and a value that read
+  something else would be right only some of the time.
+- A `Unique<T>` inside a value's `Reads` counts like one in `Needs`: it says someone relies on
+  there being one `T`, so a second `T` is refused.
+- A value that reads another is worked out after it. Values that read each other in a circle
+  do not build, and a value with no field in the app struct does not build either.
+
+When it is worked out: once when the program is built (`Program::new`), and once at the end
+of each `send`, `send_all` and `restored`, after the last sweep, also when a limit stopped the
+call. A call that added, moved, edited and removed nothing works out nothing. For `send_all`
+the call is the whole list of events, so a value is worked out once however many events it
+holds.
+
+`report.computed_changed` lists, by name and in the order values are worked out, the values
+whose output at the end of the call differs from the output at its start. A value that changed
+and changed back is not listed, nor is one that was worked out and came out the same.
+
+What it costs: a value is worked out from scratch, so its cost is the cost of its `compute`
+(a value that reads `Every<Call>` goes over every call), once for each call that changed
+anything. Nothing is remembered about what a value read, so there is no way for it to go
+stale. With 1,000 calls, two values that each go over every call (one counts the open ones,
+one sums the length of their texts) added about 10 microseconds to an event that edits a
+call, in a release build (about 12 against about 2.5 for an event that changes nothing); keep
+`compute` small, and make a value read other values rather than all machines where it can.
+A program is cloned with its values, and a clone works on its own.
+
+```rust
+use state_graph::NoShared;
+use state_graph_wiring::*;
+
+mod call {
+    state_graph::machine! {
+        name: Call;
+        refusals: "app.call";
+        derive: Debug, Clone, PartialEq;
+        states { Running, Finished }
+        inputs { Finish }
+        start: Running;
+        final: [Finished];
+        transitions {
+            Running + Finish => Finished;
+            Finished + Finish => unchanged("already finished");
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct CallId(u32);
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = CallId)]
+struct Call {
+    machine: Locked<call::Call>,
+}
+
+// the app lists the values it holds, in any order
+#[derive(Default, Clone, Wiring)]
+struct App {
+    calls: Machines<Call>,
+    summary: Computed<Summary>,
+    open: Computed<OpenCount>,
+}
+
+struct OpenCount;
+impl Compute<App> for OpenCount {
+    type Reads = Every<Call>;
+    type Out = usize;
+    fn compute(calls: &Machines<Call>) -> usize {
+        calls
+            .iter()
+            .filter(|(_, call)| matches!(call.machine.get().state(), call::State::Running(_)))
+            .count()
+    }
+}
+
+// a value that reads a value is worked out after it
+struct Summary;
+impl Compute<App> for Summary {
+    type Reads = (Computed<OpenCount>, Every<Call>);
+    type Out = String;
+    fn compute((open, calls): (&usize, &Machines<Call>)) -> String {
+        format!("{open} of {} open", calls.len())
+    }
+}
+
+impl Wired<App> for Call {
+    type Needs = Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+    type StartedBy = Outside;
+    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+enum Event {
+    Start(CallId),
+    Finish(CallId),
+}
+
+impl Door for App {
+    type Event = Event;
+    type Out = ();
+    fn door(out: &mut Outbox<App, Outside>, event: Event) {
+        match event {
+            Event::Start(id) => out.spawn::<Call>(
+                id,
+                call::State::Running(call::Running),
+                NoShared,
+                |machine| Call { machine },
+            ),
+            Event::Finish(id) => out.send_to::<Call>(
+                id,
+                call::Input::Finish(call::Finish),
+                Gone::Ignore("no such call"),
+            ),
+        }
+    }
+}
+
+let mut program = Program::<App>::new();
+// right before the first event
+assert_eq!(program.value::<OpenCount>(), &0);
+
+let report = program.send_all([Event::Start(CallId(1)), Event::Start(CallId(2))]);
+assert_eq!(program.value::<Summary>(), "2 of 2 open");
+// in the order they are worked out: a value after the values it reads
+assert_eq!(report.computed_changed, ["OpenCount", "Summary"]);
+
+let report = program.send(Event::Finish(CallId(1)));
+assert_eq!(program.value::<Summary>(), "1 of 2 open");
+assert_eq!(report.computed_changed, ["OpenCount", "Summary"]);
+
+// a call that changes no machine works out no value
+let report = program.send(Event::Finish(CallId(1)));
+assert!(report.computed_changed.is_empty());
+
+// a clone has its own values
+let mut copy = program.clone();
+let _ = copy.send(Event::Finish(CallId(2)));
+assert_eq!(copy.value::<OpenCount>(), &0);
+assert_eq!(program.value::<OpenCount>(), &1);
+```
+
 ## A picture of the wiring, kept in a file
 
 `Program::<App>::picture().text()` is a text made from the types alone: for each machine its
 id type, what starts it, its `Needs` as written, and `may outlive: "why"` where it says so,
-then the order the sweep removes machine types in. Nothing runs and nothing is written by the
+then the order the sweep removes machine types in. An app that has values gets a block for
+them too, with what each one reads and the order they are worked out in. Nothing runs and nothing is written by the
 crate. A project keeps the text in a committed file with `assert_file_current` from
 `state-graph-diagram` (a dev-dependency): a missing or changed file is rewritten and the test
 fails once, and the next run passes. Commit the file and read its diff, since a forgotten
@@ -876,7 +1036,8 @@ fails once, and the next run passes. Commit the file and read its diff, since a 
 machines, and are paths when two share a name.
 
 The text ends by saying what it does not show: `lives_while`, what is sent to whom, what a door
-function edits, and the bodies of functions.
+function edits, and the bodies of functions (and, for an app with values, what `compute` works
+out).
 
 ```rust
 use state_graph_diagram::assert_file_current;

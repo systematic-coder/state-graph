@@ -60,6 +60,17 @@ Words used in the code, the README and the diagrams.
   the types of an app: each machine's id type, `StartedBy`, `Needs` as written and
   `MAY_OUTLIVE` reason, and the order machines are removed in. Kept current by
   `assert_file_current` in `state-graph-diagram`: a stale file is rewritten and the test fails.
+- **Value**: a fact about the whole app, worked out from machines and from other values: a
+  struct with `impl Compute<App>`, a field `Computed<It>` in the app struct, and
+  `program.value::<It>()`. It is worked out again from scratch once at the end of each call that
+  added, moved, edited or removed a machine, and once when the program is built; nothing is
+  remembered about what it read. `compute` must read nothing outside `Reads`.
+- **Reads**: what a value looks at: `Every<T>`, `MayBeMissing<Unique<T>>`, `Computed<Other>`,
+  or two to four of them in a tuple.
+- **MayBeMissing**: written around a reader in `Reads` that may find nothing (`Unique`); the
+  item is an `Option`.
+- **computed_changed**: the report's list of values whose output at the end of the call differs
+  from the output at its start, in the order they are worked out.
 - **no_effects**: a mark on a row that moves, `no_effects("why")`, promising that no
   reaction produces an effect for it. Reactions still run; the mark is checked
   by the effects test.

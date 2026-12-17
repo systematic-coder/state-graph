@@ -69,9 +69,12 @@ pub const fn unique_and_parent_grid<const N: usize>(nodes: &[Node; N]) -> [[u8; 
     out
 }
 
-/// Which types are named by a `Unique` anywhere in the needs: a second machine of such a type
-/// is refused.
-pub const fn only_one<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
+/// Which types are named by a `Unique` anywhere in the needs, or in what a value reads: a
+/// second machine of such a type is refused.
+pub const fn only_one<const N: usize, const K: usize>(
+    nodes: &[Node; N],
+    values: &[Deps; K],
+) -> [bool; N] {
     let mut ones = [false; N];
     let mut me = 0;
     while me < N {
@@ -91,7 +94,47 @@ pub const fn only_one<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
         }
         me += 1;
     }
+    // a value that reads `MayBeMissing<Unique<T>>` relies on there being one, as a need does
+    let mut value = 0;
+    while value < K {
+        let mut i = 0;
+        while i < 4 {
+            if let Some(Dep {
+                at,
+                kind: Kind::Unique,
+            }) = values[value][i]
+            {
+                if at < N {
+                    ones[at] = true;
+                }
+            }
+            i += 1;
+        }
+        value += 1;
+    }
     ones
+}
+
+/// What a value reads of other values: the other reads are left out, so that `levels`,
+/// `reads_itself` and `in_a_circle` serve the values too when each value is a node whose
+/// needs are these.
+pub const fn only_values(reads: &Deps) -> Deps {
+    let mut out: Deps = [None; 4];
+    let mut i = 0;
+    while i < 4 {
+        if let Some(Dep {
+            at,
+            kind: Kind::Value,
+        }) = reads[i]
+        {
+            out[i] = Some(Dep {
+                at,
+                kind: Kind::Value,
+            });
+        }
+        i += 1;
+    }
+    out
 }
 
 /// A type's level is one more than the highest level among the types its needs read, and 0

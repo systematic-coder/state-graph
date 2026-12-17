@@ -5,6 +5,7 @@
 //!
 //! Each concern states its own part (`Read::words` for the needs, `Starter::name`,
 //! `Wired::MAY_OUTLIVE`, the sweep's `removal_order`); this file only joins them.
+use crate::compute::ReadWord;
 use crate::limits::short_name;
 use crate::private::{Starter, Store};
 use crate::read::Read;
@@ -35,6 +36,11 @@ pub(crate) fn describe<A: Door + Store<T>, T: Wired<A>>() -> Described {
     }
 }
 
+/// The last name of a path.
+fn last(full: &str) -> &str {
+    full.rsplit("::").next().unwrap_or(full)
+}
+
 /// The picture of an app, built from its types.
 pub struct Picture<A: Door> {
     plan: Plan<A>,
@@ -53,7 +59,49 @@ impl<A: Door + Wiring> Program<A> {
 /// What the file says it does not show.
 const NOT_SHOWN: &str = "not shown: whether a machine goes on living (`lives_while`), what is sent to whom, what a door function edits, and the bodies of functions.";
 
+/// The same, for an app that has values.
+const NOT_SHOWN_WITH_VALUES: &str = "not shown: whether a machine goes on living (`lives_while`), what is sent to whom, what a door function edits, what `compute` works out, and the bodies of functions.";
+
 impl<A: Door> Picture<A> {
+    /// What each value reads, and the order they are worked out in.
+    fn values_block(&self, values: &[(&'static str, Vec<ReadWord>)]) -> String {
+        let width = values
+            .iter()
+            .map(|(name, _)| last(name).chars().count())
+            .max()
+            .unwrap_or(0);
+        let mut out = String::from("values\n");
+        for (name, words) in values {
+            let parts: Vec<String> = words
+                .iter()
+                .map(|read| {
+                    let name = last(read.full);
+                    if read.maybe {
+                        format!("MayBeMissing<{}<{name}>>", read.word)
+                    } else {
+                        format!("{}<{name}>", read.word)
+                    }
+                })
+                .collect();
+            let reads = match parts.as_slice() {
+                [one] => one.clone(),
+                many => format!("({})", many.join(", ")),
+            };
+            out.push_str(&format!("  {:<width$}   reads {reads}\n", last(name)));
+        }
+        let order: Vec<&str> = self
+            .plan
+            .value_order()
+            .iter()
+            .map(|&at| last(values[at].0))
+            .collect();
+        out.push_str(&format!(
+            "  worked out in this order: {}\n  (a value comes after the values it reads; once at the end of a call that changed a machine)\n\n",
+            order.join(", ")
+        ));
+        out
+    }
+
     /// The text. The same app gives the same text on every run.
     pub fn text(&self) -> String {
         let machines: Vec<Described> = self.plan.describe_all();
@@ -125,7 +173,15 @@ impl<A: Door> Picture<A> {
             "  removed in this order: {}\n  (what needs another goes first; within a type, the higher id first)\n\n",
             order.join(", ")
         ));
-        out.push_str(NOT_SHOWN);
+        let values = self.plan.describe_values();
+        if !values.is_empty() {
+            out.push_str(&self.values_block(&values));
+        }
+        out.push_str(if values.is_empty() {
+            NOT_SHOWN
+        } else {
+            NOT_SHOWN_WITH_VALUES
+        });
         out.push('\n');
         out
     }
