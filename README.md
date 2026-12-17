@@ -47,12 +47,12 @@ let step = Toggle::transition(&State::Off(Off), &Input::Tap(Tap));
 assert_eq!(step, Step::Moved(State::TurningOn(TurningOn)));
 ```
 
-To run several machines in one program, where one machine's effect becomes another's input,
-see `state-graph-wiring`.
-
 A second `Tap` while `TurningOn` gives `Step::Refused(Refusal::Busy)`, whose code
 is `app.toggle.busy`. A refusal carries only its reason: the caller still holds the
 state, so a refusal cannot change it.
+
+To run several machines in one program, where one machine's effect becomes another's input,
+see `state-graph-wiring`.
 
 ## Declaring a machine
 
@@ -458,8 +458,7 @@ compose/
 
 `pub use machine::*` hands the generated types (`State`, `Input`, the row result
 enums, `Given`, `Effect`) to the sibling files, so `rows.rs` starts with
-`use super::*;`. Grouped rows keep the table short. In atc the table is about 130
-lines of 3,508, the row functions about 860 and the tests 2,095. `tests/split_machine.rs`
+`use super::*;`. Grouped rows keep the table short. `state-graph/tests/split_machine.rs`
 builds this layout from real files. A path to a module that does not exist (`by rows::edit`
 with no `mod rows;`) fails the build with rustc's "cannot find module" error at the
 table line.
@@ -628,7 +627,7 @@ machine! {
 fn close_items(change: &Change<'_>) -> Vec<CloseItems> { .. }
 ```
 
-- `reactions` goes after `shared` and before `start`. Each line names a function
+- `reactions` goes after `shared` and `given`, and before `start`. Each line names a function
   and the type of effect it returns. The function is `fn(&Change<'_>) -> Vec<T>`;
   a wrong signature is one type error at the function name.
 - The macro makes `pub enum Effect { CloseItems(CloseItems), SaveBooks(SaveBooks) }`
@@ -638,6 +637,9 @@ fn close_items(change: &Change<'_>) -> Vec<CloseItems> { .. }
 - Reactions run in the listed order, after a move, and their effects are joined
   in that order. A function and an effect type each appear on one line only.
   `Graph.reactions` and `Graph.effects` list the names in the same order.
+- A reaction sees the whole change: `event`, `old`, `new`, `old_shared`,
+  `new_shared` and `given`. For a move into an `except` state `new_shared` is `None` and
+  `old_shared` is the value before the row.
 - No `reactions` block means no effects.
 
 ### no_effects
@@ -655,9 +657,6 @@ Open + Toggle => Shut no_effects("closing is silent");
 - The reason must not be empty. It is a build error on a row that says
   `unchanged`, on a refusal-only row, on a row that never moves, and in a machine
   with no `reactions`.
-- A reaction sees the whole change: `event`, `old`, `new`, `old_shared`,
-  `new_shared`. For a move into an `except` state `new_shared` is `None` and
-  `old_shared` is the value before the row.
 
 ### The effects file
 
@@ -757,9 +756,8 @@ right effect with the wrong content leaves the file unchanged, so test the conte
 of effects in a separate test.
 
 The shared data type needs `PartialEq` for the last check. The state needs no
-`Clone`. The file shows only what the samples produced: a row that makes one
-effect and lacks a second is not caught, and a mark is checked only on the samples.
-Take samples from the machine's own tests; a state real use cannot reach can make
+`Clone`. A row that makes one effect and lacks a second is not caught, and a mark is
+checked only on the samples. Take samples from the machine's own tests; a state real use cannot reach can make
 a row look reached.
 
 ### One machine with everything
@@ -858,10 +856,6 @@ assert!(effects.is_empty());
   the generated `Refusal` derives `CodedError`.
   The core crate is `#![no_std]` (it uses `alloc` for the fold helpers) with no
   outside dependency (only its own macro crate).
-- `scripts/check.sh` builds the `state-graph` core crate for `thumbv7em-none-eabihf`
-  to keep its `no_std` claim true. The step fails when that
-  target is not installed (`rustup target add thumbv7em-none-eabihf`); the script
-  installs nothing.
 - The code `machine!` generates names only `core`, `alloc` and `state_graph`, and
   `coded-error` is `no_std` with `default-features = false`, so a `#![no_std]` crate
   with `extern crate alloc;` can use `machine!`. The test
@@ -878,8 +872,8 @@ assert!(effects.is_empty());
   ```
 
   Its `lib.rs` starts with `#![no_std]` and `extern crate alloc;`.
-- `cargo test` in this repo builds that library for `thumbv7em-none-eabihf` too, so it
-  fails when the target is not installed.
+- `scripts/check.sh` and `cargo test` in this repo build for `thumbv7em-none-eabihf` and fail
+  when that target is not installed (`rustup target add thumbv7em-none-eabihf`).
 - Add a `clippy.toml` to keep clock and thread-local reads out of machine code:
 
   ```toml
