@@ -18,3 +18,10 @@ if ! command -v rustup >/dev/null || ! rustup target list --installed | grep -qx
     exit 1
 fi
 $SLOT cargo check -p state-graph --target "$TARGET"
+$SLOT cargo check -p state-graph-wiring --target "$TARGET"
+
+# state-graph never depends on the wiring crate.
+if $SLOT cargo tree -p state-graph --prefix none --format '{lib}' | grep -q state_graph_wiring; then
+    echo "state-graph depends on state-graph-wiring: the dependency runs the other way only" >&2
+    exit 1
+fi

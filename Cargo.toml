@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["state-graph", "state-graph-macros", "state-graph-diagram"]
+members = ["state-graph", "state-graph-macros", "state-graph-diagram", "state-graph-wiring", "state-graph-wiring-macros"]
 
 [workspace.package]
 edition = "2021"

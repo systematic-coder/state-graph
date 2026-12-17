@@ -1,0 +1,17 @@
+[package]
+name = "state-graph-wiring"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+state-graph = { path = "../state-graph", version = "0.1.0" }
+state-graph-wiring-macros = { path = "../state-graph-wiring-macros", version = "0.1.0" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+coded-error = { workspace = true }
+trybuild = "1"
+wiring-fixture = { path = "tests/fixture" }
