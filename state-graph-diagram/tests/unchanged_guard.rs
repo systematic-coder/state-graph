@@ -105,7 +105,7 @@ mod pane {
             Showing + Refresh => Showing | unchanged by update;
             Showing + Close => Gone;
             Gone + Refresh => refused(gone);
-            Gone + Close => unchanged("already closed");
+            Gone + Close => refused(gone);
         }
     }
 
@@ -128,17 +128,65 @@ mod pane {
     }
 
     #[test]
-    #[should_panic(
-        expected = "row `Showing + Refresh` answered unchanged for sample `showing_0 + refresh`, but reaction `render` returns ItemsFlushed: answer with the state instead"
-    )]
-    fn a_decided_row_a_reaction_would_react_to_fails() {
+    fn a_row_whose_function_chose_unchanged_is_no_failure_and_the_file_says_so() {
         let samples = Samples::<Pane>::new()
             .state("showing_0", State::Showing(Showing), Items(0))
             .state("showing_2", State::Showing(Showing), Items(2))
             .state("gone", State::Gone(Gone), Items(0))
             .input("refresh", Input::Refresh(Refresh), NoGiven)
             .input("close", Input::Close(Close), NoGiven);
-        EffectsFile::new(samples).assert_current("tests/not_written.effects.txt");
+        EffectsFile::new(samples).assert_current("tests/decided_unchanged.effects.txt");
+    }
+}
+
+/// The same for a group: the function of `[Showing, Hidden] + Refresh` chose, and each
+/// row of the group says which effects the reaction would have produced.
+mod group {
+    use super::*;
+
+    machine! {
+        name: Pane;
+        refusals: "t.group";
+        derive: Debug, Clone, PartialEq;
+
+        states { Showing, Hidden }
+        inputs { Refresh, Toggle }
+        shared: Items;
+        reactions { render -> ItemsFlushed; }
+
+        start: Showing;
+        final: [];
+
+        transitions {
+            [Showing, Hidden] + Refresh => same | unchanged by refresh;
+            Showing + Toggle => Hidden;
+            Hidden + Toggle => Showing;
+        }
+    }
+
+    fn refresh(_i: &Refresh, items: &mut Items) -> Result<RefreshResult, RefreshRefusal> {
+        Ok(if items.0 == 0 {
+            RefreshResult::Unchanged
+        } else {
+            RefreshResult::Same
+        })
+    }
+
+    /// Renders on every move and does not compare old and new.
+    fn render(_c: &Change<'_>) -> Vec<ItemsFlushed> {
+        vec![ItemsFlushed]
+    }
+
+    #[test]
+    fn a_group_whose_function_chose_unchanged_is_no_failure_and_the_file_says_so() {
+        let samples = Samples::<Pane>::new()
+            .state("showing_0", State::Showing(Showing), Items(0))
+            .state("showing_2", State::Showing(Showing), Items(2))
+            .state("hidden_0", State::Hidden(Hidden), Items(0))
+            .state("hidden_2", State::Hidden(Hidden), Items(2))
+            .input("refresh", Input::Refresh(Refresh), NoGiven)
+            .input("toggle", Input::Toggle(Toggle), NoGiven);
+        EffectsFile::new(samples).assert_current("tests/group_decided_unchanged.effects.txt");
     }
 }
 

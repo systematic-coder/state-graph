@@ -1,0 +1,5 @@
+Showing + Refresh -> Showing: ItemsFlushed
+Showing + Refresh -> unchanged, without ItemsFlushed: showing_0 + refresh
+Showing + Close -> Gone: ItemsFlushed
+Gone + Refresh: refused only
+Gone + Close: refused only

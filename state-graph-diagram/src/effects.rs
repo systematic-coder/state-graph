@@ -174,8 +174,21 @@ where
                             "row `{label}` can answer unchanged but no sample reached that answer: add a sample or delete `| unchanged`"
                         ));
                     } else {
+                        let mut without: Vec<&'static str> = observed.without.clone();
+                        without.sort_by_key(|name| {
+                            graph
+                                .effects
+                                .iter()
+                                .position(|each| each == name)
+                                .unwrap_or(usize::MAX)
+                        });
+                        let marker = if without.is_empty() {
+                            String::new()
+                        } else {
+                            format!(", without {}", without.join(", "))
+                        };
                         lines.push(format!(
-                            "{label} -> unchanged: {}",
+                            "{label} -> unchanged{marker}: {}",
                             observed.unchanged.join(", ")
                         ));
                     }
@@ -223,23 +236,37 @@ where
                             new_shared: M::shared_now(state, shared),
                             given,
                         });
-                        if let Some(effect) = again.first() {
-                            let effect = M::effect_name(effect);
-                            let reaction = graph
-                                .effects
-                                .iter()
-                                .position(|each| *each == effect)
-                                .and_then(|at| graph.reactions.get(at))
-                                .copied()
-                                .unwrap_or("?");
-                            seen.failures.push(match graph.rows[at].unchanged {
-                                RowUnchanged::Always(reason) => format!(
-                                    "row `{from} + {on}` is marked unchanged(\"{reason}\"), but reaction `{reaction}` returns {effect} for sample state `{state_name}`: this row moves in that case, so name its state instead"
-                                ),
-                                _ => format!(
-                                    "row `{from} + {on}` answered unchanged for sample `{state_name} + {input_name}`, but reaction `{reaction}` returns {effect}: answer with the state instead"
-                                ),
-                            });
+                        match graph.rows[at].unchanged {
+                            // The row's function chose `unchanged`, so the reaction need not
+                            // choose it again: the file lists what the reactions would have
+                            // produced for a move, so a reviewer sees it in the diff.
+                            RowUnchanged::Decided => {
+                                for effect in &again {
+                                    let name = M::effect_name(effect);
+                                    if !seen.rows[at].without.contains(&name) {
+                                        seen.rows[at].without.push(name);
+                                    }
+                                }
+                            }
+                            _ => {
+                                if let Some(effect) = again.first() {
+                                    let effect = M::effect_name(effect);
+                                    let reaction = graph
+                                        .effects
+                                        .iter()
+                                        .position(|each| *each == effect)
+                                        .and_then(|at| graph.reactions.get(at))
+                                        .copied()
+                                        .unwrap_or("?");
+                                    let reason = match graph.rows[at].unchanged {
+                                        RowUnchanged::Always(reason) => reason,
+                                        _ => "",
+                                    };
+                                    seen.failures.push(format!(
+                                        "row `{from} + {on}` is marked unchanged(\"{reason}\"), but reaction `{reaction}` returns {effect} for sample state `{state_name}`: this row moves in that case, so name its state instead"
+                                    ));
+                                }
+                            }
                         }
                         if working != *shared {
                             seen.failures.push(format!(
@@ -279,6 +306,9 @@ struct Observed {
     moved: BTreeMap<&'static str, Vec<(String, Vec<&'static str>)>>,
     /// `state_sample + input_sample` for each sample that came out unchanged.
     unchanged: Vec<String>,
+    /// For a row whose function chose `unchanged`: the effects the reactions would have
+    /// produced had it been a move.
+    without: Vec<&'static str>,
 }
 
 struct Seen {

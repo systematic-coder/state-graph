@@ -1,0 +1,6 @@
+Showing + Refresh -> Showing: ItemsFlushed
+Showing + Refresh -> unchanged, without ItemsFlushed: showing_0 + refresh
+Hidden + Refresh -> Hidden: ItemsFlushed
+Hidden + Refresh -> unchanged, without ItemsFlushed: hidden_0 + refresh
+Showing + Toggle -> Hidden: ItemsFlushed
+Hidden + Toggle -> Showing: ItemsFlushed
