@@ -1,5 +1,6 @@
 //! Shared data: declared once, changed only by a move, and absent in `except` states.
 
+use proptest::prelude::*;
 use state_graph::{machine, Applied, Machine, NoGiven, Running, Step};
 
 mod counter {
@@ -61,6 +62,34 @@ mod counter {
         assert!(matches!(run.apply(&Input::Go(Go)), Applied::Moved { .. }));
         assert_eq!(run.state(), &State::Busy(Busy));
         assert_eq!(run.shared().moves, 2);
+    }
+
+    fn input() -> impl Strategy<Value = Input> {
+        prop_oneof![
+            Just(Input::Go(Go)),
+            Just(Input::Stop(Stop)),
+            Just(Input::Poke(Poke)),
+        ]
+    }
+
+    proptest! {
+        // `refuse_stop` changes its working copy before it refuses; nothing of that may survive.
+        #[test]
+        fn after_a_refusal_state_and_shared_data_are_what_they_were(
+            inputs in prop::collection::vec(input(), 0..=60),
+        ) {
+            let mut run = Running::<Tally>::new(State::Idle(Idle), Counter::default());
+            for input in inputs {
+                let (state, shared) = (run.state().clone(), run.shared().clone());
+                match run.apply(&input) {
+                    Applied::Refused { .. } | Applied::Unchanged => {
+                        prop_assert_eq!(run.state(), &state);
+                        prop_assert_eq!(run.shared(), &shared);
+                    }
+                    Applied::Moved { .. } => {}
+                }
+            }
+        }
     }
 
     #[test]
