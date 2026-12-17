@@ -1,0 +1,14 @@
+wiring of App   (written by a test; commit it and read its diff)
+
+machines
+  Turn       id TurnId   started by Outside   needs Nothing
+  Call       id CallId   started by Turn      needs Unique<Turn>
+  Approval   id CallId   started by Call      needs SameId<Call>
+  Lease      id CallId   started by Turn      needs (SameId<Call>, Unique<Turn>, Every<Call>)
+  Job        id CallId   started by Call      needs Nothing   may outlive: "the build keeps running"
+  Tally      id TurnId   started by Outside   needs Every<Call>
+  Note       id NoteId   started by Call      needs Parent<Call>
+  removed in this order: Approval, Lease, Tally, Note, Call, Turn, Job
+  (what needs another goes first; within a type, the higher id first)
+
+not shown: whether a machine goes on living (`lives_while`), what is sent to whom, what a door function edits, and the bodies of functions.

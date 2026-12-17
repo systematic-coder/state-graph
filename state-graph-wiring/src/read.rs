@@ -109,6 +109,9 @@ pub trait Read<A, Me: Who> {
     fn missing_parent(_app: &A, _parents: &[Ender]) -> bool {
         false
     }
+    /// Adds what the `Needs` say, as written: the word and the full name of the type it names.
+    /// The picture file reads this.
+    fn words(out: &mut Vec<(&'static str, &'static str)>);
     /// Whether what the machine needs is the machine that started it: `Some(true)` when a need
     /// is the starter, `Some(false)` when a need is of the starter's type and is another
     /// machine, `None` when no need is of the starter's type. `Unique` is the one machine there
@@ -136,6 +139,7 @@ impl<T> Needable for Every<T> {}
 impl<T> Needable for Parent<T> {}
 
 impl<A, Me: Who> Read<A, Me> for Nothing {
+    fn words(_: &mut Vec<(&'static str, &'static str)>) {}
     type Item<'a>
         = ()
     where
@@ -166,6 +170,9 @@ impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
 where
     T::Id: SameIdType<Me::Id>,
 {
+    fn words(out: &mut Vec<(&'static str, &'static str)>) {
+        out.push(("SameId", core::any::type_name::<T>()));
+    }
     const DEPS: Deps = [
         Some(Dep {
             at: <A as Store<T>>::AT,
@@ -194,6 +201,9 @@ where
 }
 
 impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
+    fn words(out: &mut Vec<(&'static str, &'static str)>) {
+        out.push(("Unique", core::any::type_name::<T>()));
+    }
     const DEPS: Deps = [
         Some(Dep {
             at: <A as Store<T>>::AT,
@@ -222,6 +232,9 @@ impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
 }
 
 impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Every<T> {
+    fn words(out: &mut Vec<(&'static str, &'static str)>) {
+        out.push(("Every", core::any::type_name::<T>()));
+    }
     const DEPS: Deps = [
         Some(Dep {
             at: <A as Store<T>>::AT,
@@ -247,6 +260,9 @@ impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Every<T> {
 /// machine. A machine with no parent has nothing to read and lives on; one whose parent is gone
 /// ends.
 impl<A: Store<P> + Store<Me>, P: HoldsMachine, Me: HasParent<P>> Read<A, Me> for Parent<P> {
+    fn words(out: &mut Vec<(&'static str, &'static str)>) {
+        out.push(("Parent", core::any::type_name::<P>()));
+    }
     const DEPS: Deps = [
         Some(Dep {
             at: <A as Store<P>>::AT,
@@ -305,6 +321,9 @@ macro_rules! tuples {
             }
             fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::MyId>) {
                 $($x::wake(ctx, wake);)+
+            }
+            fn words(out: &mut Vec<(&'static str, &'static str)>) {
+                $($x::words(out);)+
             }
             fn links(me: &Me, out: &mut Vec<Ender>) {
                 $($x::links(me, out);)+

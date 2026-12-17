@@ -11,6 +11,8 @@ pub struct Node {
     pub starter: Option<usize>,
     /// Whether it says (`MAY_OUTLIVE`) that it may live on after its starter.
     pub outlives: bool,
+    /// Whether `MAY_OUTLIVE` is `Some("")`: it says it may live on and does not say why.
+    pub no_reason: bool,
 }
 
 /// 1 when one of these reads says `kind` of the type at position `at`.
@@ -174,6 +176,8 @@ pub const fn start_faults<const N: usize>(nodes: &[Node; N]) -> [u8; N] {
             1
         } else if clash[me] {
             5
+        } else if nodes[me].no_reason {
+            7
         } else if two_parents_of_one_type(&nodes[me].needs) {
             6
         } else {

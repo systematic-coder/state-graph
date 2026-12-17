@@ -56,6 +56,10 @@ Words used in the code, the README and the diagrams.
   different combination of effects one step produced (`A, B | A, C`; `(no effects)`
   when some samples cause nothing). Written by `EffectsFile` in
   `state-graph-diagram`; a stale file is rewritten and the test fails.
+- **Picture file**: a committed text file, made by `Program::<App>::picture().text()` from
+  the types of an app: each machine's id type, `StartedBy`, `Needs` as written and
+  `MAY_OUTLIVE` reason, and the order machines are removed in. Kept current by
+  `assert_file_current` in `state-graph-diagram`: a stale file is rewritten and the test fails.
 - **no_effects**: a mark on a row that moves, `no_effects("why")`, promising that no
   reaction produces an effect for it. Reactions still run; the mark is checked
   by the effects test.

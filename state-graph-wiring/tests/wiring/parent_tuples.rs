@@ -253,6 +253,7 @@ fn two_types_with_one_full_name_stop_the_build() {
         needs: [None; 4],
         starter: None,
         outlives: false,
+        no_reason: false,
     };
     let nodes = [node("shop::Room"), node("shop::Roof"), node("shop::Room")];
     assert_eq!(start_faults(&nodes), [5, 0, 5]);

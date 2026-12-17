@@ -264,6 +264,14 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             )
         })
         .collect();
+    let no_reason_sentences: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` sets `MAY_OUTLIVE = Some(\"\")`: say in words why it may live on after its starter"
+            )
+        })
+        .collect();
     let circle_sentences: Vec<String> = names
         .iter()
         .map(|name| {
@@ -310,6 +318,10 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     starter: <<#machine_types as ::state_graph_wiring::Wired<#app>>::StartedBy
                         as ::state_graph_wiring::__private::Starter<#app>>::AT,
                     outlives: <#machine_types as ::state_graph_wiring::Wired<#app>>::MAY_OUTLIVE.is_some(),
+                    no_reason: matches!(
+                        <#machine_types as ::state_graph_wiring::Wired<#app>>::MAY_OUTLIVE,
+                        Some(why) if why.is_empty()
+                    ),
                 }),*
             ];
             #[doc(hidden)]
@@ -348,6 +360,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 3 => panic!(#pointless_sentences),
                 4 => panic!(#outside_sentences),
                 6 => panic!(#two_parents_sentences),
+                7 => panic!(#no_reason_sentences),
                 _ => panic!(#clash_sentences),
             };
             const _: () = assert!(

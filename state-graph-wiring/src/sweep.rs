@@ -3,6 +3,7 @@
 //! them in a fixed order. This file owns the marking and the order of removal; `round.rs` only
 //! decides when it runs.
 use crate::machines::Touch;
+use crate::picture::{describe, Described};
 use crate::private::Store;
 use crate::read::{Ctx, Read, Wake};
 use crate::round::Core;
@@ -22,6 +23,7 @@ struct Ops<A: Door> {
     remove: fn(&mut A, &mut Core<'_, A>),
     clear_log: fn(&mut A),
     audit: fn(&A) -> Result<(), String>,
+    describe: fn() -> Described,
 }
 
 /// How far each machine type has looked in the log of each machine type during a round: the
@@ -61,6 +63,7 @@ impl<A: Door> Plan<A> {
             remove: remove::<A, T>,
             clear_log: |app| <A as Store<T>>::store_mut(app).clear_log(),
             audit: audit::<A, T>,
+            describe: describe::<A, T>,
         });
         self
     }
@@ -73,9 +76,14 @@ impl<A: Door> Plan<A> {
         order
     }
 
+    /// What the types say about each machine type, in field order.
+    pub(crate) fn describe_all(&self) -> Vec<Described> {
+        self.types.iter().map(|ops| (ops.describe)()).collect()
+    }
+
     /// Positions in field order, highest level first: the order machines are removed in, so
     /// that what needs another goes before it.
-    fn removal_order(&self) -> Vec<usize> {
+    pub(crate) fn removal_order(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.types.len()).collect();
         order.sort_by_key(|&at| core::cmp::Reverse(self.types[at].level));
         order

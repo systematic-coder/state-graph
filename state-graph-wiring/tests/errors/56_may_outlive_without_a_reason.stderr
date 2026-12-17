@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: `Job` sets `MAY_OUTLIVE = Some("")`: say in words why it may live on after its starter
+  --> tests/errors/56_may_outlive_without_a_reason.rs:39:19
+   |
+39 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ evaluation of `_` failed here

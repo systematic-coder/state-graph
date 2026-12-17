@@ -53,12 +53,20 @@ pub trait Store<T: HoldsMachine>: Sized {
 pub trait Starter<A> {
     /// Where the starter stands in the app's list of machine types; `None` for `Outside`.
     const AT: Option<usize>;
+    /// The full name of the starter's type, for the picture file.
+    fn name() -> &'static str;
 }
 impl<A> Starter<A> for Outside {
     const AT: Option<usize> = None;
+    fn name() -> &'static str {
+        core::any::type_name::<Outside>()
+    }
 }
 impl<A: Store<T>, T: HoldsMachine> Starter<A> for T {
     const AT: Option<usize> = Some(<A as Store<T>>::AT);
+    fn name() -> &'static str {
+        core::any::type_name::<T>()
+    }
 }
 
 /// A machine whose `StartedBy` is `Me` may be started by the outbox of `Me` and by no other.

@@ -4,6 +4,7 @@
 //! Reaction bodies are opaque to the macro, so the effects come from running them. The
 //! samples come from the machine's own tests; a row no sample reaches fails the test.
 
+use crate::assert_file_current;
 use state_graph::{Change, Graph, Machine, RowUnchanged, Step};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -69,16 +70,7 @@ where
                 failures.join("\n- ")
             );
         }
-        if std::fs::read_to_string(path).ok().as_deref() == Some(text.as_str()) {
-            return;
-        }
-        if let Err(error) = std::fs::write(path, &text) {
-            panic!("could not rewrite effects file {}: {error}", path.display());
-        }
-        panic!(
-            "effects file {} was stale and has been rewritten; commit it",
-            path.display()
-        );
+        assert_file_current(path, &text);
     }
 
     /// The file text and every failure found.

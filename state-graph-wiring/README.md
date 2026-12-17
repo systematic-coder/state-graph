@@ -118,7 +118,8 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
   starter does; `Every` does not count, because it only counts the machines. A machine that
   should outlive its starter says why with `const MAY_OUTLIVE: Option<&'static str> =
   Some("why")`. `MAY_OUTLIVE` is an error where the starter is in `Needs` anyway, and with
-  `StartedBy = Outside`, which is no machine it could outlive.
+  `StartedBy = Outside`, which is no machine it could outlive, and where the reason is an
+  empty string.
 - `impl Door for App`: `Event` is what enters the app, and `door` turns it into starts and
   restores, messages and edits. `Out` is the type of `Report::out`, the list of what the app
   hands back.
@@ -861,6 +862,102 @@ assert!(report.moved::<Listener>().is_empty());
 
 let report = host.send(Event::Heard(ListenerId(2)));
 assert_eq!(report.moved::<Listener>(), [ListenerId(2)]);
+```
+
+## A picture of the wiring, kept in a file
+
+`Program::<App>::picture().text()` is a text made from the types alone: for each machine its
+id type, what starts it, its `Needs` as written, and `may outlive: "why"` where it says so,
+then the order the sweep removes machine types in. Nothing runs and nothing is written by the
+crate. A project keeps the text in a committed file with `assert_file_current` from
+`state-graph-diagram` (a dev-dependency): a missing or changed file is rewritten and the test
+fails once, and the next run passes. Commit the file and read its diff, since a forgotten
+`Needs` entry shows as one changed line. Names are short while they are unique among the app's
+machines, and are paths when two share a name.
+
+The text ends by saying what it does not show: `lives_while`, what is sent to whom, what a door
+function edits, and the bodies of functions.
+
+```rust
+use state_graph_diagram::assert_file_current;
+use state_graph::NoShared;
+use state_graph_wiring::*;
+
+mod turn {
+    state_graph::machine! {
+        name: Turn;
+        refusals: "app.turn";
+        derive: Debug, Clone, PartialEq;
+        states { Open, Closed }
+        inputs { Close }
+        start: Open;
+        final: [Closed];
+        transitions {
+            Open + Close => Closed;
+            Closed + Close => unchanged("already closed");
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct TurnId(u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct CallId(u32);
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = TurnId)]
+struct Turn {
+    machine: Locked<turn::Turn>,
+}
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = CallId)]
+struct Call {
+    machine: Locked<turn::Turn>,
+}
+
+#[derive(Default, Clone, Wiring)]
+struct App {
+    turns: Machines<Turn>,
+    calls: Machines<Call>,
+}
+
+impl Wired<App> for Turn {
+    type Needs = Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+    type StartedBy = Outside;
+    fn on_effect(&self, _: &TurnId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+impl Wired<App> for Call {
+    type Needs = Unique<Turn>;
+    fn lives_while(&self, _turn: &Turn) -> bool {
+        true
+    }
+    type StartedBy = Turn;
+    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+impl Door for App {
+    type Event = ();
+    type Out = ();
+    fn door(_: &mut Outbox<App, Outside>, (): ()) {}
+}
+
+// the test a project writes: it fails once when the file is stale, and then passes
+fn the_picture_is_current() {
+    assert_file_current("tests/wiring.txt", &Program::<App>::picture().text());
+}
+
+let text = Program::<App>::picture().text();
+assert!(text.contains("Call   id CallId   started by Turn      needs Unique<Turn>"));
+assert!(text.contains("removed in this order: Call, Turn"));
 ```
 
 ## A complete example

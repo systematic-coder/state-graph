@@ -12,6 +12,7 @@ mod locked;
 mod machines;
 mod needs_table;
 mod outbox;
+pub mod picture;
 mod private;
 mod program;
 mod read;

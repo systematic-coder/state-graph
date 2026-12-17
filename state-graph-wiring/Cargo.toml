@@ -13,5 +13,6 @@ workspace = true
 
 [dev-dependencies]
 coded-error = { workspace = true }
+state-graph-diagram = { path = "../state-graph-diagram", version = "0.1.0" }
 trybuild = "1"
 wiring-fixture = { path = "tests/fixture" }

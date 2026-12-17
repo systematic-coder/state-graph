@@ -4,7 +4,7 @@ mod assert;
 mod effects;
 mod json;
 
-pub use assert::assert_diagram_current;
+pub use assert::{assert_diagram_current, assert_file_current};
 pub use effects::{EffectsFile, Samples};
 
 use json::Value;
