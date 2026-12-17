@@ -20,7 +20,7 @@ Words used in the code, the README and the diagrams.
   `Sending + Answer => Answered | refused(stale_answer)`. A row declares its
   targets; its row function must return one of them.
 - **Refusal**: an input that the machine turns down. It carries only a coded
-  reason, such as `structmux.compose.stale_answer`; nothing else changes, and a
+  reason, such as `app.compose.stale_answer`; nothing else changes, and a
   row function returns the reason alone. A refusal is an expected outcome, not a
   crash, so its class is `Logical`.
 - **Row function**: the function a consumer writes for a row that carries data

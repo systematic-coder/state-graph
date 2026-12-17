@@ -18,7 +18,7 @@ impl<A: Door + Default> Program<A> {
     }
 
     /// A program built from saved machines: one full round whose door is `restore`, so the
-    /// program is in its settled state before the first event. No effect runs for a restored
+    /// program is in its finished state before the first event. No effect runs for a restored
     /// machine.
     pub fn restored(restore: impl FnOnce(&mut Outbox<A, Outside>)) -> (Self, Report<A>) {
         let mut program = Self::new();

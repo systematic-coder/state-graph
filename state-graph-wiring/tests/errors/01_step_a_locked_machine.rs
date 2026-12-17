@@ -24,8 +24,8 @@ struct Room {
 }
 
 fn main() {
-    let mut room = Room {
+    let room = Room {
         machine: Locked::at(State::Off(Off), NoShared),
     };
-    let _ = room.machine_mut().apply(&Input::Flip(Flip));
+    let _ = room.machine().clone().apply(&Input::Flip(Flip));
 }

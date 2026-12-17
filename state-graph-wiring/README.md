@@ -71,13 +71,22 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
 ## What a person writes
 
 - `#[derive(HoldsMachine)]` with `#[machine(id = SomeId)]` on each struct that holds a
-  machine. The struct has exactly one `Locked<M>` field. There is no default id type:
-  two machines that silently shared one could have their ids mixed up.
-- `#[derive(Wiring)]` on the app struct. Its fields are `Machines<T>`.
+  machine. The struct has exactly one `Locked<M>` field, written with the plain name
+  `Locked<..>` (a type alias for it is not recognised) and no type parameters. There is
+  no default id type: two machines that silently shared one could have their ids mixed
+  up. An id type must be `Ord + Clone + Debug + Send + Sync + 'static`. The machine needs
+  `derive: Debug, Clone, PartialEq`, and its shared data, if any, `PartialEq`.
+- `#[derive(Wiring)]` on the app struct, together with `#[derive(Default)]`: `Program::new`
+  starts from `Default`. Its fields are `Machines<T>`.
+- Only the derives implement `HoldsMachine` and `Wiring`. A handwritten impl is not
+  supported: the program relies on the machine accessors reaching one `Locked`, and on the
+  plan listing every `Machines<T>` field, and Rust cannot check either for a handwritten impl.
 - `impl Wired<App>` for each machine struct: `StartedBy` (`Outside`, or the machine
   type whose effect starts it) and `on_effect`, which gets the machine's id, an outbox
   and the effect. `on_end` has a default that does nothing.
-- `impl Door for App`: the events that enter the app and the outputs that leave it.
+- `impl Door for App`: `Event` is what enters the app, and `door` turns it into starts and
+  restores. `Out` is the type of `Report::out`, the list of what the app hands back; nothing
+  writes to it yet.
 
 ## Starting and restoring machines
 

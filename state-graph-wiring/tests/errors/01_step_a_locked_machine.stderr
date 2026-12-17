@@ -1,5 +1,5 @@
-error[E0599]: no method named `apply` found for mutable reference `&mut state_graph_wiring::Locked<Lamp>` in the current scope
-  --> tests/errors/01_step_a_locked_machine.rs:30:32
+error[E0599]: no method named `apply` found for struct `state_graph_wiring::Locked<M>` in the current scope
+  --> tests/errors/01_step_a_locked_machine.rs:30:36
    |
-30 |     let _ = room.machine_mut().apply(&Input::Flip(Flip));
-   |                                ^^^^^ method not found in `&mut state_graph_wiring::Locked<Lamp>`
+30 |     let _ = room.machine().clone().apply(&Input::Flip(Flip));
+   |                                    ^^^^^ method not found in `state_graph_wiring::Locked<Lamp>`

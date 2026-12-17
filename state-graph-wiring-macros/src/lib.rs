@@ -102,10 +102,10 @@ fn holds_machine_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         impl ::state_graph_wiring::HoldsMachine for #name {
             type Machine = #machine;
             type Id = #id;
-            fn machine(&self) -> &::state_graph_wiring::Locked<#machine> {
+            fn __derive_only_locked(&self) -> &::state_graph_wiring::Locked<#machine> {
                 &self.#member
             }
-            fn machine_mut(&mut self) -> &mut ::state_graph_wiring::Locked<#machine> {
+            fn __derive_only_locked_mut(&mut self) -> &mut ::state_graph_wiring::Locked<#machine> {
                 &mut self.#member
             }
         }
@@ -198,7 +198,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
 
     Ok(quote! {
         impl ::state_graph_wiring::Wiring for #app {
-            fn plan() -> ::state_graph_wiring::__private::Plan {
+            fn __derive_only_plan() -> ::state_graph_wiring::__private::Plan {
                 ::state_graph_wiring::__private::Plan::new()
                     #(.machine::<#machine_types>())*
             }

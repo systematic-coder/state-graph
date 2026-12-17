@@ -20,8 +20,10 @@ fi
 $SLOT cargo check -p state-graph --target "$TARGET"
 $SLOT cargo check -p state-graph-wiring --target "$TARGET"
 
-# state-graph never depends on the wiring crate.
-if $SLOT cargo tree -p state-graph --prefix none --format '{lib}' | grep -q state_graph_wiring; then
-    echo "state-graph depends on state-graph-wiring: the dependency runs the other way only" >&2
+# state-graph never depends on the wiring crates. The tree is read into a variable first, so a
+# failing `cargo tree` stops the script instead of passing an empty search.
+tree="$($SLOT cargo tree -p state-graph --prefix none --format '{lib}')"
+if grep -q state_graph_wiring <<<"$tree"; then
+    echo "state-graph depends on a wiring crate: the dependency runs the other way only" >&2
     exit 1
 fi

@@ -57,7 +57,7 @@ impl<A: Door, Me> Outbox<A, Me> {
             }
             let mine = Locked::at(state, shared);
             let mut value = make(mine.clone());
-            *value.machine_mut() = mine;
+            *value.__derive_only_locked_mut() = mine;
             add(app, core, id, value);
         }));
     }

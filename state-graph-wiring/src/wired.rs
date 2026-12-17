@@ -6,11 +6,12 @@ pub use state_graph_wiring_macros::Wiring;
 
 /// The app struct: its fields are what the program holds.
 ///
-/// Written by `#[derive(Wiring)]`.
+/// Only `#[derive(Wiring)]` implements this trait. A handwritten impl is not supported: the
+/// program trusts the plan the derive writes to list every `Machines<T>` field.
 pub trait Wiring: Sized + 'static {
-    /// What the struct holds, for the program and its picture. Not part of the API.
+    /// What the struct holds. Written by the derive only; not part of the API.
     #[doc(hidden)]
-    fn plan() -> crate::__private::Plan;
+    fn __derive_only_plan() -> crate::__private::Plan;
 }
 
 /// "Started by an event from outside"; also the sender type of the door's outbox.

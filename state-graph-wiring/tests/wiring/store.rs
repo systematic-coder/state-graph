@@ -172,13 +172,11 @@ fn a_program_can_be_cloned_and_the_clone_runs_alone() {
 }
 
 #[test]
-fn holds_machine_gives_machine_and_both_accessors() {
-    let mut turn = Turn {
+fn holds_machine_gives_the_machine() {
+    let turn = Turn {
         machine: Locked::at(turn::State::Open(turn::Open), NoShared),
     };
     assert_eq!(turn.machine().get().state(), &turn::State::Open(turn::Open));
-    let locked: &mut Locked<turn::Turn> = turn.machine_mut();
-    assert_eq!(locked.get().state(), &turn::State::Open(turn::Open));
 }
 
 #[test]
