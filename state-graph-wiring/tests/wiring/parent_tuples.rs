@@ -41,6 +41,8 @@ pub struct NoteId(pub u32);
 pub struct PinId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TagId(pub u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ClipId(pub u32);
 
 #[derive(HoldsMachine)]
 #[machine(id = BoardId)]
@@ -68,10 +70,18 @@ pub struct Tag {
     board: Option<BoardId>,
 }
 
+#[derive(HoldsMachine)]
+#[machine(id = ClipId)]
+pub struct Clip {
+    machine: Locked<light::Light>,
+    board: Option<BoardId>,
+}
+
 #[derive(Default, Wiring)]
 pub struct App {
     pins: Machines<Pin>,
     tags: Machines<Tag>,
+    clips: Machines<Clip>,
     notes: Machines<Note>,
     boards: Machines<Board>,
 }
@@ -84,6 +94,11 @@ impl HasParent<Board> for Pin {
 impl HasParent<Note> for Pin {
     fn parent_id(&self) -> Option<NoteId> {
         self.note
+    }
+}
+impl HasParent<Board> for Clip {
+    fn parent_id(&self) -> Option<BoardId> {
+        self.board
     }
 }
 impl HasParent<Board> for Tag {
@@ -105,7 +120,21 @@ impl Wired<App> for Board {
         self.open
     }
     type StartedBy = Outside;
-    fn on_effect(&self, _: &BoardId, _: &mut Outbox<App, Self>, _: light::Effect) {}
+    /// The clip names no board as its parent; it needs the one board there is.
+    fn on_effect(&self, id: &BoardId, out: &mut Outbox<App, Self>, _: light::Effect) {
+        out.spawn::<Clip>(ClipId(id.0), off(), NoShared, |machine| Clip {
+            machine,
+            board: None,
+        });
+    }
+}
+impl Wired<App> for Clip {
+    type StartedBy = Board;
+    type Needs = (Parent<Board>, Unique<Board>);
+    fn lives_while(&self, _: (Option<&Board>, &Board)) -> bool {
+        true
+    }
+    fn on_effect(&self, _: &ClipId, _: &mut Outbox<App, Self>, _: light::Effect) {}
 }
 impl Wired<App> for Note {
     type Needs = Nothing;
@@ -150,9 +179,11 @@ impl Wired<App> for Tag {
     }
 }
 
+#[derive(Debug)]
 pub enum Event {
     Board(u32),
     Note(u32),
+    PressBoard(u32),
     PressNote(u32),
     PressPin(u32),
     Tag(u32, Option<u32>),
@@ -181,6 +212,7 @@ impl Door for App {
                     board: board.map(BoardId),
                 })
             }
+            Event::PressBoard(id) => out.send_to::<Board>(BoardId(id), press(), gone),
             Event::PressNote(id) => out.send_to::<Note>(NoteId(id), press(), gone),
             Event::PressPin(id) => out.send_to::<Pin>(PinId(id), press(), gone),
             Event::PressTag(id) => out.send_to::<Tag>(TagId(id), press(), gone),
@@ -228,6 +260,15 @@ fn the_starter_that_is_the_last_need_must_be_the_one_named() {
     let mut program = pinned();
     let report = program.send_all([Event::Note(8), Event::PressNote(8)]);
     assert_eq!(report.refused::<Pin>(), [(PinId(8), "not_its_starter")]);
+}
+
+#[test]
+fn one_need_that_is_the_starter_is_enough() {
+    let mut program = pinned();
+    let report = program.send(Event::PressBoard(1));
+    assert_eq!(report.added::<Clip>(), [ClipId(1)], "{report:?}");
+    let report = program.send(Event::CloseBoard(1));
+    assert_eq!(report.removed::<Clip>(), [ClipId(1)]);
 }
 
 #[test]

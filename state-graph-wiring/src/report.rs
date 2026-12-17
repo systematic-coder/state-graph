@@ -239,16 +239,12 @@ impl<A: Door> Report<A> {
 
     pub(crate) fn keep_each_changed<C: ComputeEach<A>>(
         &mut self,
+        name: &'static str,
         ids: Vec<<C::Of as HoldsMachine>::Id>,
     ) {
         if !ids.is_empty() {
-            self.each.push((
-                TypeId::of::<C>(),
-                Box::new(Changed {
-                    name: short_name::<C>(),
-                    ids,
-                }),
-            ));
+            self.each
+                .push((TypeId::of::<C>(), Box::new(Changed { name, ids })));
         }
     }
 

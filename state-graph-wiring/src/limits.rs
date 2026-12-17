@@ -140,8 +140,17 @@ fn slot_for<'m, K: Ord + Clone, V: Default>(
     map.get_mut(key)
 }
 
+/// The last name of a path. What stands in angle brackets is kept as it is: the name of
+/// `app::Count<app::Call>` is `Count<app::Call>`.
+pub(crate) fn last_name(full: &str) -> &str {
+    let path = full.split('<').next().unwrap_or(full);
+    match path.rfind("::") {
+        Some(at) => &full[at + 2..],
+        None => full,
+    }
+}
+
 /// A type's own name, without its path.
 pub(crate) fn short_name<T: ?Sized>() -> &'static str {
-    let full = core::any::type_name::<T>();
-    full.rsplit("::").next().unwrap_or(full)
+    last_name(core::any::type_name::<T>())
 }

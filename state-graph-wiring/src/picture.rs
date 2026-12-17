@@ -6,7 +6,7 @@
 //! Each concern states its own part (`Read::words` for the needs, `Starter::name`,
 //! `Wired::MAY_OUTLIVE`, the sweep's `removal_order`); this file only joins them.
 use crate::compute::ReadWord;
-use crate::limits::short_name;
+use crate::limits::{last_name, short_name};
 use crate::private::{Starter, Store};
 use crate::read::Read;
 use crate::sweep::Plan;
@@ -36,11 +36,6 @@ pub(crate) fn describe<A: Door + Store<T>, T: Wired<A>>() -> Described {
     }
 }
 
-/// The last name of a path.
-fn last(full: &str) -> &str {
-    full.rsplit("::").next().unwrap_or(full)
-}
-
 /// The picture of an app, built from its types.
 pub struct Picture<A: Door> {
     plan: Plan<A>,
@@ -62,12 +57,19 @@ const NOT_SHOWN: &str = "not shown: whether a machine goes on living (`lives_whi
 /// The same, for an app that has values.
 const NOT_SHOWN_WITH_VALUES: &str = "not shown: whether a machine goes on living (`lives_while`), what is sent to whom, what a door function edits, what `compute` works out, and the bodies of functions.";
 
-/// What a value reads, as written.
-fn reads(words: &[ReadWord]) -> String {
+/// What a value reads, as written: machines by `show_machine`, values by the plan's names.
+fn reads<A: Door>(
+    words: &[ReadWord],
+    plan: &Plan<A>,
+    show_machine: &dyn Fn(&'static str) -> String,
+) -> String {
     let parts: Vec<String> = words
         .iter()
         .map(|read| {
-            let name = last(read.full);
+            let name = match read.word {
+                "Computed" => String::from(plan.value_name(read.full)),
+                _ => show_machine(read.full),
+            };
             if read.maybe {
                 format!("MayBeMissing<{}<{name}>>", read.word)
             } else {
@@ -83,24 +85,28 @@ fn reads(words: &[ReadWord]) -> String {
 
 impl<A: Door> Picture<A> {
     /// The values of each machine: the machine type and what they read.
-    fn each_block(&self, each: &[(&'static str, &'static str, Vec<ReadWord>)]) -> String {
+    fn each_block(
+        &self,
+        each: &[(&'static str, &'static str, Vec<ReadWord>)],
+        show_machine: &dyn Fn(&'static str) -> String,
+    ) -> String {
         let width = each
             .iter()
-            .map(|(name, _, _)| last(name).chars().count())
+            .map(|(name, _, _)| name.chars().count())
             .max()
             .unwrap_or(0);
         let of_width = each
             .iter()
-            .map(|(_, of, _)| last(of).chars().count())
+            .map(|(_, of, _)| show_machine(of).chars().count())
             .max()
             .unwrap_or(0);
         let mut out = String::from("values of each machine\n");
         for (name, of, words) in each {
             out.push_str(&format!(
                 "  {:<width$}   of {:<of_width$}   reads {}\n",
-                last(name),
-                last(of),
-                reads(words)
+                name,
+                show_machine(of),
+                reads(words, &self.plan, show_machine)
             ));
         }
         out.push_str("  (worked out after the values above, for each machine that is there)\n\n");
@@ -108,25 +114,29 @@ impl<A: Door> Picture<A> {
     }
 
     /// What each value reads, and the order they are worked out in.
-    fn values_block(&self, values: &[(&'static str, Vec<ReadWord>)]) -> String {
+    fn values_block(
+        &self,
+        values: &[(&'static str, Vec<ReadWord>)],
+        show_machine: &dyn Fn(&'static str) -> String,
+    ) -> String {
         let width = values
             .iter()
-            .map(|(name, _)| last(name).chars().count())
+            .map(|(name, _)| name.chars().count())
             .max()
             .unwrap_or(0);
         let mut out = String::from("values\n");
         for (name, words) in values {
             out.push_str(&format!(
                 "  {:<width$}   reads {}\n",
-                last(name),
-                reads(words)
+                name,
+                reads(words, &self.plan, show_machine)
             ));
         }
         let order: Vec<&str> = self
             .plan
             .value_order()
             .iter()
-            .map(|&at| last(values[at].0))
+            .map(|&at| values[at].0)
             .collect();
         out.push_str(&format!(
             "  worked out in this order: {}\n  (a value comes after the values it reads; once at the end of a call that changed a machine)\n\n",
@@ -141,10 +151,10 @@ impl<A: Door> Picture<A> {
         let names: Vec<&'static str> = machines.iter().map(|each| each.name).collect();
         // A name is short when no other machine type has the same short name.
         let show = |full: &'static str| -> String {
-            let short = full.rsplit("::").next().unwrap_or(full);
+            let short = last_name(full);
             let same = names
                 .iter()
-                .filter(|other| other.rsplit("::").next().unwrap_or(other) == short)
+                .filter(|other| last_name(other) == short)
                 .count();
             if same > 1 && names.contains(&full) {
                 String::from(full)
@@ -208,11 +218,11 @@ impl<A: Door> Picture<A> {
         ));
         let values = self.plan.describe_values();
         if !values.is_empty() {
-            out.push_str(&self.values_block(&values));
+            out.push_str(&self.values_block(&values, &show));
         }
         let each = self.plan.describe_each();
         if !each.is_empty() {
-            out.push_str(&self.each_block(&each));
+            out.push_str(&self.each_block(&each, &show));
         }
         out.push_str(if values.is_empty() && each.is_empty() {
             NOT_SHOWN

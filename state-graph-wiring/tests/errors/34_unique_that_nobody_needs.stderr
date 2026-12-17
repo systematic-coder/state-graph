@@ -1,4 +1,4 @@
-error[E0277]: no machine has `Unique<Hall>` in its `Needs`, so nothing keeps a second `Hall` out and `Unique<Hall>` would pick one of several
+error[E0277]: no machine has `Unique<Hall>` in its `Needs`, and no value has it in its `Reads`, so nothing keeps a second `Hall` out and `Unique<Hall>` would pick one of several
    --> tests/errors/34_unique_that_nobody_needs.rs:104:21
     |
 104 |                 out.send_maybe::<Unique<Hall>>(

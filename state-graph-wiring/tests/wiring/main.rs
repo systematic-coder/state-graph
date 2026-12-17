@@ -21,3 +21,4 @@ mod shared;
 mod store;
 mod support;
 mod sweep_cases;
+mod value_names;

@@ -6,6 +6,7 @@ use crate::compute::{
     refresh, refresh_each, Compute, ComputeEach, HasComputed, HasComputedEach, ReadWord, ValueRead,
     Values,
 };
+use crate::limits::last_name;
 use crate::machines::Touch;
 use crate::picture::{describe, Described};
 use crate::private::Store;
@@ -35,7 +36,8 @@ struct Ops<A: Door> {
 struct ValueOps<A: Door> {
     /// One more than the highest level among the values it reads.
     level: usize,
-    name: fn() -> &'static str,
+    /// Its full name.
+    name: &'static str,
     /// Works it out again; says whether the output differs from the old one.
     refresh: fn(&A, &mut Values) -> bool,
     reads: fn(&mut Vec<ReadWord>),
@@ -43,11 +45,13 @@ struct ValueOps<A: Door> {
 
 /// What the plan does with the values of one `ComputeEach`.
 struct EachOps<A: Door> {
-    name: fn() -> &'static str,
-    /// The name of the machine type it is for.
-    of: fn() -> &'static str,
-    /// Works the values out again and puts the ids that changed in the report.
-    refresh: fn(&A, &mut Values, &mut Report<A>),
+    /// Its full name.
+    name: &'static str,
+    /// The full name of the machine type it is for.
+    of: &'static str,
+    /// Works the values out again and puts the ids that changed in the report, under the name
+    /// it is given.
+    refresh: fn(&A, &mut Values, &mut Report<A>, &'static str),
     reads: fn(&mut Vec<ReadWord>),
 }
 
@@ -112,7 +116,7 @@ impl<A: Door> Plan<A> {
     {
         self.values.push(ValueOps {
             level,
-            name: crate::limits::short_name::<C>,
+            name: core::any::type_name::<C>(),
             refresh: refresh::<A, C>,
             reads: <C::Reads as ValueRead<A, Outside>>::words,
         });
@@ -129,16 +133,35 @@ impl<A: Door> Plan<A> {
         A: HasComputedEach<C> + Store<C::Of>,
     {
         self.each.push(EachOps {
-            name: crate::limits::short_name::<C>,
-            of: crate::limits::short_name::<C::Of>,
-            refresh: |app, values, report| {
+            name: core::any::type_name::<C>(),
+            of: core::any::type_name::<C::Of>(),
+            refresh: |app, values, report, name| {
                 let mut changed = Vec::new();
                 refresh_each::<A, C>(app, values, report.added::<C::Of>(), &mut changed);
-                report.keep_each_changed::<C>(changed);
+                report.keep_each_changed::<C>(name, changed);
             },
             reads: <C::Reads as ValueRead<A, C::Of>>::words,
         });
         self
+    }
+
+    /// The name a value is shown by: short, or the full path when another value of the app, of
+    /// either kind, has the same short name. A generic value keeps what stands in its angle
+    /// brackets.
+    pub(crate) fn value_name(&self, full: &'static str) -> &'static str {
+        let short = last_name(full);
+        let same = self
+            .values
+            .iter()
+            .map(|ops| ops.name)
+            .chain(self.each.iter().map(|ops| ops.name))
+            .filter(|name| last_name(name) == short)
+            .count();
+        if same > 1 {
+            full
+        } else {
+            short
+        }
     }
 
     /// The values the program holds, none worked out yet.
@@ -158,14 +181,15 @@ impl<A: Door> Plan<A> {
             let ops = &self.values[at];
             if (ops.refresh)(app, values) {
                 if let Some(report) = report.as_mut() {
-                    report.computed_changed.push((ops.name)());
+                    report.computed_changed.push(self.value_name(ops.name));
                 }
             }
         }
         for ops in &self.each {
+            let name = self.value_name(ops.name);
             match report.as_mut() {
-                Some(report) => (ops.refresh)(app, values, report),
-                None => (ops.refresh)(app, values, &mut Report::new()),
+                Some(report) => (ops.refresh)(app, values, report, name),
+                None => (ops.refresh)(app, values, &mut Report::new(), name),
             }
         }
     }
@@ -182,7 +206,7 @@ impl<A: Door> Plan<A> {
             .map(|ops| {
                 let mut words = Vec::new();
                 (ops.reads)(&mut words);
-                ((ops.name)(), (ops.of)(), words)
+                (self.value_name(ops.name), ops.of, words)
             })
             .collect()
     }
@@ -194,7 +218,7 @@ impl<A: Door> Plan<A> {
             .map(|ops| {
                 let mut words = Vec::new();
                 (ops.reads)(&mut words);
-                ((ops.name)(), words)
+                (self.value_name(ops.name), words)
             })
             .collect()
     }
@@ -285,7 +309,7 @@ where
     let ctx = Ctx { app: &*app, seen };
     let mut wake = Wake::<T::Id>::none();
     for (id, touch) in ctx.window::<T>() {
-        if matches!(touch, Touch::Machine | Touch::Data | Touch::Added) {
+        if matches!(touch, Touch::Changed) {
             wake.ids.insert(id.clone());
         }
     }

@@ -2,7 +2,7 @@ error[E0277]: `(state_graph_wiring::SameId<A1>,)` cannot stand in `Needs`
    --> tests/errors/38_one_part_tuple.rs:168:18
     |
 168 |     type Needs = (SameId<A1>,);
-    |                  ^^^^^^^^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple
+    |                  ^^^^^^^^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, `Parent<..>`, or two to four of them in a tuple
     |
     = help: the trait `state_graph_wiring::__private::Needable` is not implemented for `(state_graph_wiring::SameId<A1>,)`
 help: the following other types implement trait `state_graph_wiring::__private::Needable`
@@ -34,7 +34,7 @@ error[E0277]: `(state_graph_wiring::SameId<A1>,)` cannot be read by `B`
    --> tests/errors/38_one_part_tuple.rs:168:18
     |
 168 |     type Needs = (SameId<A1>,);
-    |                  ^^^^^^^^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple
+    |                  ^^^^^^^^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, `Parent<..>`, or two to four of them in a tuple
     |
     = help: the trait `state_graph_wiring::__private::Read<App, B>` is not implemented for `(state_graph_wiring::SameId<A1>,)`
 help: the following other types implement trait `state_graph_wiring::__private::Read<A, Me>`
@@ -66,7 +66,7 @@ error[E0277]: `(state_graph_wiring::SameId<A1>,)` cannot be read by `B`
    --> tests/errors/38_one_part_tuple.rs:169:5
     |
 169 |     fn lives_while(&self, _needs: (&A1,)) -> bool {
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, `Parent<..>`, or two to four of them in a tuple
     |
     = help: the trait `state_graph_wiring::__private::Read<App, B>` is not implemented for `(state_graph_wiring::SameId<A1>,)`
 help: the following other types implement trait `state_graph_wiring::__private::Read<A, Me>`
@@ -91,7 +91,7 @@ error[E0277]: `(state_graph_wiring::SameId<A1>,)` cannot be read by `B`
    --> tests/errors/38_one_part_tuple.rs:185:19
     |
 185 | #[derive(Default, Wiring)]
-    |                   ^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple
+    |                   ^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, `Parent<..>`, or two to four of them in a tuple
     |
     = help: the trait `state_graph_wiring::__private::Read<App, B>` is not implemented for `(state_graph_wiring::SameId<A1>,)`
 help: the following other types implement trait `state_graph_wiring::__private::Read<A, Me>`

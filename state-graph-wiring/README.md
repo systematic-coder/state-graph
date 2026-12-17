@@ -160,8 +160,8 @@ Each call returns one `Report<App>` that holds the typed lists of what happened,
 | `gone::<T>()` | `(Option<T::Id>, &dyn Code)`: the same, with the `Gone::Report` code |
 | `broken::<T>()` | `Option<T::Id>`: a `send` that found nothing |
 
-An `Option<Id>` is `None` when the message was to a word for one machine (`Unique`, `Parent`)
-and there was none (`SameId`, `Unique`, `Parent`), so there is no id to name. A
+An `Option<Id>` is `None` when the message was to `Unique` or `Parent` and there was none, so
+there is no id to name. A
 `Program` and a `Report` can move to another thread. A program can be cloned when the app
 can; stepping one copy leaves the other as it was.
 
@@ -883,7 +883,13 @@ struct, and `program.value::<ThatStruct>()` outside.
 - A `Unique<T>` inside a value's `Reads` counts like one in `Needs`: it says someone relies on
   there being one `T`, so a second `T` is refused.
 - A value that reads another is worked out after it. Values that read each other in a circle
-  do not build, and a value with no field in the app struct does not build either.
+  do not build. A value with no field in the app struct does not build where it is asked for or
+  read; one that nothing asks for is only never worked out.
+- Only code outside reads a value, with `program.value`. The door, `on_effect`, `on_end` and
+  `lives_while` cannot: what they decide on comes from machines.
+- `PartialEq` of a machine's states and shared data must compare everything in them. A move
+  after which both are equal to what they were counts as no change: no value is worked out and
+  no `lives_while` is asked.
 
 When it is worked out: once when the program is built (`Program::new`), and once at the end
 of each `send`, `send_all` and `restored`, after the last sweep, also when a limit stopped the
@@ -891,7 +897,7 @@ call. A call that added, moved, edited and removed nothing works out nothing. Fo
 the call is the whole list of events, so a value is worked out once however many events it
 holds.
 
-`report.computed_changed` lists, by name and in the order values are worked out, the values
+`report.computed_changed` lists, by name (the full path when two values share a name) and in the order values are worked out, the values
 whose output at the end of the call differs from the output at its start. A value that changed
 and changed back is not listed, nor is one that was worked out and came out the same.
 

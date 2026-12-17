@@ -18,14 +18,11 @@ pub struct Machines<T: HoldsMachine> {
 /// What happened to a machine, for the sweep that decides who still lives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Touch {
-    /// The machine moved.
-    Machine,
-    /// The data beside the machine was edited.
-    Data,
-    Added,
-    Removed,
-    /// The sweep decided the machine ends. Machines that read it see it as missing from now on.
-    Marked,
+    /// The machine was added or moved, or the data beside it was edited.
+    Changed,
+    /// The machine was removed, or the sweep decided it ends: machines that read it see it as
+    /// missing from now on.
+    Gone,
 }
 
 /// The touches of one round, in the order they happened. The log only grows while a round
@@ -115,7 +112,7 @@ impl<T: HoldsMachine> Machines<T> {
     /// Marks a machine to end and tells the readers of it.
     pub(crate) fn mark(&mut self, id: T::Id) {
         if self.log.marked.insert(id.clone()) {
-            self.log.touches.push((id, Touch::Marked));
+            self.log.touches.push((id, Touch::Gone));
         }
     }
 
@@ -136,7 +133,7 @@ impl<T: HoldsMachine> Machines<T> {
                 }
             }
         }
-        self.log.touches.push((id.clone(), Touch::Removed));
+        self.log.touches.push((id.clone(), Touch::Gone));
         Some(entry.value)
     }
 
@@ -191,7 +188,7 @@ impl<T: HoldsMachine> Machines<T> {
 
     pub(crate) fn machine_changed(&mut self, id: &T::Id) {
         if self.entries.contains_key(id) {
-            self.log.touches.push((id.clone(), Touch::Machine));
+            self.log.touches.push((id.clone(), Touch::Changed));
         }
     }
 
@@ -203,12 +200,12 @@ impl<T: HoldsMachine> Machines<T> {
         let mine = entry.value.machine().clone();
         change(&mut entry.value);
         *entry.value.__derive_only_locked_mut() = mine;
-        self.log.touches.push((id.clone(), Touch::Data));
+        self.log.touches.push((id.clone(), Touch::Changed));
         true
     }
 
     fn insert(&mut self, id: T::Id, value: T, parents: Vec<Ender>) {
-        self.log.touches.push((id.clone(), Touch::Added));
+        self.log.touches.push((id.clone(), Touch::Changed));
         for parent in &parents {
             self.children
                 .entry(parent.clone())
@@ -255,11 +252,10 @@ where
     let mut parents = Vec::new();
     <T::Needs as Read<A, T>>::links(&value, &mut parents);
     if let Start::By(starter) = start {
-        if T::MAY_OUTLIVE.is_none()
-            && starter.is_some_and(|starter| {
-                <T::Needs as Read<A, T>>::is_its_starter(&id, &parents, starter) == Some(false)
-            })
-        {
+        // a machine with `MAY_OUTLIVE` has no need of its starter's type, so it is never refused
+        if starter.is_some_and(|starter| {
+            <T::Needs as Read<A, T>>::is_its_starter(&id, &parents, starter) == Some(false)
+        }) {
             core.report
                 .lists_mut::<T>()
                 .refused

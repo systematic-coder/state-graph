@@ -153,6 +153,8 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut machine_types = Vec::new();
     let mut computed_types: Vec<&Type> = Vec::new();
     let mut each_types: Vec<&Type> = Vec::new();
+    let mut computed_members: Vec<Member> = Vec::new();
+    let mut each_members: Vec<Member> = Vec::new();
     for (index, field) in data.fields.iter().enumerate() {
         let member = match &field.ident {
             Some(ident) => Member::Named(ident.clone()),
@@ -180,9 +182,14 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 });
                 machine_types.push(machine);
             }
-            Some(("Computed", Some(value))) => computed_types.push(value),
-            Some(("ComputedEach", Some(value))) => each_types.push(value),
-            Some(("Computed" | "ComputedEach" | "When", _)) => {}
+            Some(("Computed", Some(value))) => {
+                computed_types.push(value);
+                computed_members.push(member);
+            }
+            Some(("ComputedEach", Some(value))) => {
+                each_types.push(value);
+                each_members.push(member);
+            }
             _ => {
                 let label = field
                     .ident
@@ -192,7 +199,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 let error = Error::new(
                     field.ty.span(),
                     format!(
-                        "the app struct may only hold Machines<..>, Computed<..>, ComputedEach<..> and When<..> fields; field `{label}` is a `{shown}`"
+                        "the app struct may only hold Machines<..>, Computed<..> and ComputedEach<..> fields; field `{label}` is a `{shown}`"
                     ),
                 );
                 match &mut errors {
@@ -315,7 +322,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             facts.push(quote! {
                 impl ::state_graph_wiring::__private::Facts<#app, #t> for #me {
                     type Me = #me;
-                                        type SameIdNeeded =
+                    type SameIdNeeded =
                         ::state_graph_wiring::__private::Is<{ <#app>::__DERIVE_ONLY_SAME_ID_GRID[#me_index][#t_index] }>;
                     fn id(id: &<#me as ::state_graph_wiring::HoldsMachine>::Id)
                         -> &<#me as ::state_graph_wiring::HoldsMachine>::Id { id }
@@ -447,11 +454,21 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             impl ::state_graph_wiring::__private::HasComputed<#computed_types> for #app {
                 const AT: usize = #value_indexes;
             }
+            // the field holds no data and nothing else reads it: this line stops a private app
+            // struct from getting a warning that the field is never read, and it fails when the
+            // field's type is not the crate's own `Computed`
+            const _: fn(&#app) = |app| {
+                let _: &::state_graph_wiring::Computed<#computed_types> = &app.#computed_members;
+            };
         )*
         #(
             impl ::state_graph_wiring::__private::HasComputedEach<#each_types> for #app {
                 const AT: usize = #each_indexes;
             }
+            // as for `Computed` fields
+            const _: fn(&#app) = |app| {
+                let _: &::state_graph_wiring::ComputedEach<#each_types> = &app.#each_members;
+            };
         )*
         #(#facts)*
         impl ::state_graph_wiring::Wiring for #app {

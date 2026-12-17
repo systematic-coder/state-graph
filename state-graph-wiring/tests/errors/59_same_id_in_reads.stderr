@@ -1,0 +1,81 @@
+error[E0277]: `SameId<Hall>` cannot stand bare here: it reads the `Hall` with the same id, which only a value of each `Hall` always has. A whole-app value reads machines with `Every<..>`; a value of another machine type writes `MayBeMissing<SameId<Hall>>`
+  --> tests/errors/59_same_id_in_reads.rs:49:19
+   |
+49 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ the trait `state_graph_wiring::compute::OnlyItsOwn<state_graph_wiring::Outside, Hall>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::compute::OnlyItsOwn<T, T>` is implemented for `()`
+  --> src/compute.rs
+   |
+   | impl<T: HoldsMachine> OnlyItsOwn<T, T> for () {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: required for `state_graph_wiring::SameId<Hall>` to implement `state_graph_wiring::__private::ValueRead<App, state_graph_wiring::Outside>`
+   = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `SameId<Hall>` cannot stand bare here: it reads the `Hall` with the same id, which only a value of each `Hall` always has. A whole-app value reads machines with `Every<..>`; a value of another machine type writes `MayBeMissing<SameId<Hall>>`
+  --> tests/errors/59_same_id_in_reads.rs:58:18
+   |
+58 |     type Reads = (Every<Hall>, SameId<Hall>);
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::OnlyItsOwn<state_graph_wiring::Outside, Hall>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::compute::OnlyItsOwn<T, T>` is implemented for `()`
+  --> src/compute.rs
+   |
+   | impl<T: HoldsMachine> OnlyItsOwn<T, T> for () {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: required for `state_graph_wiring::SameId<Hall>` to implement `state_graph_wiring::__private::ValueRead<App, state_graph_wiring::Outside>`
+   = note: 1 redundant requirement hidden
+   = note: required for `(state_graph_wiring::Every<Hall>, state_graph_wiring::SameId<Hall>)` to implement `state_graph_wiring::__private::ValueRead<App, state_graph_wiring::Outside>`
+note: required by a bound in `state_graph_wiring::Compute::Reads`
+  --> src/compute.rs
+   |
+   | pub trait Compute<A: Door>: 'static {
+...
+   |     type Reads: ValueRead<A, Outside>;
+   |                 ^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Compute::Reads`
+
+error[E0277]: `SameId<Hall>` cannot stand bare here: it reads the `Hall` with the same id, which only a value of each `Hall` always has. A whole-app value reads machines with `Every<..>`; a value of another machine type writes `MayBeMissing<SameId<Hall>>`
+  --> tests/errors/59_same_id_in_reads.rs:60:5
+   |
+60 |     fn compute(_: (&Machines<Hall>, &Hall)) -> usize {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::OnlyItsOwn<state_graph_wiring::Outside, Hall>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::compute::OnlyItsOwn<T, T>` is implemented for `()`
+  --> src/compute.rs
+   |
+   | impl<T: HoldsMachine> OnlyItsOwn<T, T> for () {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: required for `state_graph_wiring::SameId<Hall>` to implement `state_graph_wiring::__private::ValueRead<App, state_graph_wiring::Outside>`
+
+error[E0277]: `SameId<Hall>` cannot stand bare here: it reads the `Hall` with the same id, which only a value of each `Hall` always has. A whole-app value reads machines with `Every<..>`; a value of another machine type writes `MayBeMissing<SameId<Hall>>`
+  --> tests/errors/59_same_id_in_reads.rs:67:18
+   |
+67 |     type Reads = SameId<Hall>;
+   |                  ^^^^^^^^^^^^ the trait `state_graph_wiring::compute::OnlyItsOwn<state_graph_wiring::Outside, Hall>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::compute::OnlyItsOwn<T, T>` is implemented for `()`
+  --> src/compute.rs
+   |
+   | impl<T: HoldsMachine> OnlyItsOwn<T, T> for () {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: required for `state_graph_wiring::SameId<Hall>` to implement `state_graph_wiring::__private::ValueRead<App, state_graph_wiring::Outside>`
+note: required by a bound in `state_graph_wiring::Compute::Reads`
+  --> src/compute.rs
+   |
+   | pub trait Compute<A: Door>: 'static {
+...
+   |     type Reads: ValueRead<A, Outside>;
+   |                 ^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Compute::Reads`
+
+error[E0277]: `SameId<Hall>` cannot stand bare here: it reads the `Hall` with the same id, which only a value of each `Hall` always has. A whole-app value reads machines with `Every<..>`; a value of another machine type writes `MayBeMissing<SameId<Hall>>`
+  --> tests/errors/59_same_id_in_reads.rs:69:5
+   |
+69 |     fn compute(_: &Hall) -> usize {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::OnlyItsOwn<state_graph_wiring::Outside, Hall>` is not implemented for `()`
+   |
+help: the trait `state_graph_wiring::compute::OnlyItsOwn<T, T>` is implemented for `()`
+  --> src/compute.rs
+   |
+   | impl<T: HoldsMachine> OnlyItsOwn<T, T> for () {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: required for `state_graph_wiring::SameId<Hall>` to implement `state_graph_wiring::__private::ValueRead<App, state_graph_wiring::Outside>`

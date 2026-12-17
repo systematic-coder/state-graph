@@ -342,14 +342,18 @@ where
     }
 }
 
-/// The machine of a value of each machine, which is always there.
-impl<A: Store<T>, T: HoldsMachine> ValueRead<A, T> for SameId<T> {
+/// The machine of a value of each machine, which is always there. Only its own type: another
+/// type's machine may be missing, so it is read as `MayBeMissing<SameId<..>>`.
+impl<A: Store<T>, T: HoldsMachine, Me: Who> ValueRead<A, Me> for SameId<T>
+where
+    (): OnlyItsOwn<Me, T>,
+{
     type Item<'a>
         = &'a T
     where
         A: 'a;
-    fn fetch<'a>(ctx: &ValueCtx<'a, A>, id: &T::Id) -> &'a T {
-        match <A as Store<T>>::store(ctx.app).get(id) {
+    fn fetch<'a>(ctx: &ValueCtx<'a, A>, id: &Me::MyId) -> &'a T {
+        match <A as Store<T>>::store(ctx.app).get(<() as OnlyItsOwn<Me, T>>::id(id)) {
             Some(machine) => machine,
             None => {
                 unreachable!("a value of each machine is worked out for machines that are there")
@@ -362,6 +366,21 @@ impl<A: Store<T>, T: HoldsMachine> ValueRead<A, T> for SameId<T> {
             word: "SameId",
             full: core::any::type_name::<T>(),
         });
+    }
+}
+
+/// Implemented only for a machine's own type, and asked of `()`, so that rustc shows this
+/// sentence: a bare `SameId` in `Reads` of a whole-app value or of a value of another machine
+/// type.
+#[diagnostic::on_unimplemented(
+    message = "`SameId<{T}>` cannot stand bare here: it reads the `{T}` with the same id, which only a value of each `{T}` always has. A whole-app value reads machines with `Every<..>`; a value of another machine type writes `MayBeMissing<SameId<{T}>>`"
+)]
+pub trait OnlyItsOwn<Me: Who, T: HoldsMachine> {
+    fn id(id: &Me::MyId) -> &T::Id;
+}
+impl<T: HoldsMachine> OnlyItsOwn<T, T> for () {
+    fn id(id: &T::Id) -> &T::Id {
+        id
     }
 }
 
@@ -381,19 +400,6 @@ where
     }
 }
 
-impl<A, T: 'static> ValueRead<A, Outside> for SameId<T>
-where
-    (): NoSameIdHere<Self>,
-{
-    type Item<'a>
-        = &'a T
-    where
-        A: 'a;
-    fn fetch<'a>(_: &ValueCtx<'a, A>, _: &()) -> &'a T {
-        unreachable!("`SameId` in `Reads` of a whole-app value does not build")
-    }
-    fn words(_: &mut Vec<ReadWord>) {}
-}
 impl<A, T: 'static> Maybe<A, Outside> for SameId<T>
 where
     (): NoSameIdHere<Self>,

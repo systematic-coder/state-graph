@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: `HallCount` reads `Computed<HallCount>`, its own value: a value cannot read itself. Break the circle by reading less
+  --> tests/errors/60_value_reads_itself.rs:49:19
+   |
+49 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ evaluation of `_` failed here
