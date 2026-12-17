@@ -299,9 +299,36 @@ A round is one event run until nothing is left to do. `send(event)` runs one rou
 the first one caused. To put several things in one round, handle them in one door call.
 Each call returns one `Report` that holds the typed lists of what happened (`added::<T>()`,
 `restored::<T>()`, `refused::<T>()`, `moved::<T>()`, `edited::<T>()`, `ignored::<T>()`,
-`gone::<T>()`), the outputs in `out`, and `steps`, the number of queue items that ran. A
+`gone::<T>()`), the outputs in `out`, `steps`, the number of queue items that ran, and
+`stopped`, `dropped` and `not_run` (see the next section). A
 `Program` and a `Report` can move to another thread. A program can be cloned when the app
 can; stepping one copy leaves the other as it was.
+
+## When a round does not end
+
+Two machines that answer each other can send forever, and so can two machine types that
+start each other. Two limits end such a round. Both count from the start of the round.
+
+- `cap_repeats(n)`, default 1,000: how often one machine may send one kind of input to
+  one machine. The key is the sender, the target machine and id, and the input's name,
+  never its data, so `Count(1)`, `Count(2)`, ... is one key. Events from the door are not
+  counted. A real load that sends one machine more than that many inputs of one kind from
+  the same sender in one round is stopped too: raise the limit for it.
+- `cap_spawns(n)`, default 10,000: how many machines of one type a round may start. Restored
+  machines do not count.
+
+At a stop the call ends. The report has `stopped`, one sentence that names the limit and what
+hit it (`cap_repeats: Latch LatchId(2) got Poke 1000 times from Latch LatchId(1)`),
+`dropped`, the number of queue items thrown away, and, for `send_all`, `not_run`, the events
+after the one that stopped, in order. A stop shows in the report's `Debug` text. Nothing is
+rolled back: machines stay as the steps before the stop left them, the message or spawn that
+hit the limit did not happen, and the program is usable; the next call starts with fresh
+counters. A stop is a bug in the wiring: find the two machines in the sentence and break the
+loop. After the fix, `send_all(report.not_run)` runs the rest. Raise a limit only when the
+load is real.
+
+A round that fans out to every machine of a type (`send::<Every<T>>`) from inside every
+machine of that type grows fast before a key reaches its limit; the limit still ends it.
 
 ## Ids
 

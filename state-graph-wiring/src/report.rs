@@ -1,5 +1,7 @@
+use crate::limits::short_name;
 use crate::{Code, Door, Gone, HoldsMachine, Wired};
 use alloc::boxed::Box;
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::any::{Any, TypeId};
 use core::fmt;
@@ -11,6 +13,16 @@ pub struct Report<A: Door> {
     /// How many queue items ran: a start, a restore, an edit, a message to one id, a `send`
     /// and each message it turned into.
     pub steps: usize,
+    /// `None`, or one sentence that names the limit that stopped the call and what hit it. When
+    /// it is `Some`, the machines are as the steps before the stop left them, nothing is rolled
+    /// back, and the program is usable. A stop is a bug in the app, not something the library
+    /// repairs.
+    pub stopped: Option<String>,
+    /// How many queue items were thrown away at the stop.
+    pub dropped: usize,
+    /// The events of a `send_all` that were not run because of a stop, in order. The event
+    /// whose round stopped is not among them. Send them again after fixing the cause.
+    pub not_run: Vec<A::Event>,
     lists: Vec<(TypeId, Box<dyn List>)>,
 }
 
@@ -75,8 +87,7 @@ impl<T: HoldsMachine> fmt::Debug for Lists<T> {
 
 impl<T: HoldsMachine> List for Lists<T> {
     fn name(&self) -> &'static str {
-        let full = core::any::type_name::<T>();
-        full.rsplit("::").next().unwrap_or(full)
+        short_name::<T>()
     }
 
     fn is_empty(&self) -> bool {
@@ -95,6 +106,9 @@ impl<A: Door> Report<A> {
         Self {
             out: Vec::new(),
             steps: 0,
+            stopped: None,
+            dropped: 0,
+            not_run: Vec::new(),
             lists: Vec::new(),
         }
     }
@@ -168,11 +182,21 @@ impl<A: Door> Report<A> {
 impl<A: Door> fmt::Debug for Report<A>
 where
     A::Out: fmt::Debug,
+    A::Event: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut report = f.debug_struct("Report");
         if !self.out.is_empty() {
             report.field("out", &self.out);
+        }
+        if let Some(stopped) = &self.stopped {
+            report.field("stopped", stopped);
+        }
+        if self.dropped > 0 {
+            report.field("dropped", &self.dropped);
+        }
+        if !self.not_run.is_empty() {
+            report.field("not_run", &self.not_run);
         }
         for (_, list) in &self.lists {
             if !list.is_empty() {

@@ -45,7 +45,9 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         let me = self.me.clone();
         self.items.push(Box::new(move |app, core| {
             let ids = S::ids(app, &me).into_iter();
-            core.put_first(ids.map(|id| message::<A, S::T>(id, input.clone(), None)));
+            core.put_first(
+                ids.map(|id| message::<A, S::T, Me>(id, input.clone(), None, me.clone())),
+            );
         }));
     }
 
@@ -55,7 +57,8 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         T: Wired<A>,
         A: Store<T>,
     {
-        self.items.push(message::<A, T>(id, input, Some(gone)));
+        self.items
+            .push(message::<A, T, Me>(id, input, Some(gone), self.me.clone()));
     }
 
     /// Hands an output to the outside world.
@@ -84,6 +87,10 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
                     .lists_mut::<T>()
                     .refused
                     .push((id, "wrong_start_state"));
+                return;
+            }
+            if let Err(why) = core.limits.admit_spawn::<T>() {
+                core.stop(why);
                 return;
             }
             let mine = Locked::at(state, shared);

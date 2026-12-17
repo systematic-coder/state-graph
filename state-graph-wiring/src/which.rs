@@ -1,17 +1,21 @@
-use crate::private::Store;
+use crate::private::{IdKind, Store};
 use crate::{Door, HoldsMachine, Nothing, Outside, Wired};
 use alloc::vec::Vec;
 use core::marker::PhantomData;
 
 /// Who sends or reads: a machine type, with its own id, or `Outside` and `Nothing`, with none.
 pub trait Who: 'static {
-    type MyId: Clone + 'static;
+    type MyId: IdKind;
+    /// Whether a message from this sender counts against the repeat limit. An event from
+    /// outside is not a sender: the door runs once for each event.
+    const COUNTS: bool = true;
 }
 impl<T: HoldsMachine> Who for T {
     type MyId = T::Id;
 }
 impl Who for Outside {
     type MyId = ();
+    const COUNTS: bool = false;
 }
 impl Who for Nothing {
     type MyId = ();

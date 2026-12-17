@@ -1,3 +1,4 @@
+use crate::limits::Caps;
 use crate::round::run;
 use crate::versions::Versions;
 use crate::{Door, Outbox, Outside, Report};
@@ -6,6 +7,7 @@ use crate::{Door, Outbox, Outside, Report};
 pub struct Program<A: Door> {
     app: A,
     versions: Versions,
+    caps: Caps,
 }
 
 impl<A: Door + Default> Program<A> {
@@ -14,6 +16,7 @@ impl<A: Door + Default> Program<A> {
         Self {
             app: A::default(),
             versions: Versions::default(),
+            caps: Caps::default(),
         }
     }
 
@@ -27,6 +30,7 @@ impl<A: Door + Default> Program<A> {
             &mut program.app,
             &mut program.versions,
             &mut report,
+            program.caps,
             restore,
         );
         (program, report)
@@ -48,12 +52,34 @@ impl<A: Door> Program<A> {
     /// Runs one round for each event, in turn, and gives one report for all of them.
     pub fn send_all(&mut self, events: impl IntoIterator<Item = A::Event>) -> Report<A> {
         let mut report = Report::new();
-        for event in events {
-            run(&mut self.app, &mut self.versions, &mut report, |out| {
-                A::door(out, event)
-            });
+        let mut events = events.into_iter();
+        while let Some(event) = events.next() {
+            run(
+                &mut self.app,
+                &mut self.versions,
+                &mut report,
+                self.caps,
+                |out| A::door(out, event),
+            );
+            if report.stopped.is_some() {
+                report.not_run.extend(events);
+                break;
+            }
         }
         report
+    }
+
+    /// How many times one machine may send one kind of input to one machine in one round
+    /// before the round is stopped. The default is 1,000. A program in which one machine
+    /// really sends more than that many inputs of one kind to one target in one round raises it.
+    pub fn cap_repeats(&mut self, most: usize) {
+        self.caps.repeats = most;
+    }
+
+    /// How many machines of one type may be started in one round before it is stopped. The
+    /// default is 10,000. Restored machines do not count.
+    pub fn cap_spawns(&mut self, most: usize) {
+        self.caps.spawns = most;
     }
 
     /// The app, for reading. Only the program changes it.
@@ -67,6 +93,7 @@ impl<A: Door + Clone> Clone for Program<A> {
         Self {
             app: self.app.clone(),
             versions: self.versions.clone(),
+            caps: self.caps,
         }
     }
 }

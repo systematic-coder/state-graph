@@ -118,5 +118,12 @@ Words used in the code, the README and the diagrams.
   door may do it (`out.edit::<T>(id, gone, change)`).
 - **Emit**: handing an output of type `Door::Out` to the outside. The report returns
   the outputs in the order they were pushed.
+- **Stop**: a round ended early because it hit a cap. The report's `stopped` holds one
+  sentence, `dropped` the queue items thrown away, and `not_run` the unrun events of a
+  `send_all`. Nothing is rolled back.
+- **Cap**: a setting that ends a runaway round: `cap_repeats` (default 1,000) and
+  `cap_spawns` (default 10,000), both counted from the start of the round.
+- **Repeat key**: what `cap_repeats` counts: sender machine and id, target machine and id,
+  and the input's name (never its data). Door events are not counted.
 - **Queue step**: one item of the queue run: a start, a restore, an edit, a message
   to one id, a `send` itself, and each message it turned into. `Report::steps` counts them.

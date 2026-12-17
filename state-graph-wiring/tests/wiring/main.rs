@@ -3,6 +3,7 @@
 mod cross_crate;
 mod errors;
 mod levels;
+mod limits;
 mod messages;
 mod no_std;
 mod shared;
