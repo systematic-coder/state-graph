@@ -1,0 +1,5 @@
+error: machine Gate: `Closed` has no shared data, so row `Closed + Go` cannot use a row function: write `refused(..)`
+  --> tests/ui/except_row_function.rs:21:9
+   |
+21 |         Closed + Go => refused(done) by late;
+   |         ^^^^^^

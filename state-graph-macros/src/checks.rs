@@ -325,12 +325,24 @@ fn check_shared(table: &Table, errors: &mut Errors) {
     }
     for row in &table.rows {
         let has_no_data = shared.except.contains(&row.state) && table.finals.contains(&row.state);
-        if has_no_data && !row.targets.is_empty() {
+        if !has_no_data {
+            continue;
+        }
+        if !row.targets.is_empty() {
             errors.push(
                 row.span,
                 format!(
                     "machine {machine}: a row leaves `{}`, which has no shared data: delete the row or take `{}` out of `except`",
                     row.state, row.state
+                ),
+            );
+        } else if row.function.is_some() {
+            // A row function would be handed the shared data the state is declared not to have.
+            errors.push(
+                row.span,
+                format!(
+                    "machine {machine}: `{}` has no shared data, so row `{} + {}` cannot use a row function: write `refused(..)`",
+                    row.state, row.state, row.input
                 ),
             );
         }
