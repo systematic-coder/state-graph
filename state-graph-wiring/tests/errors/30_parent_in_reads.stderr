@@ -1,4 +1,4 @@
-error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value is not a machine and has no parent; read the machines with `Every<..>`, or the machine of a value of each with `SameId<..>`
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value has no parent. Read all machines of the type with `Every<..>`; in a `ComputeEach`, read the machine the value is for with `SameId<..>`
   --> tests/errors/30_parent_in_reads.rs:49:19
    |
 49 | #[derive(Default, Wiring)]
@@ -16,7 +16,7 @@ help: the trait `state_graph_wiring::__private::ValueRead<A, Me>` is conditional
    = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::ValueRead<App, state_graph_wiring::Outside>`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value is not a machine and has no parent; read the machines with `Every<..>`, or the machine of a value of each with `SameId<..>`
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value has no parent. Read all machines of the type with `Every<..>`; in a `ComputeEach`, read the machine the value is for with `SameId<..>`
   --> tests/errors/30_parent_in_reads.rs:58:18
    |
 58 |     type Reads = MayBeMissing<Parent<Hall>>;
@@ -39,7 +39,7 @@ note: required by a bound in `state_graph_wiring::Compute::Reads`
    |     type Reads: ValueRead<A, Outside>;
    |                 ^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Compute::Reads`
 
-error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value is not a machine and has no parent; read the machines with `Every<..>`, or the machine of a value of each with `SameId<..>`
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value has no parent. Read all machines of the type with `Every<..>`; in a `ComputeEach`, read the machine the value is for with `SameId<..>`
   --> tests/errors/30_parent_in_reads.rs:60:5
    |
 60 |     fn compute(_: Option<&Hall>) -> usize {
@@ -56,7 +56,7 @@ help: the trait `state_graph_wiring::__private::Maybe<A, Me>` is conditionally i
    |           unsatisfied requirement introduced here: `(): state_graph_wiring::compute::NoParentHere<state_graph_wiring::Parent<Hall>>`
    = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::Maybe<App, state_graph_wiring::Outside>`
 
-error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value is not a machine and has no parent; read the machines with `Every<..>`, or the machine of a value of each with `SameId<..>`
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value has no parent. Read all machines of the type with `Every<..>`; in a `ComputeEach`, read the machine the value is for with `SameId<..>`
   --> tests/errors/30_parent_in_reads.rs:67:18
    |
 67 |     type Reads = Parent<Hall>;
@@ -80,7 +80,7 @@ note: required by a bound in `state_graph_wiring::Compute::Reads`
    |     type Reads: ValueRead<A, Outside>;
    |                 ^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Compute::Reads`
 
-error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value is not a machine and has no parent; read the machines with `Every<..>`, or the machine of a value of each with `SameId<..>`
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot stand in `Reads`, nor inside `MayBeMissing`: a value has no parent. Read all machines of the type with `Every<..>`; in a `ComputeEach`, read the machine the value is for with `SameId<..>`
   --> tests/errors/30_parent_in_reads.rs:69:5
    |
 69 |     fn compute(_: &Hall) -> usize {

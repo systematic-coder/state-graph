@@ -9,6 +9,9 @@ pub use state_graph_wiring_macros::HoldsMachine;
 /// handwritten impl is not supported: the program relies on the read and write accessors
 /// reaching the same `Locked`, and Rust cannot stop a handwritten impl from returning two
 /// different ones. The methods the derive writes carry `__derive_only` in their names.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)"
+)]
 pub trait HoldsMachine: Sized + 'static {
     /// The machine this struct holds.
     type Machine: CanWire;

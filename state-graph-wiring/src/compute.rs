@@ -172,13 +172,13 @@ pub trait Maybe<A, Me: Who> {
 
 /// Never implemented, and asked of `()`, so that rustc shows this sentence and not the root's: the sentence for a bare `Unique` in `Reads`.
 #[diagnostic::on_unimplemented(
-    message = "`{R}` may be missing here: write `MayBeMissing<..>` around it and handle `None`"
+    message = "`{R}` may find no machine: write `MayBeMissing<{R}>` in `Reads` and handle `None` in `compute`"
 )]
 pub trait WrapIt<R> {}
 
 /// Never implemented, and asked of `()`, so that rustc shows this sentence and not the root's: the sentence for `Parent` in `Reads`.
 #[diagnostic::on_unimplemented(
-    message = "`{R}` cannot stand in `Reads`, nor inside `MayBeMissing`: a value is not a machine and has no parent; read the machines with `Every<..>`, or the machine of a value of each with `SameId<..>`"
+    message = "`{R}` cannot stand in `Reads`, nor inside `MayBeMissing`: a value has no parent. Read all machines of the type with `Every<..>`; in a `ComputeEach`, read the machine the value is for with `SameId<..>`"
 )]
 pub trait NoParentHere<R> {}
 
@@ -190,13 +190,13 @@ pub trait NoEachInReads<R> {}
 
 /// Never implemented, and asked of `()`, so that rustc shows this sentence and not the root's: the sentence for `MayBeMissing` in `Needs`.
 #[diagnostic::on_unimplemented(
-    message = "`{R}` cannot stand in `Needs`: a need that may be missing is `Parent<..>`, or a check in `lives_while`"
+    message = "`{R}` cannot stand in `Needs`: a machine ends when something it needs is missing. To live on without it, write `Every<..>` and look for the machine in `lives_while`"
 )]
 pub trait NotInNeedsMayBeMissing<R> {}
 
 /// Never implemented, and asked of `()`, so that rustc shows this sentence and not the root's: the sentence for `Computed` in `Needs`.
 #[diagnostic::on_unimplemented(
-    message = "`{R}` cannot stand in `Needs`: a need on a value would end a machine through a derived fact; read the machines it comes from"
+    message = "`{R}` cannot stand in `Needs`: only machines can keep a machine alive. Write the machines the value is worked out from, such as `Every<..>`, and decide in `lives_while`"
 )]
 pub trait NotInNeedsComputed<R> {}
 

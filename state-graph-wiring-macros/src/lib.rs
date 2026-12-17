@@ -18,7 +18,8 @@ pub fn holds_machine(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Writes the plumbing for an app struct whose fields are `Machines<T>`.
+/// Writes the plumbing for an app struct whose fields are `Machines<T>`, `Computed<C>` and
+/// `ComputedEach<C>`.
 #[proc_macro_derive(Wiring)]
 pub fn wiring(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -29,14 +30,18 @@ pub fn wiring(input: TokenStream) -> TokenStream {
 
 fn holds_machine_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let name = &input.ident;
-    let cannot_read = "HoldsMachine cannot read this struct: use the plain name Locked<..> and no type parameters";
+    let cannot_read =
+        "HoldsMachine: write this field as `Locked<..>` with the name of one machine in the brackets";
     if !input.generics.params.is_empty() {
-        return Err(Error::new(input.generics.span(), cannot_read));
+        return Err(Error::new(
+            input.generics.span(),
+            format!("HoldsMachine: `{name}` has type parameters, and a struct that holds a machine takes none: write one struct for each type"),
+        ));
     }
     let Data::Struct(data) = &input.data else {
         return Err(Error::new(
             name.span(),
-            "HoldsMachine can only be derived for a struct",
+            format!("HoldsMachine: `{name}` is not a struct: write a struct with a field `machine: Locked<..>`; the states of the machine go in `machine!`"),
         ));
     };
 
@@ -75,7 +80,7 @@ fn holds_machine_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         [] => {
             return Err(Error::new(
                 name.span(),
-                format!("HoldsMachine: `{name}` has no field of type Locked<..>; add `machine: Locked<its machine>`"),
+                format!("HoldsMachine: `{name}` has no field of type `Locked<..>`: add `machine: Locked<..>` with the name of the machine, and write `Locked` itself, not an alias"),
             ))
         }
         [(member, machine, _)] => (member, machine),
@@ -83,7 +88,7 @@ fn holds_machine_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             return Err(Error::new(
                 name.span(),
                 format!(
-                    "HoldsMachine: `{name}` has two Locked<..> fields (`{first}`, `{second}`); a wired struct holds exactly one machine"
+                    "HoldsMachine: `{name}` has two `Locked<..>` fields (`{first}`, `{second}`), and a struct holds exactly one machine: write a struct for each"
                 ),
             ))
         }
@@ -123,10 +128,14 @@ fn machine_id(input: &DeriveInput) -> syn::Result<Option<Type>> {
     {
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("id") {
-                id = Some(meta.value()?.parse::<Type>()?);
+                let value = meta.value()?;
+                let at = value.span();
+                id = Some(value.parse::<Type>().map_err(|_| {
+                    Error::new(at, "HoldsMachine: after `id =` goes a type, such as `CallId`: write a type for the id and name it here")
+                })?);
                 Ok(())
             } else {
-                Err(meta.error("expected `id = YourIdType`"))
+                Err(meta.error("HoldsMachine: write `#[machine(id = YourIdType)]`"))
             }
         })?;
     }
@@ -138,17 +147,22 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     if !input.generics.params.is_empty() {
         return Err(Error::new(
             input.generics.span(),
-            "Wiring: the app struct takes no type parameters",
+            format!("Wiring: the app struct takes no type parameters: write `struct {app}` without them"),
         ));
     }
     let Data::Struct(data) = &input.data else {
         return Err(Error::new(
             app.span(),
-            "Wiring can only be derived for a struct",
+            format!("Wiring: `{app}` is not a struct: write a struct with one field `Machines<..>` for each kind of machine"),
         ));
     };
 
     let mut errors: Option<Error> = None;
+    let mut add_error = |error: Error| match &mut errors {
+        Some(all) => all.combine(error),
+        none => *none = Some(error),
+    };
+    let mut held: Vec<(String, String)> = Vec::new();
     let mut stores = Vec::new();
     let mut machine_types = Vec::new();
     let mut computed_types: Vec<&Type> = Vec::new();
@@ -160,7 +174,21 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             Some(ident) => Member::Named(ident.clone()),
             None => Member::Unnamed(index.into()),
         };
+        let label = field
+            .ident
+            .as_ref()
+            .map_or_else(|| index.to_string(), ToString::to_string);
         let kind = field_kind(&field.ty);
+        if let Some((name, Some(argument))) = &kind {
+            let what = format!("{name}<{}>", argument.to_token_stream()).replace(' ', "");
+            if let Some((_, first)) = held.iter().find(|(other, _)| *other == what) {
+                add_error(Error::new(
+                    field.ty.span(),
+                    format!("the app struct has two fields `{what}` (`{first}`, `{label}`): one field holds everything of its type, so take one out, or write a second struct when these are two kinds"),
+                ));
+            }
+            held.push((what, label.clone()));
+        }
         match kind
             .as_ref()
             .map(|(name, argument)| (name.as_str(), *argument))
@@ -191,21 +219,13 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 each_members.push(member);
             }
             _ => {
-                let label = field
-                    .ident
-                    .as_ref()
-                    .map_or_else(|| index.to_string(), ToString::to_string);
                 let shown = type_name_of(&field.ty);
-                let error = Error::new(
+                add_error(Error::new(
                     field.ty.span(),
                     format!(
-                        "the app struct may only hold Machines<..>, Computed<..> and ComputedEach<..> fields, under these names and not a renamed import or an alias; field `{label}` is a `{shown}`"
+                        "field `{label}` of the app struct is a `{shown}`, and the app struct holds only `Machines<..>`, `Computed<..>` and `ComputedEach<..>`, under these names and no alias: put other data in a struct that holds a machine"
                     ),
-                );
-                match &mut errors {
-                    Some(all) => all.combine(error),
-                    None => errors = Some(error),
-                }
+                ));
             }
         }
     }
@@ -223,7 +243,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|name| {
             format!(
-                "`{name}` has its own type in its `Needs`: a machine cannot live because of its own kind. Count them in a machine of another type"
+                "`{name}` has its own type in its `Needs`: a machine cannot live because of its own kind. Read them in a machine of another type"
             )
         })
         .collect();
@@ -231,7 +251,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|name| {
             format!(
-                "`{name}` has `Parent<{name}>`: a machine whose parent is of its own type is not supported"
+                "`{name}` has `Parent<{name}>`: a parent must be a machine of another type. Keep the id of the other machine in the struct and use `send_to`"
             )
         })
         .collect();
@@ -239,7 +259,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|name| {
             format!(
-                "`{name}` is started by a machine, and does not need it: put `SameId`, `Unique` or `Parent` of the machine in its `StartedBy` into its `Needs` (`Every` does not count), so it ends with it, or set `MAY_OUTLIVE = Some(\"why\")` to say why it may live on"
+                "`{name}` is started by a machine and does not need it. Put `SameId`, `Unique` or `Parent` of the machine in its `StartedBy` into its `Needs` (`Every` does not count), so that it ends with it, or write `const MAY_OUTLIVE: Option<&'static str> = Some(\"why\");` to say why it may live on"
             )
         })
         .collect();
@@ -271,7 +291,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|name| {
             format!(
-                "`{name}` has `Parent` of the same type twice in its `Needs`: a machine has at most one parent of each type, so take one out"
+                "`{name}` has `Parent` of the same type twice in its `Needs`: a machine has at most one parent of each type. Take one out, and keep the other id in the struct for `send_to`"
             )
         })
         .collect();
@@ -287,7 +307,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|name| {
             format!(
-                "the needs of `{name}` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out"
+                "the needs of `{name}` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out, and tell that machine with a message instead"
             )
         })
         .collect();
@@ -304,7 +324,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|name| {
             format!(
-                "`{name}` reads `Computed<{name}>`, its own value: a value cannot read itself. Break the circle by reading less"
+                "`{name}` reads `Computed<{name}>`, its own value: a value cannot read itself. Read the machines instead"
             )
         })
         .collect();
@@ -312,7 +332,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|name| {
             format!(
-                "`{name}` is in a circle of values: it reads values that, through their own reads, read `{name}` again. Break the circle by reading less"
+                "`{name}` is in a circle of values: it reads values that, through their own reads, read `{name}` again. Let one of them read machines instead of a value"
             )
         })
         .collect();
@@ -476,7 +496,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             where
                 Self: ::state_graph_wiring::Door,
             {
-                ::state_graph_wiring::__private::Plan::new()
+                ::state_graph_wiring::__private::Plan::<Self>::new()
                     #(.machine::<#machine_types>(<#app>::__DERIVE_ONLY_LEVELS[#level_indexes]))*
                     #(.value::<#computed_types>(<#app>::__DERIVE_ONLY_VALUE_LEVELS[#value_indexes]))*
                     #(.each_value::<#each_types>())*

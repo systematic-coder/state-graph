@@ -1,8 +1,8 @@
-error[E0277]: `A` cannot be reached from `state_graph_wiring::Outside` by its own id: `A` is not a machine of the app `App`, or `state_graph_wiring::Outside` is not a living machine (the door and `on_end` hold no id of their own)
+error[E0277]: `SameId<A>` and `Parent<A>` do not work from `state_graph_wiring::Outside`: the door (`Outside`) and `on_end` (`Nothing`) have no living machine to start from, and for any other sender the app `App` must have a field `Machines<A>`
   --> tests/errors/42_same_id_at_the_door.rs:75:13
    |
 75 |         out.send_maybe::<SameId<A>>(flip(), Gone::Ignore("gone"));
-   |             ^^^^^^^^^^ at the door and in `on_end` use `Every`, `Unique`, or `send_to` with the id you hold
+   |             ^^^^^^^^^^ at the door and in `on_end` write `Every<A>`, `Unique<A>`, or `send_to::<A>` with the id you hold
    |
    = help: the trait `state_graph_wiring::__private::Facts<App, A>` is not implemented for `state_graph_wiring::Outside`
 help: the trait `state_graph_wiring::__private::Facts<App, A>` is implemented for `A`

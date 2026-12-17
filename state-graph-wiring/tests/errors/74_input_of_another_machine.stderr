@@ -1,0 +1,53 @@
+error[E0308]: mismatched types
+  --> tests/errors/74_input_of_another_machine.rs:77:40
+   |
+77 |         out.send_to::<Hall>(HallId(1), hall_machine::Close, Gone::Ignore("no such hall"));
+   |             ---------------            ^^^^^^^^^^^^^^^^^^^ expected `Input`, found `Close`
+   |             |
+   |             arguments to this method are incorrect
+   |
+note: method defined here
+  --> src/outbox.rs
+   |
+   |     pub fn send_to<T>(&mut self, id: T::Id, input: InputOf<T>, gone: Gone)
+   |            ^^^^^^^
+help: try wrapping the expression in `hall_machine::Input::Close`
+   |
+77 |         out.send_to::<Hall>(HallId(1), hall_machine::Input::Close(hall_machine::Close), Gone::Ignore("no such hall"));
+   |                                        +++++++++++++++++++++++++++                   +
+
+error[E0308]: mismatched types
+   --> tests/errors/74_input_of_another_machine.rs:104:41
+    |
+104 |                 out.send::<Every<Hall>>(room_machine::Input::Flip(room_machine::Flip))
+    |                     ------------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `hall_machine::Input`, found `room_machine::Input`
+    |                     |
+    |                     arguments to this method are incorrect
+    |
+    = note: `room_machine::Input` and `hall_machine::Input` have similar names, but are actually distinct types
+note: `room_machine::Input` is defined in module `crate::room_machine` of the current crate
+   --> tests/errors/74_input_of_another_machine.rs:25:5
+    |
+ 25 | /     state_graph::machine! {
+ 26 | |         name: Room;
+ 27 | |         refusals: "errors.room";
+ 28 | |         derive: Debug, Clone, PartialEq;
+...   |
+ 40 | |     }
+    | |_____^
+note: `hall_machine::Input` is defined in module `crate::hall_machine` of the current crate
+   --> tests/errors/74_input_of_another_machine.rs:4:5
+    |
+  4 | /     state_graph::machine! {
+  5 | |         name: Hall;
+  6 | |         refusals: "errors.hall";
+  7 | |         derive: Debug, Clone, PartialEq;
+...   |
+ 18 | |     }
+    | |_____^
+note: method defined here
+   --> src/outbox.rs
+    |
+    |     pub fn send<S>(&mut self, input: InputOf<S::T>)
+    |            ^^^^
+    = note: this error originates in the macro `state_graph::machine` (in Nightly builds, run with -Z macro-backtrace for more info)

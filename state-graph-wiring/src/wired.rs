@@ -9,6 +9,9 @@ pub use state_graph_wiring_macros::Wiring;
 ///
 /// Only `#[derive(Wiring)]` implements this trait. A handwritten impl is not supported: the
 /// program trusts the plan the derive writes to list every `Machines<T>` field.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not an app struct: write `#[derive(Default, Wiring)]` on it (when it is there, the derive has an error of its own: fix that one first)"
+)]
 pub trait Wiring: Sized + 'static {
     /// What the struct holds. Written by the derive only; not part of the API.
     #[doc(hidden)]
@@ -26,13 +29,16 @@ pub struct Nothing;
 
 /// One wired struct inside the app `A`: who may start it, and what it does on its effects and
 /// on ending.
+#[diagnostic::on_unimplemented(
+    message = "nothing says how `{Self}` lives in the app: write `impl Wired<{A}> for {Self}` with `type StartedBy`, `type Needs`, `fn lives_while` and `fn on_effect`"
+)]
 pub trait Wired<A: Door>: HoldsMachine {
     /// Who creates it: `Outside`, or the machine type whose effect starts it.
     type StartedBy: Starter<A>;
 
     /// What it needs to go on living: `Nothing`, or `SameId<T>` (the `T` with my id),
-    /// `Unique<T>` (the one `T`), `Every<T>`, or a tuple of two to four of them. When something
-    /// it needs is missing, it ends.
+    /// `Unique<T>` (the one `T`), `Every<T>`, `Parent<T>` (the `T` that `HasParent` names), or a
+    /// tuple of two to four of them. When something it needs is missing, it ends.
     type Needs: Read<A, Self> + Needable;
 
     /// Why this machine may go on living after the machine that started it is gone. A machine

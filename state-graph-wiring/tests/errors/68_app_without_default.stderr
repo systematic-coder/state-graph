@@ -1,0 +1,16 @@
+error[E0599]: the associated function or constant `new` exists for struct `state_graph_wiring::Program<App>`, but its trait bounds were not satisfied
+  --> tests/errors/68_app_without_default.rs:55:29
+   |
+50 | struct App {
+   | ---------- doesn't satisfy `App: Default`
+...
+55 |     let _ = Program::<App>::new();
+   |                             ^^^ associated function or constant cannot be called on `state_graph_wiring::Program<App>` due to unsatisfied trait bounds
+   |
+   = note: the following trait bounds were not satisfied:
+           `App: Default`
+help: consider annotating `App` with `#[derive(Default)]`
+   |
+50 + #[derive(Default)]
+51 | struct App {
+   |

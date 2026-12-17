@@ -1,0 +1,19 @@
+error[E0277]: the trait bound `HallId: Ord` is not satisfied
+  --> tests/errors/67_id_without_ord.rs:25:16
+   |
+25 | #[machine(id = HallId)]
+   |                ^^^^^^ the trait `Ord` is not implemented for `HallId`
+   |
+   = note: required for `<Hall as state_graph_wiring::HoldsMachine>::Id` to implement `state_graph_wiring::__private::IdKind`
+note: required by a bound in `state_graph_wiring::HoldsMachine::Id`
+  --> src/holds.rs
+   |
+   | pub trait HoldsMachine: Sized + 'static {
+...
+   |     type Id: IdKind;
+   |              ^^^^^^ required by this bound in `HoldsMachine::Id`
+help: consider annotating `HallId` with `#[derive(Ord)]`
+   |
+22 + #[derive(Ord)]
+23 | struct HallId(u32);
+   |

@@ -1,4 +1,4 @@
-error: the app struct may only hold Machines<..>, Computed<..> and ComputedEach<..> fields, under these names and not a renamed import or an alias; field `x` is a `String`
+error: field `x` of the app struct is a `String`, and the app struct holds only `Machines<..>`, `Computed<..>` and `ComputedEach<..>`, under these names and no alias: put other data in a struct that holds a machine
  --> tests/errors/02_app_field.rs:5:8
   |
 5 |     x: String,

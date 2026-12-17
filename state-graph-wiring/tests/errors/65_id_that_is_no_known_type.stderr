@@ -1,0 +1,16 @@
+error[E0425]: cannot find type `HallId` in this scope
+  --> tests/errors/65_id_that_is_no_known_type.rs:22:16
+   |
+22 | #[machine(id = HallId)]
+   |                ^^^^^^ not found in this scope
+   |
+note: similarly named struct `Hall` defined here
+  --> tests/errors/65_id_that_is_no_known_type.rs:23:1
+   |
+23 | struct Hall {
+   | ^^^^^^^^^^^
+help: a struct with a similar name exists
+   |
+22 - #[machine(id = HallId)]
+22 + #[machine(id = Hall)]
+   |

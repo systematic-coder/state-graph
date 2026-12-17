@@ -1,4 +1,4 @@
-error[E0277]: the app struct `App` has no `Machines<A>`: add a field for it
+error[E0277]: the app struct `App` has no `Machines<A>`: add a field `name: Machines<A>`
   --> tests/errors/39_need_on_a_type_not_in_the_app.rs:72:18
    |
 72 |     type Needs = Unique<A>;
@@ -21,7 +21,7 @@ note: required by a bound in `state_graph_wiring::Wired::Needs`
    |                 ^^^^^^^^^^^^^ required by this bound in `Wired::Needs`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the app struct `App` has no `Machines<A>`: add a field for it
+error[E0277]: the app struct `App` has no `Machines<A>`: add a field `name: Machines<A>`
   --> tests/errors/39_need_on_a_type_not_in_the_app.rs:73:5
    |
 73 |     fn lives_while(&self, _needs: &A) -> bool {
@@ -37,7 +37,7 @@ help: the trait `Store<A>` is not implemented for `App`
    = note: required for `state_graph_wiring::Unique<A>` to implement `state_graph_wiring::__private::Read<App, B>`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the app struct `App` has no `Machines<A>`: add a field for it
+error[E0277]: the app struct `App` has no `Machines<A>`: add a field `name: Machines<A>`
   --> tests/errors/39_need_on_a_type_not_in_the_app.rs:89:19
    |
 89 | #[derive(Default, Wiring)]

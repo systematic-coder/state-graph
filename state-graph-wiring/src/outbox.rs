@@ -99,8 +99,8 @@ where
     }
 }
 
-/// What a handler pushes into: starts and restores. `Me` is who is pushing: it decides what may
-/// be started.
+/// What a handler pushes into: starts, messages, edits, restores and outputs. `Me` is who is
+/// pushing: it decides what may be started and sent, and only the door may edit and restore.
 pub struct Outbox<A: Door, Me: Who> {
     items: Vec<Item<A>>,
     out: Vec<A::Out>,

@@ -1,4 +1,4 @@
-error: HoldsMachine cannot read this struct: use the plain name Locked<..> and no type parameters
+error: HoldsMachine: `Room` has type parameters, and a struct that holds a machine takes none: write one struct for each type
   --> tests/errors/24_generic_struct.rs:21:12
    |
 21 | struct Room<T> {

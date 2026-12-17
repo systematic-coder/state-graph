@@ -36,7 +36,7 @@ where
 
 /// The app struct has a `Machines<T>` field.
 #[diagnostic::on_unimplemented(
-    message = "the app struct `{Self}` has no `Machines<{T}>`: add a field for it"
+    message = "the app struct `{Self}` has no `Machines<{T}>`: add a field `name: Machines<{T}>`"
 )]
 pub trait Store<T: HoldsMachine>: Sized {
     /// Whether some `Unique<T>` names this type, so that a second machine of it is refused.
@@ -71,7 +71,8 @@ impl<A: Store<T>, T: HoldsMachine> Starter<A> for T {
 
 /// A machine whose `StartedBy` is `Me` may be started by the outbox of `Me` and by no other.
 #[diagnostic::on_unimplemented(
-    message = "this cannot be started here: its StartedBy is `{Self}`, and this is the outbox of `{Me}`"
+    message = "this machine cannot be started here: its `StartedBy` is `{Self}`, and this is the outbox of `{Me}`",
+    label = "start it in `on_effect` of its `StartedBy`, or at the door when that is `Outside`, or change its `StartedBy`; `on_end` starts nothing"
 )]
 pub trait MayStart<Me> {}
 impl<T> MayStart<T> for T {}

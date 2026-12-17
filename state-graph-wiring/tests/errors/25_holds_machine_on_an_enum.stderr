@@ -1,4 +1,4 @@
-error: HoldsMachine can only be derived for a struct
+error: HoldsMachine: `Room` is not a struct: write a struct with a field `machine: Locked<..>`; the states of the machine go in `machine!`
   --> tests/errors/25_holds_machine_on_an_enum.rs:21:6
    |
 21 | enum Room {

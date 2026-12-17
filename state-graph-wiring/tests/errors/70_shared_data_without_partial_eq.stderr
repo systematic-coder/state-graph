@@ -1,0 +1,21 @@
+error[E0277]: can't compare `Books` with `Books`
+  --> tests/errors/70_shared_data_without_partial_eq.rs:31:21
+   |
+31 |     machine: Locked<hall_machine::Hall>,
+   |                     ^^^^^^^^^^^^^^^^^^ no implementation for `Books == Books`
+   |
+   = help: the trait `PartialEq` is not implemented for `Books`
+   = note: required for `&'a Books` to implement `for<'a> PartialEq`
+   = note: required for `hall_machine::Hall` to implement `state_graph_wiring::__private::CanWire`
+note: required by a bound in `state_graph_wiring::HoldsMachine::Machine`
+  --> src/holds.rs
+   |
+   | pub trait HoldsMachine: Sized + 'static {
+   |     /// The machine this struct holds.
+   |     type Machine: CanWire;
+   |                   ^^^^^^^ required by this bound in `HoldsMachine::Machine`
+help: consider annotating `Books` with `#[derive(PartialEq)]`
+   |
+ 5 +     #[derive(PartialEq)]
+ 6 |     pub struct Books;
+   |

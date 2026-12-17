@@ -1,4 +1,4 @@
-error[E0277]: SameId needs one id type on both machines: here one uses `RoomId` and the other `HallId`
+error[E0277]: `SameId` needs one id type on both machines, and here one has `RoomId` and the other `HallId`: name the same type in both `#[machine(id = ..)]`, or use `Parent<..>` for a machine with another id
   --> tests/errors/21_same_id_other_id_type.rs:67:19
    |
 67 | #[derive(Default, Wiring)]
@@ -21,7 +21,7 @@ help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally im
    = note: required for `state_graph_wiring::SameId<Hall>` to implement `state_graph_wiring::__private::Read<App, Room>`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: SameId needs one id type on both machines: here one uses `RoomId` and the other `HallId`
+error[E0277]: `SameId` needs one id type on both machines, and here one has `RoomId` and the other `HallId`: name the same type in both `#[machine(id = ..)]`, or use `Parent<..>` for a machine with another id
   --> tests/errors/21_same_id_other_id_type.rs:96:18
    |
 96 |     type Needs = SameId<Hall>;
@@ -50,7 +50,7 @@ note: required by a bound in `state_graph_wiring::Wired::Needs`
    |     type Needs: Read<A, Self> + Needable;
    |                 ^^^^^^^^^^^^^ required by this bound in `Wired::Needs`
 
-error[E0277]: SameId needs one id type on both machines: here one uses `RoomId` and the other `HallId`
+error[E0277]: `SameId` needs one id type on both machines, and here one has `RoomId` and the other `HallId`: name the same type in both `#[machine(id = ..)]`, or use `Parent<..>` for a machine with another id
   --> tests/errors/21_same_id_other_id_type.rs:97:5
    |
 97 |     fn lives_while(&self, _needs: &Hall) -> bool {

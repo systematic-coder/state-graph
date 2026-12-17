@@ -288,9 +288,10 @@ impl<A: Door> Report<A> {
         self.lists::<T>().map_or(&[], |lists| &lists.edited)
     }
 
-    /// The ids of machines of type `T` that refused: a start (`duplicate`, `only_one`,
-    /// `wrong_start_state`) or an input the machine answered with a refusal. The reason is the
-    /// bare one the machine declared (`closed`), without the `refusals:` prefix.
+    /// The ids of machines of type `T` that refused: a start (`wrong_start_state`, `duplicate`,
+    /// `only_one`, `parent_missing`, `not_its_starter`) or an input the machine answered with a
+    /// refusal. The reason is the bare one the machine declared (`closed`), without the
+    /// `refusals:` prefix.
     pub fn refused<T: Wired<A>>(&self) -> &[(T::Id, &'static str)] {
         self.lists::<T>().map_or(&[], |lists| &lists.refused)
     }

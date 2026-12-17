@@ -1,0 +1,33 @@
+error[E0277]: nothing says how `Hall` lives in the app: write `impl Wired<App> for Hall` with `type StartedBy`, `type Needs`, `fn lives_while` and `fn on_effect`
+  --> tests/errors/72_no_wired.rs:40:21
+   |
+40 |     halls: Machines<Hall>,
+   |                     ^^^^ unsatisfied trait bound
+   |
+help: the trait `Wired<App>` is not implemented for `Hall`
+  --> tests/errors/72_no_wired.rs:26:1
+   |
+26 | struct Hall {
+   | ^^^^^^^^^^^
+
+error[E0277]: nothing says how `Hall` lives in the app: write `impl Wired<App> for Hall` with `type StartedBy`, `type Needs`, `fn lives_while` and `fn on_effect`
+  --> tests/errors/72_no_wired.rs:40:21
+   |
+38 | #[derive(Default, Wiring)]
+   |                   ------ required by a bound introduced by this call
+39 | struct App {
+40 |     halls: Machines<Hall>,
+   |                     ^^^^ unsatisfied trait bound
+   |
+help: the trait `Wired<App>` is not implemented for `Hall`
+  --> tests/errors/72_no_wired.rs:26:1
+   |
+26 | struct Hall {
+   | ^^^^^^^^^^^
+note: required by a bound in `state_graph_wiring::__private::Plan::<A>::machine`
+  --> src/sweep.rs
+   |
+   | impl<A: Door> Plan<A> {
+...
+   |     pub fn machine<T: Wired<A>>(mut self, level: usize) -> Self
+   |                       ^^^^^^^^ required by this bound in `Plan::<A>::machine`

@@ -1,0 +1,41 @@
+error: the app struct has two fields `Machines<Hall>` (`halls`, `more_halls`): one field holds everything of its type, so take one out, or write a second struct when these are two kinds
+  --> tests/errors/69_two_fields_of_one_type.rs:52:17
+   |
+52 |     more_halls: Machines<Hall>,
+   |                 ^^^^^^^^
+
+error[E0277]: `App` is not an app struct: write `#[derive(Default, Wiring)]` on it (when it is there, the derive has an error of its own: fix that one first)
+  --> tests/errors/69_two_fields_of_one_type.rs:30:15
+   |
+30 | impl Door for App {
+   |               ^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::Wiring` is not implemented for `App`
+  --> tests/errors/69_two_fields_of_one_type.rs:50:1
+   |
+50 | struct App {
+   | ^^^^^^^^^^
+note: required by a bound in `state_graph_wiring::Door`
+  --> src/door.rs
+   |
+   | pub trait Door: Wiring {
+   |                 ^^^^^^ required by this bound in `Door`
+
+error[E0277]: `App` is not an app struct: write `#[derive(Default, Wiring)]` on it (when it is there, the derive has an error of its own: fix that one first)
+  --> tests/errors/69_two_fields_of_one_type.rs:38:6
+   |
+38 | impl Wired<App> for Hall {
+   |      ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::Door` is not implemented for `App`
+      but trait `Door` is implemented for it
+  --> tests/errors/69_two_fields_of_one_type.rs:30:1
+   |
+30 | impl Door for App {
+   | ^^^^^^^^^^^^^^^^^
+   = note: required for `App` to implement `state_graph_wiring::Door`
+note: required by a bound in `state_graph_wiring::Wired`
+  --> src/wired.rs
+   |
+   | pub trait Wired<A: Door>: HoldsMachine {
+   |                    ^^^^ required by this bound in `Wired`

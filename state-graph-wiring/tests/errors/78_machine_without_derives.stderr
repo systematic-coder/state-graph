@@ -1,0 +1,100 @@
+error[E0277]: `Input` doesn't implement `Debug`
+  --> tests/errors/78_machine_without_derives.rs:26:21
+   |
+26 |     machine: Locked<hall_machine::Hall>,
+   |                     ^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Debug` is not implemented for `Input`
+  --> tests/errors/78_machine_without_derives.rs:4:5
+   |
+ 4 | /     state_graph::machine! {
+ 5 | |         name: Hall;
+ 6 | |         refusals: "errors.hall";
+...  |
+17 | |     }
+   | |_____^
+   = note: add `#[derive(Debug)]` to `Input` or manually `impl Debug for Input`
+   = note: required for `<Hall as state_graph_wiring::HoldsMachine>::Machine` to implement `state_graph_wiring::__private::CanWire`
+note: required by a bound in `state_graph_wiring::HoldsMachine::Machine`
+  --> src/holds.rs
+   |
+   | pub trait HoldsMachine: Sized + 'static {
+   |     /// The machine this struct holds.
+   |     type Machine: CanWire;
+   |                   ^^^^^^^ required by this bound in `HoldsMachine::Machine`
+   = note: this error originates in the macro `state_graph::machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Input: Clone` is not satisfied
+  --> tests/errors/78_machine_without_derives.rs:26:21
+   |
+26 |     machine: Locked<hall_machine::Hall>,
+   |                     ^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Clone` is not implemented for `Input`
+  --> tests/errors/78_machine_without_derives.rs:4:5
+   |
+ 4 | /     state_graph::machine! {
+ 5 | |         name: Hall;
+ 6 | |         refusals: "errors.hall";
+...  |
+17 | |     }
+   | |_____^
+   = note: required for `<Hall as state_graph_wiring::HoldsMachine>::Machine` to implement `state_graph_wiring::__private::CanWire`
+note: required by a bound in `state_graph_wiring::HoldsMachine::Machine`
+  --> src/holds.rs
+   |
+   | pub trait HoldsMachine: Sized + 'static {
+   |     /// The machine this struct holds.
+   |     type Machine: CanWire;
+   |                   ^^^^^^^ required by this bound in `HoldsMachine::Machine`
+   = note: this error originates in the macro `state_graph::machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: can't compare `State` with `State`
+  --> tests/errors/78_machine_without_derives.rs:26:21
+   |
+26 |     machine: Locked<hall_machine::Hall>,
+   |                     ^^^^^^^^^^^^^^^^^^ no implementation for `State == State`
+   |
+help: the trait `PartialEq` is not implemented for `State`
+  --> tests/errors/78_machine_without_derives.rs:4:5
+   |
+ 4 | /     state_graph::machine! {
+ 5 | |         name: Hall;
+ 6 | |         refusals: "errors.hall";
+...  |
+17 | |     }
+   | |_____^
+   = note: required for `<Hall as state_graph_wiring::HoldsMachine>::Machine` to implement `state_graph_wiring::__private::CanWire`
+note: required by a bound in `state_graph_wiring::HoldsMachine::Machine`
+  --> src/holds.rs
+   |
+   | pub trait HoldsMachine: Sized + 'static {
+   |     /// The machine this struct holds.
+   |     type Machine: CanWire;
+   |                   ^^^^^^^ required by this bound in `HoldsMachine::Machine`
+   = note: this error originates in the macro `state_graph::machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `State: Clone` is not satisfied
+  --> tests/errors/78_machine_without_derives.rs:26:21
+   |
+26 |     machine: Locked<hall_machine::Hall>,
+   |                     ^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Clone` is not implemented for `State`
+  --> tests/errors/78_machine_without_derives.rs:4:5
+   |
+ 4 | /     state_graph::machine! {
+ 5 | |         name: Hall;
+ 6 | |         refusals: "errors.hall";
+...  |
+17 | |     }
+   | |_____^
+   = note: required for `<Hall as state_graph_wiring::HoldsMachine>::Machine` to implement `state_graph_wiring::__private::CanWire`
+note: required by a bound in `state_graph_wiring::HoldsMachine::Machine`
+  --> src/holds.rs
+   |
+   | pub trait HoldsMachine: Sized + 'static {
+   |     /// The machine this struct holds.
+   |     type Machine: CanWire;
+   |                   ^^^^^^^ required by this bound in `HoldsMachine::Machine`
+   = note: this error originates in the macro `state_graph::machine` (in Nightly builds, run with -Z macro-backtrace for more info)

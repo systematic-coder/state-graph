@@ -91,7 +91,7 @@ impl<I: Ord> Wake<I> {
 /// Something a machine reads. `Me` is who owns the read.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be read by `{Me}`",
-    label = "`Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, `Parent<..>`, or two to four of them in a tuple"
+    label = "`Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, `Parent<..>`, or two to four of them in a tuple; one alone stands without a tuple"
 )]
 pub trait Read<A, Me: Who> {
     /// What it reads, as numbers for the build.
@@ -131,7 +131,7 @@ fn touched<A: Store<T>, T: HoldsMachine>(ctx: &Ctx<'_, A>) -> bool {
 /// Which readers may stand in `Needs`.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot stand in `Needs`",
-    label = "`Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, `Parent<..>`, or two to four of them in a tuple"
+    label = "`Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, `Parent<..>`, or two to four of them in a tuple; one alone stands without a tuple"
 )]
 pub trait Needable {}
 impl Needable for Nothing {}
@@ -153,7 +153,7 @@ impl<A, Me: Who> Read<A, Me> for Nothing {
 
 /// Both machines use one id type: the id of one is the id of the other.
 #[diagnostic::on_unimplemented(
-    message = "SameId needs one id type on both machines: here one uses `{Me}` and the other `{Self}`"
+    message = "`SameId` needs one id type on both machines, and here one has `{Me}` and the other `{Self}`: name the same type in both `#[machine(id = ..)]`, or use `Parent<..>` for a machine with another id"
 )]
 pub trait SameIdType<Me> {
     fn from_mine(me: &Me) -> &Self;

@@ -25,7 +25,7 @@ note: required by a bound in `state_graph_wiring::Outbox::<A, Me>::send_maybe`
     |         S: CanBeGone<A, Me>,
     |            ^^^^^^^^^^^^^^^^ required by this bound in `Outbox::<A, Me>::send_maybe`
 
-error[E0277]: `state_graph_wiring::Every<Hall>` cannot be used with `send_maybe`: if its machines are never missing, use `send`
+error[E0277]: `state_graph_wiring::Every<Hall>` cannot be used with `send_maybe`: `Every<..>` is never missing, so use `send`, which takes no `Gone`
    --> tests/errors/31_send_maybe_to_something_needed.rs:108:34
     |
 108 |                 out.send_maybe::<Every<Hall>>(

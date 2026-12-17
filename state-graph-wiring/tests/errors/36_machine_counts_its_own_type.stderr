@@ -1,4 +1,4 @@
-error[E0080]: evaluation panicked: `B` has its own type in its `Needs`: a machine cannot live because of its own kind. Count them in a machine of another type
+error[E0080]: evaluation panicked: `B` has its own type in its `Needs`: a machine cannot live because of its own kind. Read them in a machine of another type
   --> tests/errors/36_machine_counts_its_own_type.rs:65:19
    |
 65 | #[derive(Default, Wiring)]

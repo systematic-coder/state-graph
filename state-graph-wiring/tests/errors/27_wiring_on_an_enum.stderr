@@ -1,4 +1,4 @@
-error: Wiring can only be derived for a struct
+error: Wiring: `App` is not a struct: write a struct with one field `Machines<..>` for each kind of machine
  --> tests/errors/27_wiring_on_an_enum.rs:4:6
   |
 4 | enum App {

@@ -1,4 +1,4 @@
-error: HoldsMachine: `Room` has no field of type Locked<..>; add `machine: Locked<its machine>`
+error: HoldsMachine: `Room` has no field of type `Locked<..>`: add `machine: Locked<..>` with the name of the machine, and write `Locked` itself, not an alias
  --> tests/errors/15_no_locked_field.rs:5:8
   |
 5 | struct Room {

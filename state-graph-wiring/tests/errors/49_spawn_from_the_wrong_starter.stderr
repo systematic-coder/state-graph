@@ -1,8 +1,8 @@
-error[E0277]: this cannot be started here: its StartedBy is `Hall`, and this is the outbox of `state_graph_wiring::Outside`
+error[E0277]: this machine cannot be started here: its `StartedBy` is `Hall`, and this is the outbox of `state_graph_wiring::Outside`
   --> tests/errors/49_spawn_from_the_wrong_starter.rs:77:13
    |
 77 |         out.spawn::<Room>(
-   |             ^^^^^ unsatisfied trait bound
+   |             ^^^^^ start it in `on_effect` of its `StartedBy`, or at the door when that is `Outside`, or change its `StartedBy`; `on_end` starts nothing
    |
 help: the trait `state_graph_wiring::__private::MayStart<state_graph_wiring::Outside>` is not implemented for `Hall`
   --> tests/errors/49_spawn_from_the_wrong_starter.rs:57:1

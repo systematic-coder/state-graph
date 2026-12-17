@@ -1,4 +1,4 @@
-error: HoldsMachine: `Room` has two Locked<..> fields (`left`, `right`); a wired struct holds exactly one machine
+error: HoldsMachine: `Room` has two `Locked<..>` fields (`left`, `right`), and a struct holds exactly one machine: write a struct for each
   --> tests/errors/16_two_locked_fields.rs:21:8
    |
 21 | struct Room {

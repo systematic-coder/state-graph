@@ -1,8 +1,8 @@
-error[E0277]: `Room` cannot be reached from `state_graph_wiring::Nothing` by its own id: `Room` is not a machine of the app `App`, or `state_graph_wiring::Nothing` is not a living machine (the door and `on_end` hold no id of their own)
+error[E0277]: `SameId<Room>` and `Parent<Room>` do not work from `state_graph_wiring::Nothing`: the door (`Outside`) and `on_end` (`Nothing`) have no living machine to start from, and for any other sender the app `App` must have a field `Machines<Room>`
   --> tests/errors/32_same_id_from_on_end.rs:91:13
    |
 91 |         out.send_maybe::<SameId<Room>>(
-   |             ^^^^^^^^^^ at the door and in `on_end` use `Every`, `Unique`, or `send_to` with the id you hold
+   |             ^^^^^^^^^^ at the door and in `on_end` write `Every<Room>`, `Unique<Room>`, or `send_to::<Room>` with the id you hold
    |
    = help: the trait `state_graph_wiring::__private::Facts<App, Room>` is not implemented for `state_graph_wiring::Nothing`
 help: the following other types implement trait `state_graph_wiring::__private::Facts<A, T>`

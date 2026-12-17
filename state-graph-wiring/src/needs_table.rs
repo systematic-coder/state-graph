@@ -386,8 +386,8 @@ pub struct Is<const N: u8>;
 /// pair. It is not written for `Outside` and `Nothing`: they are not living machines, and the
 /// words that start from a living machine ask for this trait.
 #[diagnostic::on_unimplemented(
-    message = "`{T}` cannot be reached from `{Self}` by its own id: `{T}` is not a machine of the app `{A}`, or `{Self}` is not a living machine (the door and `on_end` hold no id of their own)",
-    label = "at the door and in `on_end` use `Every`, `Unique`, or `send_to` with the id you hold"
+    message = "`SameId<{T}>` and `Parent<{T}>` do not work from `{Self}`: the door (`Outside`) and `on_end` (`Nothing`) have no living machine to start from, and for any other sender the app `{A}` must have a field `Machines<{T}>`",
+    label = "at the door and in `on_end` write `Every<{T}>`, `Unique<{T}>`, or `send_to::<{T}>` with the id you hold"
 )]
 pub trait Facts<A, T>: Who {
     /// This machine's own type, so its id can be asked for through the bound.
@@ -419,8 +419,8 @@ pub trait NotInNeeds<S, Me> {}
 impl<S, Me> NotInNeeds<S, Me> for Is<0> {}
 impl<S, Me> NotInNeeds<S, Me> for Is<2> {}
 
-/// Some machine has `Unique<T>` in its `Needs`, or some value in its `Reads`, so a second `T` is refused and `Unique<T>`
-/// means the one machine there is.
+/// Some machine has `Unique<T>` in its `Needs`, or some value in its `Reads`, so a second `T` is
+/// refused and `Unique<T>` means the one machine there is.
 #[diagnostic::on_unimplemented(
     message = "no machine has `Unique<{T}>` in its `Needs`, and no value has it in its `Reads`, so nothing keeps a second `{T}` out and `Unique<{T}>` would pick one of several",
     label = "put `Unique<{T}>` in the `Needs` of the machine that relies on there being one, or use `Every<{T}>` or `send_to`"

@@ -1,4 +1,4 @@
-error[E0080]: evaluation panicked: `Room` is started by a machine, and does not need it: put `SameId`, `Unique` or `Parent` of the machine in its `StartedBy` into its `Needs` (`Every` does not count), so it ends with it, or set `MAY_OUTLIVE = Some("why")` to say why it may live on
+error[E0080]: evaluation panicked: `Room` is started by a machine and does not need it. Put `SameId`, `Unique` or `Parent` of the machine in its `StartedBy` into its `Needs` (`Every` does not count), so that it ends with it, or write `const MAY_OUTLIVE: Option<&'static str> = Some("why");` to say why it may live on
   --> tests/errors/54_started_by_a_machine_and_only_counted.rs:67:19
    |
 67 | #[derive(Default, Wiring)]

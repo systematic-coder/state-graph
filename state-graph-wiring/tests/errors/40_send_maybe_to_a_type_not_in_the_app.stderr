@@ -1,4 +1,4 @@
-error[E0277]: the app struct `App` has no `Machines<A>`: add a field for it
+error[E0277]: the app struct `App` has no `Machines<A>`: add a field `name: Machines<A>`
   --> tests/errors/40_send_maybe_to_a_type_not_in_the_app.rs:81:21
    |
 81 |                 out.send_maybe::<SameId<A>>(flip(), Gone::Ignore("gone"));
@@ -14,11 +14,11 @@ help: the trait `Store<A>` is not implemented for `App`
    = note: required for `state_graph_wiring::SameId<A>` to implement `state_graph_wiring::__private::Which<App, B>`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: `A` cannot be reached from `B` by its own id: `A` is not a machine of the app `App`, or `B` is not a living machine (the door and `on_end` hold no id of their own)
+error[E0277]: `SameId<A>` and `Parent<A>` do not work from `B`: the door (`Outside`) and `on_end` (`Nothing`) have no living machine to start from, and for any other sender the app `App` must have a field `Machines<A>`
   --> tests/errors/40_send_maybe_to_a_type_not_in_the_app.rs:81:21
    |
 81 |                 out.send_maybe::<SameId<A>>(flip(), Gone::Ignore("gone"));
-   |                     ^^^^^^^^^^ at the door and in `on_end` use `Every`, `Unique`, or `send_to` with the id you hold
+   |                     ^^^^^^^^^^ at the door and in `on_end` write `Every<A>`, `Unique<A>`, or `send_to::<A>` with the id you hold
    |
 help: the trait `Facts<App, A>` is not implemented for `B`
       but trait `Facts<App, B>` is implemented for it

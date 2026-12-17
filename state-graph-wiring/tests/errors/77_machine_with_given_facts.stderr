@@ -1,0 +1,25 @@
+error[E0271]: type mismatch resolving `<Hall as Machine>::Given == NoGiven`
+  --> tests/errors/77_machine_with_given_facts.rs:28:21
+   |
+28 |     machine: Locked<hall_machine::Hall>,
+   |                     ^^^^^^^^^^^^^^^^^^ type mismatch resolving `<Hall as Machine>::Given == NoGiven`
+   |
+note: expected this to be `NoGiven`
+  --> tests/errors/77_machine_with_given_facts.rs:4:5
+   |
+ 4 | /     state_graph::machine! {
+ 5 | |         name: Hall;
+ 6 | |         refusals: "errors.hall";
+ 7 | |         derive: Debug, Clone, PartialEq;
+...  |
+19 | |     }
+   | |_____^
+   = note: required for `<Hall as state_graph_wiring::HoldsMachine>::Machine` to implement `state_graph_wiring::__private::CanWire`
+note: required by a bound in `state_graph_wiring::HoldsMachine::Machine`
+  --> src/holds.rs
+   |
+   | pub trait HoldsMachine: Sized + 'static {
+   |     /// The machine this struct holds.
+   |     type Machine: CanWire;
+   |                   ^^^^^^^ required by this bound in `HoldsMachine::Machine`
+   = note: this error originates in the macro `state_graph::machine` (in Nightly builds, run with -Z macro-backtrace for more info)
