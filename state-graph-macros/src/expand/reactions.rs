@@ -42,8 +42,8 @@ pub fn react_fn(table: &Table) -> TokenStream {
         return quote! {
             fn react_with(
                 _change: &::state_graph::Change<'_, Self>,
-            ) -> ::std::vec::Vec<::state_graph::NoEffect> {
-                ::std::vec::Vec::new()
+            ) -> ::state_graph::__private::Vec<::state_graph::NoEffect> {
+                ::state_graph::__private::Vec::new()
             }
         };
     }
@@ -53,14 +53,14 @@ pub fn react_fn(table: &Table) -> TokenStream {
             (&reaction.function, &reaction.effect, reaction.variant()?);
         Some(quote! {
             {
-                let #pointer: fn(&Change<'_>) -> ::std::vec::Vec<#effect> = #function;
+                let #pointer: fn(&Change<'_>) -> ::state_graph::__private::Vec<#effect> = #function;
                 #out.extend(#pointer(#change).into_iter().map(Effect::#variant));
             }
         })
     });
     quote! {
-        fn react_with(#change: &::state_graph::Change<'_, Self>) -> ::std::vec::Vec<Effect> {
-            let mut #out = ::std::vec::Vec::new();
+        fn react_with(#change: &::state_graph::Change<'_, Self>) -> ::state_graph::__private::Vec<Effect> {
+            let mut #out = ::state_graph::__private::Vec::new();
             #(#calls)*
             #out
         }

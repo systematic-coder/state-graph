@@ -23,4 +23,7 @@ pub use step::Step;
 pub mod __private {
     /// Only `machine!` implements this, so a machine is always one the macro checked.
     pub trait Sealed {}
+
+    /// The `Vec` generated code names, so a `#![no_std]` consumer needs no `std` path.
+    pub use alloc::vec::Vec;
 }

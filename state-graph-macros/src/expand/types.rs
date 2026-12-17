@@ -225,7 +225,7 @@ fn refusal_items(table: &Table) -> TokenStream {
             }
         }
 
-        impl ::std::error::Error for Refusal {}
+        impl ::core::error::Error for Refusal {}
     };
     if reasons.is_empty() {
         return quote! {
@@ -264,8 +264,8 @@ fn refusal_items(table: &Table) -> TokenStream {
             }
 
             impl ::coded_error::CodeCatalog for Refusal {
-                fn codes() -> ::std::vec::Vec<::coded_error::CodeEntry> {
-                    ::std::vec::Vec::new()
+                fn codes() -> ::state_graph::__private::Vec<::coded_error::CodeEntry> {
+                    ::state_graph::__private::Vec::new()
                 }
             }
 

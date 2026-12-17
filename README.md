@@ -642,9 +642,15 @@ assert!(effects.is_empty());
 - Only the `state-graph` core crate claims `no_std`, and `scripts/check.sh` builds
   it for `thumbv7em-none-eabihf` to keep the claim true. The step fails when that
   target is not installed (`rustup target add thumbv7em-none-eabihf`); the script
-  installs nothing. A consumer that is itself `#![no_std]` cannot use `machine!`
-  yet: the generated code uses `::std`, and `coded-error`, which the generated
-  `Refusal` derives, needs `std::error::Error`.
+  installs nothing.
+- The code `machine!` generates names only `core`, `alloc` and `state_graph`, so a
+  `#![no_std]` crate with `extern crate alloc;` can use it as far as this library
+  goes. One thing is left, in `coded-error`: the `CodedError` derive on the generated
+  `Refusal` writes `std` paths of its own, so such a crate still fails with
+  `cannot find std` until `coded-error` stops doing that. The test
+  `state-graph/tests/no_std_consumer.rs` builds a `#![no_std]` library
+  (`state-graph/tests/no_std_consumer/`) and expects exactly that error; when
+  `coded-error` is fixed, change it to expect a clean build and update this bullet.
 - Add a `clippy.toml` to keep clock and thread-local reads out of machine code:
 
   ```toml

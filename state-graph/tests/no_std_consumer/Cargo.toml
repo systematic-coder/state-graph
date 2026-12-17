@@ -1,0 +1,15 @@
+# Its own workspace: this crate is built by tests/no_std_consumer.rs, not by the main workspace.
+[workspace]
+
+[package]
+name = "no_std_consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+state-graph = { path = "../.." }
+coded-error = { git = "https://github.com/systematic-coder/coded-error.git", rev = "390ba468540b62e1e90a3dce76dfa0dbcf44fee4", default-features = false }
