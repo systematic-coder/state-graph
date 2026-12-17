@@ -482,8 +482,9 @@ Each line lists the combinations of effects that one step produced, separated by
 ` | `. Inside a combination the effects are in reaction order, each once. A
 combination found by several samples appears once, and the order of the samples
 does not matter. An effect a step returns twice is shown once, since the number often
-depends on the sample. This line says that `Record` and `After` happen together, or
-`Record` and `Complete` do, and never all three:
+depends on the sample. In the first line
+below, some samples caused `Record` and `After`, others `Record` and `Complete`, and none
+caused all three:
 
 ```text
 Idle + Finish -> Done: Record, After | Record, Complete
