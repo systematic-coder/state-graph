@@ -117,13 +117,16 @@ pub(crate) fn run<A: Door>(
         }
         if core.report.stopped.is_some() {
             core.end_after_stop();
-            // last messages are thrown away after a stop, so one sweep ends everything
-            plan.sweep(app, &mut core);
+            // `Every` still shows machines that are marked, so what counts them ends one
+            // sweep later: sweep until one removes nothing
+            while plan.sweep(app, &mut core) > 0 {}
             break;
         }
-        // a sweep repeats until nothing more is marked; only last messages can need another
-        plan.sweep(app, &mut core);
-        if core.queue.is_empty() {
+        // a machine that reads `Every` sees the removed machines gone only in the next sweep,
+        // and last messages may need another round: stop when a sweep removes nothing and
+        // the queue is empty
+        let removed = plan.sweep(app, &mut core);
+        if removed == 0 && core.queue.is_empty() {
             break;
         }
     }

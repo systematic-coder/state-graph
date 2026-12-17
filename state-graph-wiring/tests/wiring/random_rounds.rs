@@ -33,7 +33,7 @@ fn running_or_asking(random: &mut Xorshift) -> call::State {
 fn some_event(random: &mut Xorshift, depth: u32) -> Event {
     let turn = TurnId(1 + random.below(2));
     let call = CallId(1 + random.below(4));
-    match random.below(if depth == 0 { 18 } else { 17 }) {
+    match random.below(if depth == 0 { 20 } else { 19 }) {
         0 | 1 => Event::Begin(turn),
         2..=4 => Event::Request(turn, call),
         5 | 6 => Event::Ask(call),
@@ -44,6 +44,8 @@ fn some_event(random: &mut Xorshift, depth: u32) -> Event {
         11 => Event::End(turn),
         12 => Event::CloseTurn(turn),
         13 => Event::Rename(turn, "named".into()),
+        17 => Event::Watch(WatchId(1 + random.below(2))),
+        18 => Event::Cancel(call),
         14 => Event::Restore(turn, turn::State::Ending(turn::Ending)),
         15 => Event::RestoreCall(call, running_or_asking(random)),
         16 => Event::RestoreCall(call, running_or_asking(random)),
@@ -96,6 +98,31 @@ fn stamps(program: &Program<App>) -> Stamps {
     all
 }
 
+/// What must end before what: a call's approval and lease before the call, and every call
+/// before the turn. (`Every` readers end a sweep later, so they are left out.)
+fn removal_order_holds(out: &[Output]) -> Result<(), String> {
+    let left: Vec<(&str, u32)> = out
+        .iter()
+        .filter_map(|out| match out {
+            Output::Left(name, id) => Some((*name, *id)),
+            _ => None,
+        })
+        .collect();
+    for (at, (name, id)) in left.iter().enumerate() {
+        for (later_name, later_id) in &left[at + 1..] {
+            let wrong = match *name {
+                "Turn" => *later_name == "Call",
+                "Call" => matches!(*later_name, "Approval" | "Lease") && later_id == id,
+                _ => false,
+            };
+            if wrong {
+                return Err(format!("{later_name} {later_id} ended after {name} {id}"));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn run_seed(seed: u64) -> Result<(), String> {
     let mut random = Xorshift(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut program = Program::<App>::new();
@@ -113,6 +140,9 @@ fn run_seed(seed: u64) -> Result<(), String> {
             return Err(format!(
                 "step {step} {event:?}: a send found nothing: {report:?}"
             ));
+        }
+        if let Err(why) = removal_order_holds(&report.out) {
+            return Err(format!("step {step} {event:?}: {why}: {:?}", report.out));
         }
         let after = stamps(&program);
         for (name, id, spawned, machine, data) in &before {

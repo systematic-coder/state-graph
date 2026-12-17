@@ -237,3 +237,118 @@ fn a_stop_still_removes_and_throws_away_last_messages() {
     }
     assert!(program.audit().is_ok());
 }
+
+mod counting {
+    //! Machines that live while others exist: they end one sweep after what they count.
+    use super::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub struct BulbId(pub u32);
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub struct CounterId(pub u32);
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub struct TallyId(pub u32);
+
+    /// Lives while off.
+    #[derive(Clone, HoldsMachine)]
+    #[machine(id = BulbId)]
+    pub struct Bulb {
+        machine: Locked<switch::Switch>,
+    }
+    /// Lives while there is any bulb.
+    #[derive(Clone, HoldsMachine)]
+    #[machine(id = CounterId)]
+    pub struct Counter {
+        machine: Locked<switch::Switch>,
+    }
+    /// Lives while there is any counter.
+    #[derive(Clone, HoldsMachine)]
+    #[machine(id = TallyId)]
+    pub struct Tally {
+        machine: Locked<switch::Switch>,
+    }
+
+    #[derive(Default, Clone, Wiring)]
+    pub struct Count {
+        bulbs: Machines<Bulb>,
+        counters: Machines<Counter>,
+        tallies: Machines<Tally>,
+    }
+
+    impl Wired<Count> for Bulb {
+        type Needs = Nothing;
+        fn lives_while(&self, (): ()) -> bool {
+            is_off(&self.machine)
+        }
+        type StartedBy = Outside;
+        fn on_effect(&self, _: &BulbId, out: &mut Outbox<Count, Self>, _: switch::Effect) {
+            // one message more, so a limit of no steps stops the round right after the flip
+            out.send_to::<Counter>(CounterId(1), flip(), Gone::Ignore("no counter"));
+        }
+    }
+    impl Wired<Count> for Counter {
+        type Needs = Every<Bulb>;
+        fn lives_while(&self, bulbs: &Machines<Bulb>) -> bool {
+            !bulbs.is_empty()
+        }
+        type StartedBy = Outside;
+        fn on_effect(&self, _: &CounterId, _: &mut Outbox<Count, Self>, _: switch::Effect) {}
+    }
+    impl Wired<Count> for Tally {
+        type Needs = Every<Counter>;
+        fn lives_while(&self, counters: &Machines<Counter>) -> bool {
+            !counters.is_empty()
+        }
+        type StartedBy = Outside;
+        fn on_effect(&self, _: &TallyId, _: &mut Outbox<Count, Self>, _: switch::Effect) {}
+    }
+
+    #[derive(Clone, Debug)]
+    pub enum Do {
+        Start,
+        Flip,
+    }
+
+    impl Door for Count {
+        type Event = Do;
+        type Out = ();
+        fn door(out: &mut Outbox<Count, Outside>, event: Do) {
+            match event {
+                Do::Start => {
+                    out.spawn::<Bulb>(BulbId(1), off(), NoShared, |machine| Bulb { machine });
+                    out.spawn::<Counter>(CounterId(1), off(), NoShared, |machine| Counter {
+                        machine,
+                    });
+                    out.spawn::<Tally>(TallyId(1), off(), NoShared, |machine| Tally { machine });
+                }
+                Do::Flip => out.send_to::<Bulb>(BulbId(1), flip(), Gone::Ignore("no bulb")),
+            }
+        }
+    }
+
+    #[test]
+    fn a_machine_counting_what_just_ended_ends_too_in_the_same_round() {
+        let mut program = Program::<Count>::new();
+        let _ = program.send(Do::Start);
+        assert!(program.audit().is_ok());
+        let report = program.send(Do::Flip);
+        assert_eq!(report.removed::<Bulb>(), [BulbId(1)]);
+        assert_eq!(report.removed::<Counter>(), [CounterId(1)]);
+        assert_eq!(report.removed::<Tally>(), [TallyId(1)]);
+        assert!(program.audit().is_ok());
+    }
+
+    #[test]
+    fn a_machine_counting_what_just_ended_ends_too_after_a_stop() {
+        let mut program = Program::<Count>::new();
+        let _ = program.send(Do::Start);
+        // the flip runs, its effect's message hits the limit: the bulb is on when the round stops
+        program.cap_steps(0);
+        let report = program.send(Do::Flip);
+        assert!(report.stopped.is_some());
+        assert_eq!(report.removed::<Bulb>(), [BulbId(1)]);
+        assert_eq!(report.removed::<Counter>(), [CounterId(1)]);
+        assert_eq!(report.removed::<Tally>(), [TallyId(1)]);
+        assert!(program.audit().is_ok());
+    }
+}

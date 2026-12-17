@@ -1,0 +1,16 @@
+# Its own workspace: this crate is built by tests/wiring/many_types.rs, not by the main workspace.
+[workspace]
+
+[package]
+name = "many_types"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+state-graph = { path = "../../../state-graph" }
+state-graph-wiring = { path = "../.." }
+coded-error = { git = "https://github.com/systematic-coder/coded-error.git", rev = "ad7215039514a765872e9fa9a98e3c1a29dc1e9e", default-features = false }

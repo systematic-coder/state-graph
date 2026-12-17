@@ -264,6 +264,7 @@ pub struct App {
     pub calls: Machines<Call>,
     pub approvals: Machines<Approval>,
     pub leases: Machines<Lease>,
+    pub watches: Machines<Watch>,
 }
 
 #[derive(Clone, HoldsMachine)]
@@ -451,6 +452,37 @@ impl Wired<App> for Lease {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct WatchId(pub u32);
+
+/// Lives while any call exists, so it ends one sweep after the last call.
+#[derive(Clone, HoldsMachine)]
+#[machine(id = WatchId)]
+pub struct Watch {
+    pub machine: Locked<lease::Lease>,
+}
+
+impl Wired<App> for Watch {
+    type Needs = Every<Call>;
+    fn lives_while(&self, calls: &Machines<Call>) -> bool {
+        !calls.is_empty()
+    }
+
+    type StartedBy = Outside;
+    fn on_effect(
+        &self,
+        _id: &WatchId,
+        _out: &mut Outbox<App, Self>,
+        effect: state_graph::NoEffect,
+    ) {
+        match effect {}
+    }
+
+    fn on_end(&self, id: &WatchId, out: &mut Outbox<App, Nothing>) {
+        out.emit(Output::Left("Watch", id.0));
+    }
+}
+
 #[derive(Clone, HoldsMachine)]
 #[machine(id = JobId)]
 pub struct Job {
@@ -517,6 +549,7 @@ pub enum Event {
     Ask(CallId),
     CloseTurn(TurnId),
     Rename(TurnId, String),
+    Watch(WatchId),
     Answer(CallId, bool),
     Cancel(CallId),
     CancelAllThenFinish(CallId),
@@ -571,6 +604,11 @@ impl Door for App {
                 turn::Input::Close(turn::Close),
                 Gone::Ignore("no such turn"),
             ),
+            Event::Watch(id) => {
+                out.spawn::<Watch>(id, lease::State::Held(lease::Held), NoShared, |machine| {
+                    Watch { machine }
+                })
+            }
             Event::Rename(id, name) => {
                 out.edit::<Turn>(id, Gone::Ignore("no such turn"), move |turn| {
                     turn.name = name

@@ -325,6 +325,8 @@ thousand (`report.life_checks` counts the questions). Machines that end are remo
 order: the types that need the others go first, a type's higher id before its lower, and a
 type's `on_end` runs after its removal. `report.removed::<T>()` lists them.
 
+- A machine that reads `Every<T>` sees machines of `T` that are ending until they are removed, so it
+  ends in the next sweep. The round sweeps until a sweep removes nothing and the queue is empty.
 - `on_end(&self, id, out)` can send last messages. They are queued, run in the same round
   and count against the limits like any message, with the ending machine as the sender.
   `SameId` does not work there, because the machine is gone; use `Every`, `Unique` or

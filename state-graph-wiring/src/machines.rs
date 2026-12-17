@@ -30,9 +30,9 @@ pub(crate) enum Touch {
 /// kept here until they are removed.
 struct Log<I> {
     touches: Vec<(I, Touch)>,
-    /// The sweep's pass looks at `touches[from..to]`.
+    /// The sweep's pass looks at `touches[from..]`, so a machine marked earlier in the same
+    /// pass is seen by the types asked after it.
     from: usize,
-    to: usize,
     marked: BTreeSet<I>,
 }
 
@@ -41,7 +41,6 @@ impl<I> Default for Log<I> {
         Self {
             touches: Vec::new(),
             from: 0,
-            to: 0,
             marked: BTreeSet::new(),
         }
     }
@@ -163,17 +162,12 @@ impl<T: HoldsMachine> Machines<T> {
 
     /// The touches the current sweep pass looks at.
     pub(crate) fn window(&self) -> &[(T::Id, Touch)] {
-        &self.log.touches[self.log.from..self.log.to]
-    }
-
-    /// A pass looks at every touch up to now.
-    pub(crate) fn begin_pass(&mut self) {
-        self.log.to = self.log.touches.len();
+        &self.log.touches[self.log.from..]
     }
 
     /// What a pass looked at is not looked at again.
     pub(crate) fn end_pass(&mut self) {
-        self.log.from = self.log.to;
+        self.log.from = self.log.touches.len();
     }
 
     /// The end of a call: the log and the sweep's place in it start again.

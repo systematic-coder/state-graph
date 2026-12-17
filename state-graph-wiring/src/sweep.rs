@@ -17,7 +17,6 @@ use alloc::vec::Vec;
 struct Ops<A: Door> {
     /// The level: one more than the highest level among the types its needs read.
     level: u8,
-    begin_pass: fn(&mut A),
     end_pass: fn(&mut A),
     check: fn(&mut A, &mut usize) -> usize,
     remove: fn(&mut A, &mut Core<'_, A>) -> usize,
@@ -49,7 +48,6 @@ impl<A: Door> Plan<A> {
     {
         self.types.push(Ops {
             level,
-            begin_pass: |app| <A as Store<T>>::store_mut(app).begin_pass(),
             end_pass: |app| <A as Store<T>>::store_mut(app).end_pass(),
             check: check::<A, T>,
             remove: remove::<A, T>,
@@ -75,25 +73,19 @@ impl<A: Door> Plan<A> {
         order
     }
 
-    /// One sweep: marks every machine that does not live, until a pass marks nothing new, and
-    /// then removes the marked ones. Returns how many were removed. What `on_end` pushes goes
+    /// One sweep: marks every machine that does not live, and then removes the marked ones. Returns how many were removed. What `on_end` pushes goes
     /// to the queue, or is thrown away if the round has stopped.
     pub(crate) fn sweep(&self, app: &mut A, core: &mut Core<'_, A>) -> usize {
         let asking = self.asking_order();
-        loop {
-            for ops in &self.types {
-                (ops.begin_pass)(app);
-            }
-            let mut marked = 0;
-            for &at in &asking {
-                marked += (self.types[at].check)(app, &mut core.report.life_checks);
-            }
-            for ops in &self.types {
-                (ops.end_pass)(app);
-            }
-            if marked == 0 {
-                break;
-            }
+        // One marking pass is enough while no type can be its own parent: a type is asked after
+        // every type it needs, so a machine marked in this pass is already marked when its
+        // dependents are asked. A type that can be its own parent needs the pass repeated until
+        // it marks nothing, and that is added together with its test.
+        for &at in &asking {
+            (self.types[at].check)(app, &mut core.report.life_checks);
+        }
+        for ops in &self.types {
+            (ops.end_pass)(app);
         }
         let mut removed = 0;
         for at in self.removal_order() {
