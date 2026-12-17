@@ -599,6 +599,12 @@ assert!(effects.is_empty());
   the generated `Refusal` derives `CodedError`. The consumer also links `std`.
   The core crate is `#![no_std]` (it uses `alloc` for the fold helpers) with no
   outside dependency (only its own macro crate).
+- Only the `state-graph` core crate claims `no_std`, and `scripts/check.sh` builds
+  it for `thumbv7em-none-eabihf` to keep the claim true. The step fails when that
+  target is not installed (`rustup target add thumbv7em-none-eabihf`); the script
+  installs nothing. A consumer that is itself `#![no_std]` cannot use `machine!`
+  yet: the generated code uses `::std`, and `coded-error`, which the generated
+  `Refusal` derives, needs `std::error::Error`.
 - Add a `clippy.toml` to keep clock and thread-local reads out of machine code:
 
   ```toml

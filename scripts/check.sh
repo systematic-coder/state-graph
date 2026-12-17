@@ -9,9 +9,12 @@ $SLOT cargo fmt --all -- --check
 $SLOT cargo clippy --workspace --all-targets -- -D warnings
 $SLOT cargo test --workspace
 
-# no_std: the core must build for a target with no std. Skipped when the target is absent.
-if rustup target list --installed | grep -q thumbv7em-none-eabihf; then
-    $SLOT cargo check -p state-graph --target thumbv7em-none-eabihf
-else
-    echo "no_std target not installed, skipped"
+# no_std: the core must build for a target with no std. A missing target is a failure,
+# not a skip: this script installs nothing, so install it first. NO_STD_TARGET exists
+# so the failure path can be tried with a target name that is not installed.
+TARGET="${NO_STD_TARGET:-thumbv7em-none-eabihf}"
+if ! command -v rustup >/dev/null || ! rustup target list --installed | grep -qx "$TARGET"; then
+    echo "no_std target $TARGET is not installed: run 'rustup target add $TARGET' (this script installs nothing), then run it again" >&2
+    exit 1
 fi
+$SLOT cargo check -p state-graph --target "$TARGET"
