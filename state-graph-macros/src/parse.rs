@@ -104,7 +104,7 @@ impl Parse for Table {
         braced!(body in input);
         let mut rows = Vec::new();
         while !body.is_empty() {
-            rows.push(body.parse::<RowDecl>()?);
+            rows.extend(parse_rows(&body)?);
         }
 
         Ok(Table {
@@ -169,40 +169,98 @@ impl Parse for Alt {
     }
 }
 
-impl Parse for RowDecl {
-    fn parse(input: ParseStream) -> Result<Self> {
-        let span = input.span();
-        let state = input.parse::<Ident>()?;
-        input.parse::<Token![+]>()?;
-        let event = input.parse::<Ident>()?;
-        input.parse::<Token![=>]>()?;
-        let alts = Punctuated::<Alt, Token![|]>::parse_separated_nonempty(input)?;
+/// One side of a row: a single name, or a bracketed group of names.
+struct Side {
+    names: Vec<Ident>,
+    /// Written with brackets, even around one name.
+    grouped: bool,
+}
 
-        let mut function = None;
-        if at_word(input, "by") {
-            expect_word(input, "by")?;
-            function = Some(input.parse::<Path>()?);
-        }
-        input.parse::<Token![;]>()?;
-
-        let mut targets = Vec::new();
-        let mut refusals = Vec::new();
-        for alt in alts {
-            match alt {
-                Alt::Target(target) => targets.push(target),
-                Alt::Refusal(reason) => refusals.push(reason),
-            }
-        }
-
-        Ok(RowDecl {
-            state,
-            input: event,
-            targets,
-            refusals,
-            function,
-            span,
-        })
+fn parse_side(input: ParseStream) -> Result<Side> {
+    if !input.peek(token::Bracket) {
+        return Ok(Side {
+            names: vec![input.parse::<Ident>()?],
+            grouped: false,
+        });
     }
+    let body;
+    let bracket = bracketed!(body in input);
+    let names = Punctuated::<Ident, Token![,]>::parse_terminated(&body)?
+        .into_iter()
+        .collect::<Vec<_>>();
+    if names.is_empty() {
+        return Err(Error::new(
+            bracket.span.join(),
+            "empty group: write at least one name",
+        ));
+    }
+    Ok(Side {
+        names,
+        grouped: true,
+    })
+}
+
+/// Reads one written row and expands it to one `RowDecl` per (state, input) pair, state-major.
+/// A group is expanded here, before any check, so every later stage sees one row per pair.
+fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
+    let span = input.span();
+    let states = parse_side(input)?;
+    input.parse::<Token![+]>()?;
+    let inputs = parse_side(input)?;
+    let arrow = input.parse::<Token![=>]>()?;
+    let alts = Punctuated::<Alt, Token![|]>::parse_separated_nonempty(input)?;
+
+    let mut function = None;
+    if at_word(input, "by") {
+        expect_word(input, "by")?;
+        function = Some(input.parse::<Path>()?);
+    }
+    input.parse::<Token![;]>()?;
+
+    let grouped = states.grouped || inputs.grouped;
+    if grouped && (function.is_some() || alts.len() != 1) {
+        return Err(Error::new(
+            arrow.spans[0],
+            "a grouped row takes one plain result: `refused(reason)` or one unit target. \
+             Write rows that need a function or several results one by one",
+        ));
+    }
+
+    let mut targets = Vec::new();
+    let mut refusals = Vec::new();
+    for alt in alts {
+        match alt {
+            Alt::Target(target) => targets.push(target),
+            Alt::Refusal(reason) => refusals.push(reason),
+        }
+    }
+
+    let mut rows = Vec::new();
+    for (at, state) in states.names.iter().enumerate() {
+        // A repeated pair is reported at the row's span. In a group, point at the name that
+        // repeats: the state when it already appeared earlier in its list, else the input.
+        let state_repeats = states.names[..at].iter().any(|seen| seen == state);
+        for event in &inputs.names {
+            let row_span = if !grouped || state_repeats || !inputs.grouped {
+                if grouped {
+                    state.span()
+                } else {
+                    span
+                }
+            } else {
+                event.span()
+            };
+            rows.push(RowDecl {
+                state: state.clone(),
+                input: event.clone(),
+                targets: targets.clone(),
+                refusals: refusals.clone(),
+                function: function.clone(),
+                span: row_span,
+            });
+        }
+    }
+    Ok(rows)
 }
 
 #[cfg(test)]

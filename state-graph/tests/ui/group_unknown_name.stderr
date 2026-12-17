@@ -1,0 +1,5 @@
+error: unknown state: `Nope` is not declared
+  --> tests/ui/group_unknown_name.rs:14:13
+   |
+14 |         [A, Nope] + X => refused(r);
+   |             ^^^^

@@ -1,0 +1,5 @@
+error: empty group: write at least one name
+  --> tests/ui/group_empty.rs:14:9
+   |
+14 |         [] + X => refused(r);
+   |         ^^

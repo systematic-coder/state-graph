@@ -1,0 +1,5 @@
+error: a grouped row takes one plain result: `refused(reason)` or one unit target. Write rows that need a function or several results one by one
+  --> tests/ui/group_with_alternatives.rs:14:20
+   |
+14 |         [A, B] + X => B | refused(r);
+   |                    ^

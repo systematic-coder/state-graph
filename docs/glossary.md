@@ -12,6 +12,10 @@ Words used in the code, the README and the diagrams.
   input)` performs one.
 - **Row**: the entry in the table for one (state, input) pair. Each pair has
   exactly one row, and every pair must have one.
+- **Grouped row**: one written line that stands for several rows, such as
+  `[Idle, Done] + Pause => refused(not_uploading);`. It lists every state or
+  input by name and expands to one row per pair before any check runs. It has
+  no row function and one plain result.
 - **Target**: a state a row may move to, such as `Answered` in
   `Sending + Answer => Answered | refused(stale_answer)`. A row declares its
   targets; its row function must return one of them.

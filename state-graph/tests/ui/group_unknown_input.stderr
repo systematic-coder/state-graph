@@ -1,0 +1,5 @@
+error: unknown input: `Nope` is not declared
+  --> tests/ui/group_unknown_input.rs:14:17
+   |
+14 |         A + [X, Nope] => refused(r);
+   |                 ^^^^

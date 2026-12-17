@@ -65,6 +65,28 @@ Refusal::Busy)`, whose code is `app.toggle.busy`.
   fails on unreachable states and dead ends; `reach_final;` and `acyclic;` add
   checks. There are no wildcard rows.
 
+### Grouped rows
+
+Several rows that give the same plain answer can share one line. A group is a
+bracketed list of names on the state side, the input side, or both:
+
+```ignore
+[Idle, Done] + Pause => refused(not_uploading);
+Closed + [LoadSent, Ready] => refused(closed);
+```
+
+A group stands for one row per pair of names, so the first line above is the two
+rows `Idle + Pause` and `Done + Pause`. Every name is written out: there is no
+"all" and no "rest". A grouped row has no `by` function and exactly one result,
+either `refused(reason)` or one target that is a unit state. Anything else is a
+build error that tells you to write those rows one by one.
+
+The groups are expanded before any check runs. A pair you leave out is still a
+`missing row` error, a pair written twice (inside a group, or also as its own
+row) is still a `duplicate row` error pointing at the repeated name, and `GRAPH`
+and the diagrams list one row per pair, the same as for a table written row by
+row.
+
 ### Row functions
 
 A row whose only target is a unit state (no data) needs no function. Every other
