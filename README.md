@@ -136,6 +136,58 @@ fn matches_request(
 - It must not read a clock, a global or a thread-local. Rust cannot stop that,
   so lint for it (see below).
 
+Several refusals in one row are written as alternatives, each with its own
+`refused(..)`, after the targets; the row's refusal type has one variant per reason. A
+row that has a function but no `refused(..)` still has a refusal type to name in the
+signature (it has no variants). `Running::apply` gives `Applied::Refused { reason }`;
+the code is `reason.code()`, from `coded_error::CodedError`:
+
+```rust
+use coded_error::CodedError;
+use state_graph::{machine, Applied, Running};
+
+machine! {
+    name: Gate;
+    refusals: "app.gate";
+    derive: Debug, Clone, PartialEq;
+
+    states { Shut, Open, Wedged }
+    inputs { Push { force: u32 }, Lock }
+
+    start: Shut;
+    final: [Open, Wedged];
+
+    transitions {
+        Shut + Push => Open | refused(too_light) | refused(stuck) by push;
+        Shut + Lock => Wedged | Open by lock;
+        Open + Push => refused(open);
+        Open + Lock => refused(open);
+        Wedged + Push => refused(wedged);
+        Wedged + Lock => refused(wedged);
+    }
+}
+
+fn push(_s: &Shut, i: &Push) -> Result<ShutPush, ShutPushRefusal> {
+    match i.force {
+        0 => Err(ShutPushRefusal::TooLight),
+        1 => Err(ShutPushRefusal::Stuck),
+        _ => Ok(ShutPush::Open(Open)),
+    }
+}
+
+// no `refused(..)` in the row, so `ShutLockRefusal` has no variants
+fn lock(_s: &Shut, _i: &Lock) -> Result<ShutLock, ShutLockRefusal> {
+    Ok(ShutLock::Wedged(Wedged))
+}
+
+let mut gate = Running::<Gate>::start(State::Shut(Shut));
+match gate.apply(&Input::Push(Push { force: 1 })) {
+    Applied::Refused { reason } => assert_eq!(reason.code(), "app.gate.stuck"),
+    _ => panic!("expected a refusal"),
+}
+assert!(matches!(gate.apply(&Input::Lock(Lock)), Applied::Moved { .. }));
+```
+
 ### Same-state group functions
 
 When several states take one input, stay where they are and only change shared
@@ -153,7 +205,9 @@ fn queue_up(i: &Queue, books: &mut Books) -> Result<(), QueueUpRefusal> { .. }
 - The function takes the input and the shared data, never the state, and answers
   `Ok(())` to stay or one of its own refusals. Its refusal enum is named after the
   function (`QueueUpRefusal`) and has one variant per `refused(..)` code of the
-  group. A function taking the state is one type error at its name.
+  group. With no `refused(..)` in the row (`[A, B] + Note => same by bump;`) it is still
+  `Result<(), BumpRefusal>`, and the refusal type has no variants. A function taking the
+  state is one type error at its name.
 - A unit state is rebuilt; a state that carries data is cloned, so it must be
   `Clone` (a build error from rustc at the group otherwise).
 - One input per group, and a function belongs to one group or row. The machine
@@ -229,7 +283,9 @@ Showing + Refresh => Showing | unchanged by update;
 ### Names
 
 - Each `machine!` call generates `State`, `Input`, `Refusal` and one struct per
-  state and input, so put each machine in its own module.
+  state and input, so put each machine in its own module. States and inputs share one
+  set of names: a state and an input called `Open` is a build error ("duplicate name"),
+  so name the input for the act (`Listen`).
 - Refusal codes come from the machine's `refusals:` namespace, such as
   `"app.toggle"`. It needs two or more dot-separated segments of
   `[a-z][a-z0-9_]*`. Each reason adds one more segment.

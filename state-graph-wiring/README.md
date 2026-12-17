@@ -106,6 +106,13 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
   type whose effect starts it), `Needs` and `lives_while` (see "What keeps a machine alive"),
   and `on_effect`, which gets the machine's id, an outbox and the effect. `on_end` has a
   default that does nothing.
+- A row function of `machine!` sees only its state, its input and its shared data, never the
+  machines beside it. What a row needs to decide on belongs in the state or the shared data;
+  a fact from another machine gets there as the data of an input that the other machine's
+  effect sends.
+- `machine()` on a struct that holds a machine comes from the trait `HoldsMachine`, so it needs
+  `use state_graph_wiring::HoldsMachine;` or `use state_graph_wiring::*;` in the module that
+  calls it, tests included.
 - Two rules about the starter. A machine started by another machine (`StartedBy = Turn`) must
   have that machine in its `Needs` as `SameId`, `Unique` or `Parent`, so it ends when its
   starter does; `Every` does not count, because it only counts the machines. A machine that
@@ -120,13 +127,18 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
 
 - `out.spawn::<T>(id, state, shared, make)` starts a machine. The state must be the
   machine's start state, and the id must be free: otherwise the start is refused and
-  the report says `wrong_start_state`, `duplicate`, `only_one` or `parent_missing`. `make` builds the struct around
+  the report says `wrong_start_state`, `duplicate`, `only_one`, `parent_missing` or
+  `not_its_starter` (see "A machine with a parent"). `make` builds the struct around
   the `Locked` it is given; the program keeps its own `Locked`, so a machine built
   somewhere else cannot be slipped in.
 - `Program::restored(|out| ..)` builds a program from saved machines, in any state,
   with `out.restore::<T>(id, value)`. It skips the start rules, runs no effect for a
   restored machine, and lists it in `report.restored::<T>()` and `report.added::<T>()`.
   `restore` also works from a normal door event.
+- A start runs no effects and takes only the start state. To begin in a state that depends on
+  facts, start the machine and send its first input in the same door call: the send runs
+  after the start, and that move's effect runs. A machine that was started in "working"
+  directly would never start its work.
 - `Locked::at(state, shared)` builds a machine in any state, for tests of plain
   functions. A `Locked` can be read (`get`) and never stepped by outside code.
 
@@ -135,10 +147,20 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
 A round is one event run until nothing is left to do. `send(event)` runs one round and
 `send_all(events)` runs one round per event, in turn, so the second event sees everything
 the first one caused. To put several things in one round, handle them in one door call.
-Each call returns one `Report` that holds the typed lists of what happened (`added::<T>()`,
-`restored::<T>()`, `refused::<T>()`, `moved::<T>()`, `edited::<T>()`, `ignored::<T>()`,
-`gone::<T>()`, `removed::<T>()`, `broken::<T>()`), the outputs in `out`, `steps`, the number of queue items that ran, and
-`stopped`, `dropped` and `not_run` (see "When a round does not end"). A
+Each call returns one `Report<App>` that holds the typed lists of what happened, the outputs in
+`out`, `steps`, the number of queue items that ran, and `stopped`, `dropped` and `not_run` (see
+"When a round does not end"). The lists, each as a slice:
+
+| list | items |
+|---|---|
+| `added::<T>()`, `restored::<T>()`, `moved::<T>()`, `edited::<T>()`, `removed::<T>()` | `T::Id` |
+| `refused::<T>()` | `(T::Id, &str)`: the id and the bare reason |
+| `ignored::<T>()` | `(Option<T::Id>, &str)`: what was sent to nothing, and the `Gone::Ignore` text |
+| `gone::<T>()` | `(Option<T::Id>, &dyn Code)`: the same, with the `Gone::Report` code |
+| `broken::<T>()` | `Option<T::Id>`: a `send` that found nothing |
+
+An `Option<Id>` is `None` when the message was to a word for one machine (`Unique`, `Parent`)
+and there was none (`SameId`, `Unique`, `Parent`), so there is no id to name. A
 `Program` and a `Report` can move to another thread. A program can be cloned when the app
 can; stepping one copy leaves the other as it was.
 
@@ -351,12 +373,16 @@ and answers one question:
 
 - `type Needs`: what the machine reads. `Nothing`; `SameId<T>`, the machine of type `T` with
   the same id (both types must use the same id type); `Unique<T>`, the one machine of type
-  `T` (a second one is refused with `only_one`, so the app has one at most, and `Unique<T>` in
+  `T` (use it only for something the whole app has one of, such as a turn or a session; for
+  "the one I belong to" use `SameId` or `Parent`, since `Unique<T>` is met by any one `T`, whatever
+  its id. A second one is refused with `only_one`, so the app has one at most, and `Unique<T>` in
   `send` or `send_maybe` builds only when some machine has `Unique<T>` in its `Needs`); `Every<T>`,
   all machines of type `T`; `Parent<T>`, the machine of type `T` this one hangs from (see "A
   machine with a parent"); or two to four of these in a tuple.
 - `fn lives_while(&self, needs) -> bool`: given what it reads, does this machine go on? A
-  machine whose need is missing ends without being asked.
+  machine whose need is missing ends without being asked. A machine's own move counts as a
+  change too: `lives_while` is asked again after it moves, so a machine that reads its own
+  state ends in the round where it enters its last state.
 
 `needs` has the shape of `Needs`:
 
@@ -529,12 +555,21 @@ A machine can hang from a machine of another type that does not share its id. `P
 `Needs` says so, and `impl HasParent<T> for Child` says which one:
 `fn parent_id(&self) -> Option<T::Id>`.
 
+- `HasParent<T>` does nothing until `Parent<T>` is in the `Needs` of that machine. A `Needs`
+  holds at most one `Parent` of each type; two of the same type fail the build.
 - The program reads `parent_id` once, when the machine is added, and keeps the link. Editing
-  the struct, or a different answer later, moves nothing.
+  the struct, or a different answer later, moves nothing. After a save and a restore the link
+  is read again from the saved struct, so do not edit the parent field of a saved machine.
 - `None` means the machine has no parent and needs nothing; `lives_while` gets `None` then,
   and only then. With a parent, `lives_while` gets `Some(&parent)`, and the child ends in the
   same sweep as its parent, before it.
-- `spawn` refuses a named parent that is not there (`parent_missing`). `restore` does not
+- A child started by a machine (`StartedBy = Hall`) must have that machine in its own `Needs`,
+  and it must be the machine that sent the start. Needing something that itself needs the
+  starter does not count, and neither does `Every`. `spawn` refuses a start whose `parent_id`
+  (or, with `SameId<Hall>`, whose id) names another hall than the one that sent it, or none:
+  `not_its_starter`. `restore` and `MAY_OUTLIVE` machines are not asked, and `Unique` is the one
+  there is, so it cannot differ.
+- `spawn` also refuses a named parent that is not there (`parent_missing`). `restore` does not
   look, because the parent may be restored after its child; the sweep ends a restored child
   whose parent never came.
 - A child writes to its parent with `send_maybe::<Parent<T>>(input, gone)`: a child with no
@@ -542,6 +577,11 @@ A machine can hang from a machine of another type that does not share its id. `P
   sender's `Needs`; `send` does not build for `Parent`.
 - A parent of the machine's own type is not supported and fails the build,
   as does a circle of needs through a `Parent`.
+- The impl follows Rust's rule for foreign traits: it goes in the crate that owns the child or
+  the parent. When both types come from another crate, that crate holds the impl.
+
+Here a hall starts a room with its effect, the room names its hall, and the room writes to
+the hall when it finishes:
 
 ```rust
 use state_graph::NoShared;
@@ -553,12 +593,23 @@ mod hall {
         refusals: "app.hall";
         derive: Debug, Clone, PartialEq;
         states { Open, Shut }
-        inputs { Close }
+        inputs { Fill { room: u32 }, Close }
+        reactions { start_room -> StartRoom; }
         start: Open;
         final: [Shut];
         transitions {
+            Open + Fill => same;
             Open + Close => Shut;
+            Shut + Fill => refused(shut);
             Shut + Close => unchanged("already shut");
+        }
+    }
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct StartRoom(pub u32);
+    fn start_room(change: &Change<'_>) -> Vec<StartRoom> {
+        match change.event {
+            Input::Fill(fill) => vec![StartRoom(fill.room)],
+            Input::Close(_) => vec![],
         }
     }
 }
@@ -570,12 +621,18 @@ mod room {
         derive: Debug, Clone, PartialEq;
         states { Quiet, Done }
         inputs { Finish }
+        reactions { finished -> Finished; }
         start: Quiet;
         final: [Done];
         transitions {
             Quiet + Finish => Done;
             Done + Finish => unchanged("already done");
         }
+    }
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Finished;
+    fn finished(_: &Change<'_>) -> Vec<Finished> {
+        vec![Finished]
     }
 }
 
@@ -594,7 +651,7 @@ struct Hall {
 #[machine(id = RoomId)]
 struct Room {
     machine: Locked<room::Room>,
-    hall: Option<HallId>,
+    hall: HallId,
 }
 
 #[derive(Default, Clone, Wiring)]
@@ -605,7 +662,7 @@ struct App {
 
 impl HasParent<Hall> for Room {
     fn parent_id(&self) -> Option<HallId> {
-        self.hall
+        Some(self.hall)
     }
 }
 
@@ -615,26 +672,38 @@ impl Wired<App> for Hall {
         matches!(self.machine().get().state(), hall::State::Open(_))
     }
     type StartedBy = Outside;
-    fn on_effect(&self, _: &HallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
+    fn on_effect(&self, id: &HallId, out: &mut Outbox<App, Self>, effect: hall::Effect) {
+        match effect {
+            // allowed because `Room` says `StartedBy = Hall`
+            hall::Effect::StartRoom(hall::StartRoom(room)) => {
+                let hall = *id;
+                out.spawn::<Room>(RoomId(room), room::State::Quiet(room::Quiet), NoShared, move |machine| Room { machine, hall });
+            }
+        }
     }
 }
 
 impl Wired<App> for Room {
+    // the starter is in `Needs`, as `StartedBy = Hall` requires
     type Needs = Parent<Hall>;
-    // `None`: this room hangs from no hall
-    fn lives_while(&self, _hall: Option<&Hall>) -> bool {
-        true
+    fn lives_while(&self, hall: Option<&Hall>) -> bool {
+        hall.is_some()
     }
-    type StartedBy = Outside;
-    fn on_effect(&self, _: &RoomId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
+    type StartedBy = Hall;
+    fn on_effect(&self, _: &RoomId, out: &mut Outbox<App, Self>, effect: room::Effect) {
+        match effect {
+            room::Effect::Finished(_) => out.send_maybe::<Parent<Hall>>(
+                hall::Input::Close(hall::Close),
+                Gone::Ignore("no hall"),
+            ),
+        }
     }
 }
 
 enum Event {
     Hall(HallId),
-    Room(RoomId, Option<HallId>),
+    Fill(HallId, u32),
+    Finish(RoomId),
     CloseHall(HallId),
 }
 
@@ -644,7 +713,8 @@ impl Door for App {
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
         match event {
             Event::Hall(id) => out.spawn::<Hall>(id, hall::State::Open(hall::Open), NoShared, |machine| Hall { machine }),
-            Event::Room(id, hall) => out.spawn::<Room>(id, room::State::Quiet(room::Quiet), NoShared, move |machine| Room { machine, hall }),
+            Event::Fill(id, room) => out.send_to::<Hall>(id, hall::Input::Fill(hall::Fill { room }), Gone::Ignore("no such hall")),
+            Event::Finish(id) => out.send_to::<Room>(id, room::Input::Finish(room::Finish), Gone::Ignore("no such room")),
             Event::CloseHall(id) => out.send_to::<Hall>(id, hall::Input::Close(hall::Close), Gone::Ignore("no such hall")),
         }
     }
@@ -652,15 +722,145 @@ impl Door for App {
 
 let mut program = Program::<App>::new();
 let _ = program.send(Event::Hall(HallId(1)));
-let _ = program.send(Event::Room(RoomId(1), Some(HallId(1))));
-let _ = program.send(Event::Room(RoomId(2), None));
-// a hall that is not there is refused
-let report = program.send(Event::Room(RoomId(3), Some(HallId(9))));
-assert_eq!(report.refused::<Room>(), [(RoomId(3), "parent_missing")]);
-// closing the hall ends its room; the room with no hall stays
-let report = program.send(Event::CloseHall(HallId(1)));
-assert_eq!(report.removed::<Room>(), [RoomId(1)]);
-assert!(program.app().rooms.contains(&RoomId(2)));
+let report = program.send(Event::Fill(HallId(1), 10));
+assert_eq!(report.added::<Room>(), [RoomId(10)]);
+
+// the room finishes and tells its hall to close; the hall ends, and the room with it
+let report = program.send(Event::Finish(RoomId(10)));
+assert_eq!(report.moved::<Hall>(), [HallId(1)]);
+assert_eq!(report.removed::<Room>(), [RoomId(10)]);
+assert!(program.app().halls.is_empty());
+
+// closing a hall from outside ends its rooms in the same sweep
+let _ = program.send_all([Event::Hall(HallId(2)), Event::Fill(HallId(2), 20)]);
+let report = program.send(Event::CloseHall(HallId(2)));
+assert_eq!(report.removed::<Room>(), [RoomId(20)]);
+assert!(program.app().rooms.is_empty());
+```
+
+## Work outside the program is a machine of its own
+
+A listener, a download or a timer runs outside the program. Give each such piece of work a
+machine, and let the host (the code that calls `send`) follow the report:
+
+- After each call, for each machine of that type in `report.added::<T>()` that is still in
+  the app, the host starts the work. Restored machines are in `added` too.
+- For each id in `report.removed::<T>()`, the host stops the work.
+- The work answers with `send_to::<T>(id, input, Gone::Ignore(..))` to the id it was started
+  with.
+
+Nothing then runs for a machine that is gone, nobody can forget to stop work (the machine's
+`lives_while` decides, and the sweep ends it), and an answer that comes late finds nobody and
+is listed in `report.ignored::<T>()`. Every attempt is a new machine with a new id, so an
+answer of an old attempt cannot reach a new one. Here a listener is opened, closed and opened
+again; the answer of the first attempt comes after the second one has started:
+
+```rust
+use state_graph::NoShared;
+use state_graph_wiring::*;
+
+mod listener {
+    state_graph::machine! {
+        name: Listener;
+        refusals: "app.listener";
+        derive: Debug, Clone, PartialEq;
+        states { Listening, Heard, Closed }
+        inputs { Hear, Close }
+        start: Listening;
+        final: [Closed];
+        transitions {
+            Listening + Hear => Heard;
+            Listening + Close => Closed;
+            Heard + Hear => unchanged("already heard");
+            Heard + Close => Closed;
+            Closed + [Hear, Close] => refused(closed);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct ListenerId(u32);
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = ListenerId)]
+struct Listener {
+    machine: Locked<listener::Listener>,
+}
+
+#[derive(Default, Clone, Wiring)]
+struct App {
+    listeners: Machines<Listener>,
+}
+
+impl Wired<App> for Listener {
+    type Needs = Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        !matches!(self.machine().get().state(), listener::State::Closed(_))
+    }
+    type StartedBy = Outside;
+    fn on_effect(&self, _: &ListenerId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+enum Event {
+    Open(ListenerId),
+    Close(ListenerId),
+    // what a listener heard, tagged with the id it was started with
+    Heard(ListenerId),
+}
+
+impl Door for App {
+    type Event = Event;
+    type Out = ();
+    fn door(out: &mut Outbox<App, Outside>, event: Event) {
+        let gone = Gone::Ignore("no such listener");
+        match event {
+            Event::Open(id) => out.spawn::<Listener>(id, listener::State::Listening(listener::Listening), NoShared, |machine| Listener { machine }),
+            Event::Close(id) => out.send_to::<Listener>(id, listener::Input::Close(listener::Close), gone),
+            Event::Heard(id) => out.send_to::<Listener>(id, listener::Input::Hear(listener::Hear), gone),
+        }
+    }
+}
+
+// The host: it keeps the program and the work that runs outside it, and starts and stops that
+// work by what each report says.
+struct Host {
+    program: Program<App>,
+    running: Vec<ListenerId>,
+}
+
+impl Host {
+    fn send(&mut self, event: Event) -> Report<App> {
+        let report = self.program.send(event);
+        for id in report.removed::<Listener>() {
+            self.running.retain(|running| running != id);
+        }
+        for id in report.added::<Listener>() {
+            if self.program.app().listeners.contains(id) {
+                self.running.push(*id);
+            }
+        }
+        report
+    }
+}
+
+let mut host = Host { program: Program::new(), running: Vec::new() };
+let _ = host.send(Event::Open(ListenerId(1)));
+assert_eq!(host.running, [ListenerId(1)]);
+
+let _ = host.send(Event::Close(ListenerId(1)));
+assert!(host.running.is_empty());
+let _ = host.send(Event::Open(ListenerId(2)));
+assert_eq!(host.running, [ListenerId(2)]);
+
+// the first attempt answers late: nobody is there, and the second attempt is untouched
+let report = host.send(Event::Heard(ListenerId(1)));
+assert_eq!(report.ignored::<Listener>(), [(Some(ListenerId(1)), "no such listener")]);
+assert!(report.moved::<Listener>().is_empty());
+
+let report = host.send(Event::Heard(ListenerId(2)));
+assert_eq!(report.moved::<Listener>(), [ListenerId(2)]);
 ```
 
 ## A complete example
@@ -888,6 +1088,9 @@ assert!(program.app().calls.is_empty());
 Machines that answer each other can send forever, and machine types that start each other
 can too. Three limits end such a round. All count from the start of the round, and all can
 be set on the `Program`.
+
+Each limit is a setter on the program, such as `program.cap_steps(n)`, and holds for every
+later round.
 
 - `cap_repeats(n)`, default 1,000: how often one machine may send one kind of input to
   one machine. The key is the sender, the target machine and id, and the input's name,
