@@ -34,8 +34,28 @@ Words used in the code, the README and the diagrams.
   reaches one has finished.
 - **Graph**: the machine's table as constant data (`GRAPH`). Checks, diagrams and
   tests read it.
-- **Actions**: the consumer's pure function `actions(old, new)` that turns a
-  change of state into commands. It is not part of the library.
+- **Reaction**: the pure code that turns one `Change` into effects. It runs only
+  when a row moves, never on a refusal or an `unchanged` answer. The generated
+  `react_with` calls it; `machine!` has no syntax for declaring reactions yet, so
+  a machine made with it has none.
+- **Effect**: a value a reaction returns to say what should happen next (save,
+  cancel request 7). The library returns effects in `Applied::Moved { effects }`
+  and never carries them out.
+- **Change**: what a reaction sees about one move: the input (`event`), the state
+  before and after (`old`, `new`), the shared data before and after (`old_shared`,
+  `new_shared`) and the given facts.
+- **Unchanged**: an answer that is expected and changes nothing: `Step::Unchanged`,
+  `Applied::Unchanged`. A row says it with `unchanged("why")` (always) or
+  `| unchanged by f` (the row function decides at run time). It is not a move, so
+  no reaction runs, and it is not a target in the graph.
+- **Shared data**: data declared once with `shared:` that lives beside the state.
+  A row function changes a working copy that is kept only when the row moves.
+  `except [..]` lists final states that have none.
+- **Running**: a machine in motion: its current state and shared data.
+  `apply` and `apply_with` step it and return an `Applied`; the state and shared
+  data change together on a move and not otherwise.
+- **Applied**: what one input did to a `Running`: `Moved { effects }`,
+  `Refused { reason }` or `Unchanged`.
 - **Tag**: a label of your choosing that travels with one input through a fold
   (a request id, a line number) and comes back with its result.
 - **Run**: what a fold returns on success: the start state and every step that

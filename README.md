@@ -56,8 +56,11 @@ state, so a refusal cannot change it.
 - `states` and `inputs` list the names. Either may carry data:
   `Sending { text: String, request: u64 }`, `Answer { request: u64 }`.
 - `transitions` has one row per (state, input) pair. A row names its targets
-  (`=> A` or `=> A | B`), its refusals (`=> refused(reason)`), and optionally a
-  row function (`by f`).
+  (`=> A` or `=> A | B`), its refusals (`=> refused(reason)`), `unchanged` when
+  the row may leave everything as it was (see "Unchanged" below), and optionally
+  a row function (`by f`).
+- `shared:` (optional, after `inputs` and before `start`) declares data that
+  lives next to the state and is not part of it (see "Shared data" below).
 - `derive:` (optional) applies to the state and input structs, the `State` and
   `Input` enums and each row's result enum. Without it nothing is derived, so
   `assert_eq!` on a `Step` needs `Debug, PartialEq`. Refusal enums always derive
@@ -109,17 +112,75 @@ fn matches_request(
 }
 ```
 
-- It takes the old state and the input by reference. To build a target from state
-  data, clone what it needs.
-- It returns one of the row's declared targets, or one of its declared refusals.
+- It takes the old state and the input by reference, and the shared data as
+  `&mut` when the machine declares any. To build a target from state data, clone
+  what it needs.
+- It returns one of the row's declared targets, or one of its declared refusals
+  (each row has its own result and refusal types, such as `SendingAnswer` and
+  `SendingAnswerRefusal`, so an undeclared target or reason does not compile).
   A refusal returns only the reason, so it cannot change anything. A function
-  that hands the state back does not compile: the generated code binds each row
+  that returns the state itself does not compile: the generated code binds each row
   function to a typed function pointer, so a wrong signature is one type error at
   the function's name in the table.
-- It sees only the state and the input. A value to compare against must be a
-  field of one of them.
+- It sees the state, the input and the shared data, nothing else. A value to
+  compare against must be a field of one of them.
 - It must not read a clock, a global or a thread-local. Rust cannot stop that,
   so lint for it (see below).
+
+### Shared data
+
+Some data belongs to the whole machine and is not a state: a running count, a
+book of records. Declare it once:
+
+```ignore
+shared: Books;
+shared: Books except [Closed];
+```
+
+- The type must be `Clone` and at least as visible as the machine's generated
+  items. A private or `pub(crate)` type in a `pub` machine fails with rustc's
+  E0446 at the `shared:` line.
+- A row function gets it as a third parameter, `&mut Books`. The function changes
+  a working copy. The copy replaces the real data only when the row moves to a
+  state. A refusal or an `unchanged` answer drops it, so a function that changed
+  the data and then refused leaves no trace. A row without a function leaves the
+  data as it was.
+- `except [Closed]` lists final states that have no shared data. `Running::shared()`
+  and `Change::new_shared` are `Option<&Books>`, `None` there. Only a final state
+  can be listed. No row may leave a listed state, and no row on it may have a
+  function (write `refused(..)` or `unchanged(..)`).
+- A row that enters a listed state still gets `&mut Books` to work with. What it
+  writes is never seen again: after the move the data is gone (`new_shared` is
+  `None`), and a reaction sees only `old_shared`, the value from before the row.
+- `GRAPH.shared` and `GRAPH.shared_except` record the declaration.
+
+### Unchanged
+
+An input can be expected and still change nothing: a refresh while the page is
+current, a late echo of something already done. Two forms say so:
+
+```ignore
+Gone    + Close   => unchanged("already closed");
+Showing + Refresh => Showing | unchanged by update;
+```
+
+- `unchanged("why")` is the whole row: no target, no function, and a reason in
+  quotes. The answer is always `Step::Unchanged`. It may stand on a final state
+  and in a group. Combined with a target or a function it is a build error.
+- `| unchanged by f` lists `unchanged` next to the other answers. The function
+  decides at run time and gives no reason, since the reason is in the function.
+  Write the targets first, then `refused(..)` and `unchanged` in either order,
+  then `by f`. The row's result type gets an `Unchanged` variant only when the
+  row lists it (`ShowingRefresh::Unchanged`). A row with no target may do this too
+  (`Gone + Refresh => refused(gone) | unchanged by late`).
+- Bare `unchanged` alone, or without `by f`, is a build error; `same | unchanged`
+  is not supported.
+- Like a refusal, `unchanged` changes neither state nor shared data. A function
+  that answers `Unchanged` after changing the shared data loses those changes, so
+  decide first, then change.
+- `unchanged` is not a target: it adds no edge, so the reachability, dead-end,
+  acyclic and `reach_final` checks ignore it. `GRAPH` records it as
+  `RowUnchanged::Always("why")` or `RowUnchanged::Decided`.
 
 ### Names
 
@@ -135,19 +196,41 @@ fn matches_request(
 
 ## The consumer pattern
 
-The library computes the next state and nothing else. The consumer:
+The library computes what one input does and returns it; it never carries
+anything out. The consumer:
 
-1. Reads the relevant fields of its stored record into the machine's thin state.
-2. Calls `transition(&state, &input)`.
-3. Writes the result back. After a `Moved` step it may also write fields that
-   came from the input.
-4. Derives commands with its own pure `actions(old, new)`. It sees only the two
-   states, never the input, so commands follow from what changed: "entered
-   `TurningOn`, so save"; "left `Sending` with request 7, so cancel request 7".
+1. Reads the relevant fields of its stored record into a `Running<Machine>`: the
+   thin state and the shared data.
+2. Calls `running.apply(&input)`, or `apply_with(&input, &given)` when the
+   machine declares given facts. It returns an `Applied` with three outcomes:
+   `Moved { effects }`, `Refused { reason }` and `Unchanged`. `Running` keeps the
+   new state and shared data only on a move.
+3. Writes the result back, then carries out the `effects`.
 
-Anything tied to an input itself (log this tap, which way a turn ended) must be
-in the state before `actions` can see it. Refusals are coded errors. Map stored
-enums to states with exhaustive matches, so a new stored value fails to compile.
+`Running` owns the rule that a step either commits state and shared data
+together or changes neither. Reactions (the code that turns a move into effects)
+see a `Change`: the input, the old and new state, the old and new shared data.
+`Machine::transition` is the stateless step for machines with no shared data and
+no given facts. It is for tests and folds; consumer code goes through `Running`
+so no step skips the shared data. Keep it out with a clippy entry (below).
+
+The rule for what runs: a row whose answer is a state is a move, so reactions
+run, even when it is the same state (a retry). A row whose answer is `unchanged`
+is not a move, so they do not. To make a same-state row cause something, name
+the state.
+
+When to refuse and when to say `unchanged`: refuse an input that should not have
+arrived, so the caller learns something went wrong (a coded error). Say
+`unchanged` for an input that is a normal thing to receive and needs no action.
+`unchanged("why")` alone is always the answer. With `|`, as in
+`=> Showing | unchanged by update`, the function decides at run time, and a
+function that changes shared data should do so only when it answers with the
+state.
+
+Refusals are coded errors. Map stored enums to states with exhaustive matches, so
+a new stored value fails to compile. The `machine!` macro has no syntax yet for
+declaring reactions, effects or given facts: a machine made with it returns an
+empty `effects` list.
 
 ## Using it in a crate
 
@@ -162,8 +245,12 @@ enums to states with exhaustive matches, so a new stored value fails to compile.
       "std::time::SystemTime::now",
       "std::time::Instant::now",
       "std::thread::LocalKey::with",
+      { path = "state_graph::Machine::transition", reason = "step with Running::apply" },
   ]
   ```
+
+  The last entry keeps `Machine::transition` out of consumer code. Allow it in
+  tests with `#[allow(clippy::disallowed_methods)]`.
 
 ## Viewing a machine
 
@@ -171,7 +258,9 @@ enums to states with exhaustive matches, so a new stored value fails to compile.
 
 - `to_diag_json(Toggle::GRAPH)` returns the JSON text. States are elements. Each
   declared target is an edge labelled with its input. A refusal is a self-loop
-  tagged `refused`, with its reasons in the label. Edge ids are
+  tagged `refused`, with its reasons in the label. An `unchanged` row is a
+  self-loop tagged `unchanged` (the reason is in its label when the row gave
+  one), with the id `<from>__<input>__unchanged`. Edge ids are
   `<from>__<input>__<target>`, so diffs line up.
 - `assert_diagram_current::<Toggle>("tests/toggle.diag.json")` is a test helper.
   It compares the committed file byte for byte. If the file is missing or stale,
@@ -192,8 +281,8 @@ or was refused.
   first refusal. You get either the whole `Run` (the start state and each
   `Stepped { at, tag, new }`) or a `StoppedAt` with the position, tag, the state
   before that input and the reason. Use it when a half-applied batch is useless.
-  `run.pairs()` yields `(old, tag, new)` for each step, which is what `actions`
-  wants.
+  `run.pairs()` yields `(old, tag, new)` for each step, which is what code that
+  compares old and new wants.
 - `fold_skip(start, inputs, step)` records a refused input as `Skipped` and goes
   on with the state as it was. Use it when inputs are independent and the odd
   refusal should not lose the rest. `at` is the index in the input sequence, so
@@ -297,6 +386,7 @@ assert!(keys(&[(1, 2), (2, 1)]).is_err());
 
 ## Non-goals
 
-- No effects, logging, telemetry, clock or built-in machines and ids.
+- The library returns effects from reactions but never carries them out. No
+  logging, telemetry, clock or built-in machines and ids.
 - No nesting or statecharts: independent parts are separate machines.
 - No proto front end and no runtime interpreter.
