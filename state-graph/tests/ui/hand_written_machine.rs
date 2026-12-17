@@ -25,6 +25,8 @@ impl Machine for Hand {
         finals: &[],
         acyclic: false,
         reach_final: false,
+        shared: None,
+        shared_except: &[],
         effects: &[],
         reactions: &[],
         given: &[],

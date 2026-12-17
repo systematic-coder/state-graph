@@ -66,6 +66,8 @@ fn graph_is_the_table() {
     assert_eq!(Toggle::GRAPH.rows.len(), 12);
     assert_eq!(Toggle::GRAPH.start, "Off");
     assert_eq!(Toggle::GRAPH.name, "Toggle");
+    assert_eq!(Toggle::GRAPH.shared, None);
+    assert!(Toggle::GRAPH.shared_except.is_empty());
     assert_eq!(Toggle::GRAPH.refusal_namespace, "app.toggle");
 }
 

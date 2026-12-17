@@ -13,6 +13,10 @@ pub struct Graph {
     pub finals: &'static [&'static str],
     pub acyclic: bool,
     pub reach_final: bool,
+    /// The shared data type as written (`"Books"`), if the machine declares shared data.
+    pub shared: Option<&'static str>,
+    /// Final states that have no shared data (`except [..]`), in the order written.
+    pub shared_except: &'static [&'static str],
     /// Effect names (the `Effect` variants), in reaction list order. Empty when the machine has no reactions.
     pub effects: &'static [&'static str],
     /// Reaction function names, in list order, so a message can name one.

@@ -22,6 +22,18 @@ pub fn graph(table: &Table) -> TokenStream {
     let rows = table.rows.iter().map(row);
     let finals = table.finals.iter().map(|name| lit(&name.to_string()));
     let start = lit(&table.start.to_string());
+    let shared = match &table.shared {
+        Some(shared) => {
+            let text = lit(&type_text(&shared.ty));
+            quote! { ::core::option::Option::Some(#text) }
+        }
+        None => quote! { ::core::option::Option::None },
+    };
+    let shared_except = table
+        .shared
+        .iter()
+        .flat_map(|shared| shared.except.iter())
+        .map(|name| lit(&name.to_string()));
     let acyclic = table.acyclic;
     let reach_final = table.reach_final;
     quote! {
@@ -35,6 +47,8 @@ pub fn graph(table: &Table) -> TokenStream {
             finals: &[#(#finals),*],
             acyclic: #acyclic,
             reach_final: #reach_final,
+            shared: #shared,
+            shared_except: &[#(#shared_except),*],
             effects: &[],
             reactions: &[],
             given: &[],

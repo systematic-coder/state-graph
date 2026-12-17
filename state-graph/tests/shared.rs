@@ -64,6 +64,12 @@ mod counter {
     }
 
     #[test]
+    fn graph_records_the_shared_declaration() {
+        assert_eq!(Tally::GRAPH.shared, Some("Counter"));
+        assert!(Tally::GRAPH.shared_except.is_empty());
+    }
+
+    #[test]
     fn refusal_leaves_shared_data() {
         let before = Counter {
             moves: 5,
@@ -163,6 +169,12 @@ mod gate {
         assert_eq!(new, State::Closed(Closed));
         assert_eq!(working.entries, 11);
         assert_eq!(Gate::shared_now(&new, &working), None);
+    }
+
+    #[test]
+    fn graph_records_the_shared_declaration_and_its_except_list() {
+        assert_eq!(Gate::GRAPH.shared, Some("Books"));
+        assert_eq!(Gate::GRAPH.shared_except, &["Closed"]);
     }
 
     #[test]
