@@ -23,6 +23,8 @@ pub fn expand(table: &Table) -> TokenStream {
     let shared_now_type = shared::assoc_now_type(table);
     let shared_now_fn = shared::now_fn(table);
     let shared_param = shared::param(table);
+    let (state_param, input_param) = (local("state"), local("input"));
+    let given_param = local("_given");
     let machine = &table.name;
     quote! {
         #items
@@ -44,10 +46,10 @@ pub fn expand(table: &Table) -> TokenStream {
             #shared_now_fn
 
             fn transition_with(
-                state: &State,
+                #state_param: &State,
                 #shared_param,
-                input: &Input,
-                _given: &::state_graph::NoGiven,
+                #input_param: &Input,
+                #given_param: &::state_graph::NoGiven,
             ) -> ::state_graph::Step<State, Refusal> {
                 #transition
             }

@@ -237,3 +237,63 @@ mod result_state_names {
         ));
     }
 }
+
+mod function_names_like_generated_locals {
+    use super::*;
+
+    #[derive(Clone)]
+    pub struct Books;
+
+    // Row functions named like the generated `transition_with` parameters.
+    machine! {
+        name: Echo;
+        refusals: "app.echo";
+
+        states { A, B }
+        inputs { X, Y, Z }
+        shared: Books;
+
+        start: A;
+        final: [B];
+
+        transitions {
+            A + X => B by state;
+            A + Y => B by input;
+            A + Z => B by shared;
+            B + X => refused(done);
+            B + Y => refused(done);
+            B + Z => refused(done);
+        }
+    }
+
+    fn state(_s: &A, _i: &X, _books: &mut Books) -> Result<AX, AXRefusal> {
+        Ok(AX::B(B))
+    }
+
+    fn input(_s: &A, _i: &Y, _books: &mut Books) -> Result<AY, AYRefusal> {
+        Ok(AY::B(B))
+    }
+
+    fn shared(_s: &A, _i: &Z, _books: &mut Books) -> Result<AZ, AZRefusal> {
+        Ok(AZ::B(B))
+    }
+
+    #[test]
+    fn a_row_function_may_share_a_name_with_a_generated_parameter() {
+        let mut run = state_graph::Running::<Echo>::new(State::A(A), Books);
+        assert!(matches!(
+            run.apply(&Input::X(X)),
+            state_graph::Applied::Moved { .. }
+        ));
+        let mut run = state_graph::Running::<Echo>::new(State::A(A), Books);
+        assert!(matches!(
+            run.apply(&Input::Y(Y)),
+            state_graph::Applied::Moved { .. }
+        ));
+        let mut run = state_graph::Running::<Echo>::new(State::A(A), Books);
+        assert!(matches!(
+            run.apply(&Input::Z(Z)),
+            state_graph::Applied::Moved { .. }
+        ));
+    }
+}

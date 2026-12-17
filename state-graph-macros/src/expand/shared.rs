@@ -1,6 +1,7 @@
 //! What the machine's shared data adds to the generated code: the types, `shared_now`,
 //! the parameter of `transition_with`.
 
+use super::local;
 use crate::model::Table;
 use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
@@ -108,9 +109,6 @@ pub fn is_used(table: &Table) -> bool {
 /// The `shared` parameter of `transition_with`, unnamed (`_shared`) when no row reads it.
 pub fn param(table: &Table) -> TokenStream {
     let ty = ty(table);
-    if is_used(table) {
-        quote! { shared: &mut #ty }
-    } else {
-        quote! { _shared: &mut #ty }
-    }
+    let name = local(if is_used(table) { "shared" } else { "_shared" });
+    quote! { #name: &mut #ty }
 }

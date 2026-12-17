@@ -10,8 +10,10 @@ use syn::{Error, Type};
 pub fn body(table: &Table) -> TokenStream {
     let shared = table.shared.as_ref().map(|shared| &shared.ty);
     let arms = table.rows.iter().map(|row| arm(row, shared));
+    // Generated locals are mixed-site, so a row function named `state` is still that function.
+    let (state, input) = (local("state"), local("input"));
     quote! {
-        match (state, input) {
+        match (#state, #input) {
             #(#arms)*
         }
     }
@@ -73,7 +75,10 @@ fn function_arm(row: &RowDecl, function: &syn::Path, shared: Option<&Type>) -> T
     };
     // The shared data, when declared, is the third parameter.
     let (shared_param, shared_arg) = match shared {
-        Some(ty) => (quote! { , &mut #ty }, quote! { , shared }),
+        Some(ty) => (quote! { , &mut #ty }, {
+            let shared = local("shared");
+            quote! { , #shared }
+        }),
         None => (TokenStream::new(), TokenStream::new()),
     };
     quote! {
