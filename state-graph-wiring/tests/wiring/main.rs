@@ -5,6 +5,7 @@ mod errors;
 mod levels;
 mod limits;
 mod messages;
+mod needed;
 mod no_std;
 mod shared;
 mod store;

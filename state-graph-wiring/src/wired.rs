@@ -1,4 +1,5 @@
 use crate::private::Starter;
+use crate::read::{Needable, Read};
 use crate::{Door, HoldsMachine, Outbox};
 use state_graph::Machine;
 
@@ -26,6 +27,16 @@ pub struct Nothing;
 pub trait Wired<A: Door>: HoldsMachine {
     /// Who creates it, as history: `Outside`, or the machine type whose effect starts it.
     type StartedBy: Starter<A>;
+
+    /// What it needs to go on living: `Nothing`, or `SameId<T>` (the `T` with my id),
+    /// `Unique<T>` (the one `T`), `Every<T>`, or a tuple of two to four of them. When something
+    /// it needs is missing, it ends.
+    type Needs: Read<A, Self> + Needable;
+
+    /// Whether the machine goes on living, given what it needs. It is asked when the machine,
+    /// its data or something it needs has changed, and when the machine is new. It is not asked
+    /// when a need is missing: then the machine ends.
+    fn lives_while(&self, needs: <Self::Needs as Read<A, Self>>::Item<'_>) -> bool;
 
     /// What to do with one effect of the machine. The machine has already moved; `id` is its id.
     fn on_effect(

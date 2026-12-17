@@ -299,6 +299,11 @@ struct Limits {
 }
 
 impl Wired<Limits> for Latch {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _: &LatchId, out: &mut Outbox<Limits, Self>, _: latch::Effect) {
         out.send_to::<Latch>(
@@ -317,18 +322,33 @@ impl Wired<Limits> for Latch {
     }
 }
 impl Wired<Limits> for Sink {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _: &SinkId, _: &mut Outbox<Limits, Self>, effect: state_graph::NoEffect) {
         match effect {}
     }
 }
 impl Wired<Limits> for Boss {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _: &BossId, out: &mut Outbox<Limits, Self>, _: boss::Effect) {
         out.send::<Every<Worker>>(worker::Input::Stop(worker::Stop));
     }
 }
 impl Wired<Limits> for Worker {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _: &WorkerId, out: &mut Outbox<Limits, Self>, _: worker::Effect) {
         out.send_to::<Boss>(
@@ -339,6 +359,11 @@ impl Wired<Limits> for Worker {
     }
 }
 impl Wired<Limits> for Nest {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _: &NestId, out: &mut Outbox<Limits, Self>, effect: nest::Effect) {
         match effect {
@@ -353,6 +378,11 @@ impl Wired<Limits> for Nest {
     }
 }
 impl Wired<Limits> for Egg {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Nest;
     fn on_effect(&self, id: &EggId, out: &mut Outbox<Limits, Self>, _: egg::Effect) {
         out.send_to::<Nest>(
@@ -363,6 +393,11 @@ impl Wired<Limits> for Egg {
     }
 }
 impl Wired<Limits> for Counter {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _: &CounterId, out: &mut Outbox<Limits, Self>, effect: counter::Effect) {
         match effect {
@@ -375,6 +410,11 @@ impl Wired<Limits> for Counter {
     }
 }
 impl Wired<Limits> for Ring {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _: &RingId, out: &mut Outbox<Limits, Self>, _: ring::Effect) {
         out.send::<Every<Ring>>(ring::Input::Poke(ring::Poke));
@@ -382,6 +422,11 @@ impl Wired<Limits> for Ring {
 }
 // Each side starts the other with the next id and tells it to go, so no key ever repeats.
 impl Wired<Limits> for Aa {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Bb;
     fn on_effect(&self, id: &AId, out: &mut Outbox<Limits, Self>, _: a_side::Effect) {
         let next = BId(id.0 + 1);
@@ -395,6 +440,11 @@ impl Wired<Limits> for Aa {
     }
 }
 impl Wired<Limits> for Bb {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Aa;
     fn on_effect(&self, id: &BId, out: &mut Outbox<Limits, Self>, _: a_side::Effect) {
         let next = AId(id.0 + 1);

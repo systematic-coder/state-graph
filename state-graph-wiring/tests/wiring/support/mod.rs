@@ -110,6 +110,12 @@ pub mod call {
 }
 
 pub mod approval {
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct CallGoesOn;
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct CallDenied;
+
     state_graph::machine! {
         name: Approval;
         refusals: "wiring.approval";
@@ -117,6 +123,7 @@ pub mod approval {
 
         states { Asking, Granted, Denied }
         inputs { Yes, No }
+        reactions { call_goes_on -> CallGoesOn; call_denied -> CallDenied; }
 
         start: Asking;
         final: [Granted, Denied];
@@ -125,6 +132,39 @@ pub mod approval {
             Asking + Yes => Granted;
             Asking + No => Denied;
             [Granted, Denied] + [Yes, No] => refused(already_answered);
+        }
+    }
+
+    fn call_goes_on(change: &Change<'_>) -> Vec<CallGoesOn> {
+        matches!(change.new, State::Granted(_))
+            .then_some(CallGoesOn)
+            .into_iter()
+            .collect()
+    }
+
+    fn call_denied(change: &Change<'_>) -> Vec<CallDenied> {
+        matches!(change.new, State::Denied(_))
+            .then_some(CallDenied)
+            .into_iter()
+            .collect()
+    }
+}
+
+pub mod lease {
+    state_graph::machine! {
+        name: Lease;
+        refusals: "wiring.lease";
+        derive: Debug, Clone, PartialEq;
+
+        states { Held, Released }
+        inputs { Release }
+
+        start: Held;
+        final: [Released];
+
+        transitions {
+            Held + Release => Released;
+            Released + Release => unchanged("already released");
         }
     }
 }
@@ -211,6 +251,7 @@ pub struct App {
     pub turns: Machines<Turn>,
     pub calls: Machines<Call>,
     pub approvals: Machines<Approval>,
+    pub leases: Machines<Lease>,
 }
 
 #[derive(Clone, HoldsMachine)]
@@ -220,6 +261,11 @@ pub struct Ledger {
 }
 
 impl Wired<App> for Ledger {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(
         &self,
@@ -238,6 +284,11 @@ pub struct Turn {
 }
 
 impl Wired<App> for Turn {
+    type Needs = Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        !matches!(self.machine.get().state(), turn::State::Closed(_))
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _id: &TurnId, out: &mut Outbox<App, Self>, effect: turn::Effect) {
         match effect {
@@ -246,16 +297,24 @@ impl Wired<App> for Turn {
                 out.emit(Output::Ended);
             }
             turn::Effect::EndedNote(_) => out.emit(Output::Note(7)),
-            turn::Effect::Admit(admit) => out.spawn::<Call>(
-                admit.id,
-                call::State::Running(call::Running),
-                NoShared,
-                move |machine| Call {
-                    machine,
-                    title: admit.title,
-                    parent: admit.parent,
-                },
-            ),
+            turn::Effect::Admit(admit) => {
+                out.spawn::<Call>(
+                    admit.id,
+                    call::State::Running(call::Running),
+                    NoShared,
+                    move |machine| Call {
+                        machine,
+                        title: admit.title,
+                        parent: admit.parent,
+                    },
+                );
+                out.spawn::<Lease>(
+                    admit.id,
+                    lease::State::Held(lease::Held),
+                    NoShared,
+                    |machine| Lease { machine },
+                );
+            }
         }
     }
 }
@@ -268,7 +327,21 @@ pub struct Call {
     pub parent: Option<CallId>,
 }
 
+impl Call {
+    fn is_open(&self) -> bool {
+        matches!(
+            self.machine.get().state(),
+            call::State::Running(_) | call::State::Asking(_)
+        )
+    }
+}
+
 impl Wired<App> for Call {
+    type Needs = Unique<Turn>;
+    fn lives_while(&self, turn: &Turn) -> bool {
+        !matches!(turn.machine.get().state(), turn::State::Closed(_)) && self.is_open()
+    }
+
     type StartedBy = Turn;
     fn on_effect(&self, id: &CallId, out: &mut Outbox<App, Self>, effect: call::Effect) {
         match effect {
@@ -289,7 +362,37 @@ pub struct Approval {
 }
 
 impl Wired<App> for Approval {
+    type Needs = SameId<Call>;
+    fn lives_while(&self, call: &Call) -> bool {
+        matches!(self.machine.get().state(), approval::State::Asking(_)) && call.is_open()
+    }
+
     type StartedBy = Call;
+    fn on_effect(&self, _id: &CallId, out: &mut Outbox<App, Self>, effect: approval::Effect) {
+        match effect {
+            approval::Effect::CallGoesOn(_) => {
+                out.send::<SameId<Call>>(call::Input::Granted(call::Granted))
+            }
+            approval::Effect::CallDenied(_) => {
+                out.send::<SameId<Call>>(call::Input::Cancel(call::Cancel))
+            }
+        }
+    }
+}
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = CallId)]
+pub struct Lease {
+    pub machine: Locked<lease::Lease>,
+}
+
+impl Wired<App> for Lease {
+    type Needs = (SameId<Call>, Unique<Turn>);
+    fn lives_while(&self, (call, turn): (&Call, &Turn)) -> bool {
+        call.is_open() && !matches!(turn.machine.get().state(), turn::State::Closed(_))
+    }
+
+    type StartedBy = Turn;
     fn on_effect(&self, _id: &CallId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
         match effect {}
     }
@@ -303,6 +406,11 @@ pub struct Job {
 }
 
 impl Wired<App> for Job {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, id: &JobId, out: &mut Outbox<App, Self>, effect: job::Effect) {
         match effect {
@@ -339,6 +447,7 @@ pub enum Event {
     BeginIn(TurnId, turn::State),
     BeginSwapped(TurnId),
     Restore(TurnId, turn::State),
+    RestoreCall(CallId, call::State),
     OpenLedger(LedgerId, Books),
     Batch(Vec<Event>),
     Request(TurnId, CallId),
@@ -346,6 +455,8 @@ pub enum Event {
     Finish(CallId),
     FinishOrReport(CallId),
     Grant(CallId),
+    Ask(CallId),
+    Answer(CallId, bool),
     Cancel(CallId),
     CancelAllThenFinish(CallId),
     CancelAll,
@@ -393,6 +504,20 @@ impl Door for App {
                 id,
                 call::Input::Finish(call::Finish),
                 Gone::Report(&Missing::Call),
+            ),
+            Event::Ask(id) => out.send_to::<Call>(
+                id,
+                call::Input::NeedApproval(call::NeedApproval),
+                Gone::Ignore("no such call"),
+            ),
+            Event::Answer(id, yes) => out.send_to::<Approval>(
+                id,
+                if yes {
+                    approval::Input::Yes(approval::Yes)
+                } else {
+                    approval::Input::No(approval::No)
+                },
+                Gone::Ignore("no such approval"),
             ),
             Event::Grant(id) => out.send_to::<Call>(
                 id,
@@ -481,6 +606,9 @@ impl Door for App {
                 out.spawn::<Ledger>(id, ledger::State::Open(ledger::Open), books, |machine| {
                     Ledger { machine }
                 })
+            }
+            Event::RestoreCall(id, state) => {
+                out.restore::<Call>(id, call_in(state, "restored", None))
             }
             Event::Restore(id, state) => out.restore::<Turn>(
                 id,

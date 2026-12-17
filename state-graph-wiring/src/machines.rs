@@ -130,6 +130,10 @@ where
         core.report.lists_mut::<T>().refused.push((id, "duplicate"));
         return false;
     }
+    if <A as Store<T>>::ONLY_ONE && !machines.is_empty() {
+        core.report.lists_mut::<T>().refused.push((id, "only_one"));
+        return false;
+    }
     machines.insert(core.versions, id.clone(), value);
     core.report.lists_mut::<T>().added.push(id);
     true

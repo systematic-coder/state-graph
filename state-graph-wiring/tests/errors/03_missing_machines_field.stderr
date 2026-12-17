@@ -1,7 +1,7 @@
 error[E0277]: the app struct `App` has no `Machines<Job>`: add a field for it
-  --> tests/errors/03_missing_machines_field.rs:43:22
+  --> tests/errors/03_missing_machines_field.rs:48:22
    |
-43 |     type StartedBy = Job;
+48 |     type StartedBy = Job;
    |                      ^^^ unsatisfied trait bound
    |
 help: the trait `Store<Job>` is not implemented for `App`

@@ -29,13 +29,12 @@ fn a_machine_starts_from_an_outside_event() {
 #[test]
 fn starting_an_id_that_exists_is_refused_and_reported() {
     let mut program = Program::<App>::new();
-    let _ = program.send(Event::Begin(TurnId(1)));
-    let _ = program.send(Event::Restore(TurnId(2), turn::State::Ending(turn::Ending)));
-    let report = program.send(Event::Begin(TurnId(1)));
-    assert_eq!(report.refused::<Turn>(), [(TurnId(1), "duplicate")]);
-    assert!(report.added::<Turn>().is_empty());
-    assert_eq!(program.app().turns.len(), 2);
-    assert_eq!(turn_state(&program, 1), &turn::State::Open(turn::Open));
+    let _ = program.send(Event::NewJob(JobId(1)));
+    let _ = program.send(Event::NewJob(JobId(2)));
+    let report = program.send(Event::NewJob(JobId(1)));
+    assert_eq!(report.refused::<Job>(), [(JobId(1), "duplicate")]);
+    assert!(report.added::<Job>().is_empty());
+    assert_eq!(program.app().jobs.len(), 2);
 }
 
 #[test]
@@ -155,20 +154,20 @@ fn id_zero_is_a_normal_id() {
 #[test]
 fn send_all_runs_each_event_to_the_end_before_the_next() {
     let mut program = Program::<App>::new();
-    let report = program.send_all([Event::Begin(TurnId(1)), Event::Begin(TurnId(2))]);
-    assert_eq!(report.added::<Turn>(), [TurnId(1), TurnId(2)]);
-    let ids: Vec<_> = program.app().turns.iter().map(|(id, _)| *id).collect();
-    assert_eq!(ids, [TurnId(1), TurnId(2)]);
+    let report = program.send_all([Event::NewJob(JobId(1)), Event::NewJob(JobId(2))]);
+    assert_eq!(report.added::<Job>(), [JobId(1), JobId(2)]);
+    let ids: Vec<_> = program.app().jobs.iter().map(|(id, _)| *id).collect();
+    assert_eq!(ids, [JobId(1), JobId(2)]);
 }
 
 #[test]
 fn a_program_can_be_cloned_and_the_clone_runs_alone() {
     let mut program = Program::<App>::new();
-    let _ = program.send(Event::Begin(TurnId(1)));
+    let _ = program.send(Event::NewJob(JobId(1)));
     let mut clone = program.clone();
-    let _ = clone.send(Event::Begin(TurnId(2)));
-    assert_eq!(clone.app().turns.len(), 2);
-    assert_eq!(program.app().turns.len(), 1);
+    let _ = clone.send(Event::NewJob(JobId(2)));
+    assert_eq!(clone.app().jobs.len(), 2);
+    assert_eq!(program.app().jobs.len(), 1);
 }
 
 #[test]
@@ -193,9 +192,9 @@ fn the_report_prints_every_list_that_is_not_empty() {
 #[test]
 fn a_machine_started_later_gets_a_later_spawn_stamp() {
     let mut program = Program::<App>::new();
-    let _ = program.send(Event::Begin(TurnId(1)));
-    let _ = program.send(Event::Begin(TurnId(2)));
-    let first = program.app().turns.spawn_stamp(&TurnId(1));
-    let second = program.app().turns.spawn_stamp(&TurnId(2));
+    let _ = program.send(Event::NewJob(JobId(1)));
+    let _ = program.send(Event::NewJob(JobId(2)));
+    let first = program.app().jobs.spawn_stamp(&JobId(1));
+    let second = program.app().jobs.spawn_stamp(&JobId(2));
     assert!(first < second);
 }

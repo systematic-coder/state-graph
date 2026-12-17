@@ -50,6 +50,11 @@ pub struct App {
 }
 
 impl Wired<App> for Ledger {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _id: &LedgerId, _out: &mut Outbox<App, Self>, effect: NoEffect) {
         match effect {}

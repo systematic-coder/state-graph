@@ -55,6 +55,11 @@ fn tuple_structs_work_for_the_machine_and_for_the_app() {
     struct Wrapped(Locked<ledger::Ledger>);
 
     impl Wired<Shelf> for Wrapped {
+        type Needs = state_graph_wiring::Nothing;
+        fn lives_while(&self, (): ()) -> bool {
+            true
+        }
+
         type StartedBy = Outside;
         fn on_effect(
             &self,

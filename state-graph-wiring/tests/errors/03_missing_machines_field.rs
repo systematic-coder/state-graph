@@ -40,6 +40,11 @@ impl Door for App {
 }
 
 impl Wired<App> for Room {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Job;
     fn on_effect(&self, _id: &u32, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
         match effect {}

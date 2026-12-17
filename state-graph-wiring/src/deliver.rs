@@ -60,7 +60,7 @@ where
     fn describe(&self) -> String {
         format!(
             "{} {:?} sending {} to {} {:?}",
-            short_name::<Me>(),
+            Me::name(&self.sender),
             self.sender,
             <T::Machine as Machine>::input_name(&self.input),
             short_name::<T>(),
@@ -90,9 +90,12 @@ fn deliver<A, T, Me>(
     }
     let machines: &mut crate::Machines<T> = app.store_mut();
     let Some(machine) = machines.machine_mut(&id) else {
-        if let Some(gone) = gone {
-            core.report.missing::<T>(id, gone);
-        }
+        // A `send` to a machine that cannot be missing has no `Gone`. Its target cannot go while
+        // the message waits: machines are removed only when the queue is empty, and a `send`
+        // picks its machines when it is reached and runs them before anything else. What can
+        // happen is a target that was never there (a machine started without what it needs),
+        // and that is listed as `broken`.
+        core.report.missing::<T>(Some(id), gone);
         return;
     };
     let before = machine.clone();

@@ -297,16 +297,21 @@ fn stepping_a_machine_in_a_clone_leaves_the_original_alone() {
 
 #[test]
 fn restoring_a_machine_runs_no_effect() {
-    let mut program = turn_with_calls(&[1]);
+    let mut program = Program::<App>::new();
     // A turn put back in `Ending` is not a turn that has just ended: nothing cancels the call.
-    let report = program.send(Event::Restore(TurnId(2), turn::State::Ending(turn::Ending)));
-    assert_eq!(report.restored::<Turn>(), [TurnId(2)]);
+    let report = program.send(Event::Batch(vec![
+        Event::Restore(TurnId(1), turn::State::Ending(turn::Ending)),
+        Event::RestoreCall(CallId(1), running()),
+    ]));
+    assert_eq!(report.restored::<Turn>(), [TurnId(1)]);
+    assert_eq!(report.restored::<Call>(), [CallId(1)]);
     assert!(report.out.is_empty());
     assert!(report.moved::<Call>().is_empty());
     assert_eq!(call_state(&program, 1), &running());
-    assert_eq!(report.steps, 1);
+    assert_eq!(report.steps, 2);
 
     // The same state reached by an input does run the effects.
+    let mut program = turn_with_calls(&[1]);
     let report = program.send(Event::End(TurnId(1)));
     assert_eq!(report.moved::<Call>(), [CallId(1)]);
     assert_eq!(report.out, [Output::Ended, Output::Note(7)]);
@@ -349,4 +354,29 @@ fn a_move_to_the_same_state_runs_its_effects_but_is_not_listed_as_moved() {
     assert_eq!(report.added::<Call>(), [CallId(1)]);
     assert!(report.moved::<Turn>().is_empty());
     assert_eq!(turn_state(&program, 1), &turn::State::Open(turn::Open));
+}
+
+#[test]
+fn an_answer_reaches_the_call_that_asked() {
+    let mut program = turn_with_calls(&[1, 2]);
+    let report = program.send_all([Event::Ask(CallId(1)), Event::Ask(CallId(2))]);
+    assert_eq!(report.added::<Approval>(), [CallId(1), CallId(2)]);
+    assert_eq!(call_state(&program, 1), &call::State::Asking(call::Asking));
+
+    let report = program.send(Event::Answer(CallId(1), true));
+    assert_eq!(call_state(&program, 1), &running());
+    assert_eq!(call_state(&program, 2), &call::State::Asking(call::Asking));
+    assert_eq!(report.moved::<Call>(), [CallId(1)]);
+    assert!(report.broken::<Call>().is_empty());
+
+    let _ = program.send(Event::Answer(CallId(2), false));
+    assert_eq!(call_state(&program, 2), &cancelled());
+}
+
+#[test]
+fn a_second_turn_is_refused_because_calls_read_the_one_turn() {
+    let mut program = Program::<App>::new();
+    let _ = program.send(Event::Begin(TurnId(1)));
+    let report = program.send(Event::Begin(TurnId(2)));
+    assert_eq!(report.refused::<Turn>(), [(TurnId(2), "only_one")]);
 }

@@ -24,6 +24,11 @@ pub trait HoldsMachine: Sized + 'static {
     #[doc(hidden)]
     fn __derive_only_locked_mut(&mut self) -> &mut Locked<Self::Machine>;
 
+    /// The full name of the type, `module::Type`. Written by the derive only; the app's table
+    /// of needs looks types up by it.
+    #[doc(hidden)]
+    const __DERIVE_ONLY_NAME: &'static str;
+
     /// The machine, for reading.
     fn machine(&self) -> &Locked<Self::Machine> {
         self.__derive_only_locked()

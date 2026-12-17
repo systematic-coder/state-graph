@@ -1,0 +1,73 @@
+error[E0277]: SameId needs one id type on both machines: here one uses `RoomId` and the other `HallId`
+  --> tests/errors/21_same_id_other_id_type.rs:67:19
+   |
+67 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::__private::SameIdType<RoomId>` is not implemented for `HallId`
+  --> tests/errors/21_same_id_other_id_type.rs:51:1
+   |
+51 | struct HallId(u32);
+   | ^^^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::SameId<T>`
+  --> src/read.rs
+   |
+   | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
+   | | where
+   | |     T::Id: SameIdType<Me::Id>,
+   | |____________------------------^
+   |              |
+   |              unsatisfied requirement introduced here: `<Hall as state_graph_wiring::HoldsMachine>::Id: state_graph_wiring::__private::SameIdType<<Room as state_graph_wiring::HoldsMachine>::Id>`
+   = note: required for `state_graph_wiring::SameId<Hall>` to implement `state_graph_wiring::__private::Read<App, Room>`
+   = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: SameId needs one id type on both machines: here one uses `RoomId` and the other `HallId`
+  --> tests/errors/21_same_id_other_id_type.rs:96:18
+   |
+96 |     type Needs = SameId<Hall>;
+   |                  ^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::__private::SameIdType<RoomId>` is not implemented for `HallId`
+  --> tests/errors/21_same_id_other_id_type.rs:51:1
+   |
+51 | struct HallId(u32);
+   | ^^^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::SameId<T>`
+  --> src/read.rs
+   |
+   | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
+   | | where
+   | |     T::Id: SameIdType<Me::Id>,
+   | |____________------------------^
+   |              |
+   |              unsatisfied requirement introduced here: `<Hall as state_graph_wiring::HoldsMachine>::Id: state_graph_wiring::__private::SameIdType<<Room as state_graph_wiring::HoldsMachine>::Id>`
+   = note: required for `state_graph_wiring::SameId<Hall>` to implement `state_graph_wiring::__private::Read<App, Room>`
+note: required by a bound in `state_graph_wiring::Wired::Needs`
+  --> src/wired.rs
+   |
+   | pub trait Wired<A: Door>: HoldsMachine {
+...
+   |     type Needs: Read<A, Self> + Needable;
+   |                 ^^^^^^^^^^^^^ required by this bound in `Wired::Needs`
+
+error[E0277]: SameId needs one id type on both machines: here one uses `RoomId` and the other `HallId`
+  --> tests/errors/21_same_id_other_id_type.rs:97:5
+   |
+97 |     fn lives_while(&self, _needs: &Hall) -> bool {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::__private::SameIdType<RoomId>` is not implemented for `HallId`
+  --> tests/errors/21_same_id_other_id_type.rs:51:1
+   |
+51 | struct HallId(u32);
+   | ^^^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::SameId<T>`
+  --> src/read.rs
+   |
+   | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
+   | | where
+   | |     T::Id: SameIdType<Me::Id>,
+   | |____________------------------^
+   |              |
+   |              unsatisfied requirement introduced here: `<Hall as state_graph_wiring::HoldsMachine>::Id: state_graph_wiring::__private::SameIdType<<Room as state_graph_wiring::HoldsMachine>::Id>`
+   = note: required for `state_graph_wiring::SameId<Hall>` to implement `state_graph_wiring::__private::Read<App, Room>`

@@ -3,12 +3,13 @@ use crate::limits::short_name;
 use crate::machines::add;
 use crate::private::{MayStart, Store};
 use crate::round::Core;
-use crate::which::{AtTheDoor, NeverMissing, Who};
+use crate::which::{AtTheDoor, CanBeGone, NeverMissing, Which, Who};
 use crate::{Door, Gone, HoldsMachine, Locked, Wired};
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::marker::PhantomData;
 use state_graph::Machine;
 
 type StateOf<T> = <<T as HoldsMachine>::Machine as Machine>::State;
@@ -52,33 +53,45 @@ fn text<T: HoldsMachine>(verb: &str) -> String {
     format!("{verb} {}", short_name::<T>())
 }
 
-/// A `send` that has not yet been turned into messages.
-struct SendToEvery<A, S: NeverMissing<A, Me>, Me: Who>
+/// A `send` or `send_maybe` that has not been turned into messages. `gone` is `None` for a
+/// `send`: its machines cannot be missing.
+struct SendToWord<A, S: Which<A, Me>, Me: Who>
 where
     A: Door + Store<S::T>,
 {
     input: InputOf<S::T>,
     me: Me::MyId,
+    gone: Option<Gone>,
+    word: PhantomData<fn() -> S>,
 }
 
-impl<A, S, Me> Step<A> for SendToEvery<A, S, Me>
+impl<A, S, Me> Step<A> for SendToWord<A, S, Me>
 where
     A: Door + Store<S::T>,
-    S: NeverMissing<A, Me>,
+    S: Which<A, Me>,
     Me: Who,
 {
     fn run(self: Box<Self>, app: &mut A, core: &mut Core<'_, A>) {
-        let Self { input, me } = *self;
-        let ids = S::ids(app, &me).into_iter();
+        let Self {
+            input, me, gone, ..
+        } = *self;
+        let ids = S::ids(app, &me);
+        if ids.is_empty() {
+            if S::ONE {
+                core.report.missing::<S::T>(None, gone);
+            }
+            return;
+        }
         core.put_first::<Me>(
-            ids.map(|id| message::<A, S::T, Me>(id, input.clone(), None, me.clone())),
+            ids.into_iter()
+                .map(|id| message::<A, S::T, Me>(id, input.clone(), gone, me.clone())),
         );
     }
 
     fn describe(&self) -> String {
         format!(
-            "{} {:?} sending {} to every {}, before it was turned into messages",
-            short_name::<Me>(),
+            "{} {:?} sending {} to {}, before it was turned into messages",
+            Me::name(&self.me),
             self.me,
             <<S::T as HoldsMachine>::Machine as Machine>::input_name(&self.input),
             short_name::<S::T>()
@@ -113,9 +126,26 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         S: NeverMissing<A, Me>,
         A: Store<S::T>,
     {
-        self.items.push(Box::new(SendToEvery::<A, S, Me> {
+        self.items.push(Box::new(SendToWord::<A, S, Me> {
             input,
             me: self.me.clone(),
+            gone: None,
+            word: PhantomData,
+        }));
+    }
+
+    /// One input to a machine that may be missing: `out.send_maybe::<SameId<Call>>(input, gone)`.
+    /// `gone` says what happens when it is not there.
+    pub fn send_maybe<S>(&mut self, input: InputOf<S::T>, gone: Gone)
+    where
+        S: CanBeGone<A, Me>,
+        A: Store<S::T>,
+    {
+        self.items.push(Box::new(SendToWord::<A, S, Me> {
+            input,
+            me: self.me.clone(),
+            gone: Some(gone),
+            word: PhantomData,
         }));
     }
 
@@ -186,7 +216,7 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
                 if app.store_mut().edit(core.versions, &id, change) {
                     core.report.lists_mut::<T>().edited.push(id);
                 } else {
-                    core.report.missing::<T>(id, gone);
+                    core.report.missing::<T>(Some(id), Some(gone));
                 }
             },
         ));

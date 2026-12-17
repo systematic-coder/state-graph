@@ -41,6 +41,8 @@ where
     message = "the app struct `{Self}` has no `Machines<{T}>`: add a field for it"
 )]
 pub trait Store<T: HoldsMachine>: Sized {
+    /// Whether some `Unique<T>` names this type, so that a second machine of it is refused.
+    const ONLY_ONE: bool;
     fn store(&self) -> &Machines<T>;
     fn store_mut(&mut self) -> &mut Machines<T>;
 }

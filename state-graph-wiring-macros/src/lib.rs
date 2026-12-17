@@ -102,6 +102,8 @@ fn holds_machine_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         impl ::state_graph_wiring::HoldsMachine for #name {
             type Machine = #machine;
             type Id = #id;
+            const __DERIVE_ONLY_NAME: &'static str =
+                ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#name));
             fn __derive_only_locked(&self) -> &::state_graph_wiring::Locked<#machine> {
                 &self.#member
             }
@@ -160,8 +162,10 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             .map(|(name, argument)| (name.as_str(), *argument))
         {
             Some(("Machines", Some(machine))) => {
+                let index = machine_types.len();
                 stores.push(quote! {
                     impl ::state_graph_wiring::__private::Store<#machine> for #app {
+                        const ONLY_ONE: bool = <#app>::__DERIVE_ONLY_ONE[#index];
                         fn store(&self) -> &::state_graph_wiring::Machines<#machine> {
                             &self.#member
                         }
@@ -196,7 +200,52 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         return Err(errors);
     }
 
+    let count = machine_types.len();
+    let mut facts = Vec::new();
+    for (me_index, me) in machine_types.iter().enumerate() {
+        for (t_index, t) in machine_types.iter().enumerate() {
+            facts.push(quote! {
+                impl ::state_graph_wiring::__private::Facts<#app, #t> for #me {
+                    type Me = #me;
+                    type SameIdNeeded =
+                        ::state_graph_wiring::__private::Is<{ <#app>::__DERIVE_ONLY_PAIRS[#me_index][#t_index].same_id }>;
+                    fn id(id: &<#me as ::state_graph_wiring::HoldsMachine>::Id)
+                        -> &<#me as ::state_graph_wiring::HoldsMachine>::Id { id }
+                }
+                impl ::state_graph_wiring::__private::UniqueFact<#app, #t> for #me {
+                    type Needed =
+                        ::state_graph_wiring::__private::Is<{ <#app>::__DERIVE_ONLY_PAIRS[#me_index][#t_index].unique }>;
+                }
+            });
+        }
+        facts.push(quote! {
+            impl ::state_graph_wiring::__private::UniqueFact<#app, #me> for ::state_graph_wiring::Outside {
+                type Needed = ::state_graph_wiring::__private::Is<0>;
+            }
+            impl ::state_graph_wiring::__private::UniqueFact<#app, #me> for ::state_graph_wiring::Nothing {
+                type Needed = ::state_graph_wiring::__private::Is<0>;
+            }
+        });
+    }
+
     Ok(quote! {
+        impl #app {
+            #[doc(hidden)]
+            const __DERIVE_ONLY_NODES: [::state_graph_wiring::__private::Node; #count] = [
+                #(::state_graph_wiring::__private::Node {
+                    name: <#machine_types as ::state_graph_wiring::HoldsMachine>::__DERIVE_ONLY_NAME,
+                    needs: <<#machine_types as ::state_graph_wiring::Wired<#app>>::Needs
+                        as ::state_graph_wiring::__private::Read<#app, #machine_types>>::DEPS,
+                }),*
+            ];
+            #[doc(hidden)]
+            const __DERIVE_ONLY_PAIRS: [[::state_graph_wiring::__private::Pair; #count]; #count] =
+                ::state_graph_wiring::__private::pairs(&Self::__DERIVE_ONLY_NODES);
+            #[doc(hidden)]
+            const __DERIVE_ONLY_ONE: [bool; #count] =
+                ::state_graph_wiring::__private::only_one(&Self::__DERIVE_ONLY_NODES);
+        }
+        #(#facts)*
         impl ::state_graph_wiring::Wiring for #app {
             fn __derive_only_plan() -> ::state_graph_wiring::__private::Plan {
                 ::state_graph_wiring::__private::Plan::new()

@@ -8,6 +8,11 @@ struct Site {
 }
 
 impl Wired<Site> for Gate {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, id: &u32, out: &mut Outbox<Site, Self>, effect: gate::Effect) {
         match effect {

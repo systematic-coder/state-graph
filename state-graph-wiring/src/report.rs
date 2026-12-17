@@ -37,6 +37,7 @@ pub(crate) struct Lists<T: HoldsMachine> {
     pub(crate) gone: Vec<(Option<T::Id>, &'static dyn Code)>,
     pub(crate) moved: Vec<T::Id>,
     pub(crate) edited: Vec<T::Id>,
+    pub(crate) broken: Vec<Option<T::Id>>,
 }
 
 /// A type's lists with the type erased, so one report can hold the lists of every type.
@@ -55,6 +56,7 @@ impl<T: HoldsMachine> Default for Lists<T> {
             gone: Vec::new(),
             moved: Vec::new(),
             edited: Vec::new(),
+            broken: Vec::new(),
         }
     }
 }
@@ -83,6 +85,9 @@ impl<T: HoldsMachine> fmt::Debug for Lists<T> {
         if !self.edited.is_empty() {
             map.entry(&format_args!("edited"), &self.edited);
         }
+        if !self.broken.is_empty() {
+            map.entry(&format_args!("broken"), &self.broken);
+        }
         map.finish()
     }
 }
@@ -100,6 +105,7 @@ impl<T: HoldsMachine> List for Lists<T> {
             && self.gone.is_empty()
             && self.moved.is_empty()
             && self.edited.is_empty()
+            && self.broken.is_empty()
     }
 }
 
@@ -138,11 +144,24 @@ impl<A: Door> Report<A> {
         }
     }
 
-    pub(crate) fn missing<T: HoldsMachine>(&mut self, id: T::Id, gone: Gone) {
+    /// A message found no machine. `id` is `None` when the word means one machine and there is
+    /// none to name. Without a `Gone` the sender said it cannot be missing: it is `broken`.
+    pub(crate) fn missing<T: HoldsMachine>(&mut self, id: Option<T::Id>, gone: Option<Gone>) {
         match gone {
-            Gone::Ignore(why) => self.lists_mut::<T>().ignored.push((Some(id), why)),
-            Gone::Report(code) => self.lists_mut::<T>().gone.push((Some(id), code)),
+            Some(Gone::Ignore(why)) => self.lists_mut::<T>().ignored.push((id, why)),
+            Some(Gone::Report(code)) => self.lists_mut::<T>().gone.push((id, code)),
+            None => self.lists_mut::<T>().broken.push(id),
         }
+    }
+
+    /// A message to a machine of type `T` that was not there, though the sender said it cannot
+    /// be missing (`send`). `None` is a word for one machine that found none. This is rare and
+    /// not always a mistake in this library: a machine may be started while what it needs is
+    /// not there (a lease whose call was refused, say), and its effect can send before the
+    /// sweep at the end of the round ends it. Such a machine is in `removed` of the same
+    /// report. If every machine that could have sent it lives on, it is a bug here.
+    pub fn broken<T: Wired<A>>(&self) -> &[Option<T::Id>] {
+        self.lists::<T>().map_or(&[], |lists| &lists.broken)
     }
 
     /// The ids of machines of type `T` that went in (started or restored), in order.

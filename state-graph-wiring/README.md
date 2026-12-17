@@ -46,6 +46,11 @@ struct App {
 }
 
 impl Wired<App> for Held {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside; // an event from outside creates it
     fn on_effect(&self, _id: &SessionId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
         match effect {}
@@ -185,6 +190,11 @@ struct App {
 }
 
 impl Wired<App> for Order {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _id: &OrderId, out: &mut Outbox<App, Self>, effect: order::Effect) {
         match effect {
@@ -197,6 +207,11 @@ impl Wired<App> for Order {
 }
 
 impl Wired<App> for Parcel {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, _id: &ParcelId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
         match effect {}

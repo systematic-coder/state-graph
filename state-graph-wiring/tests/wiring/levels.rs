@@ -67,6 +67,11 @@ fn poke() -> toggle::Input {
 }
 
 impl Wired<Levels> for A {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, id: &u32, out: &mut Outbox<Levels, Self>, _: toggle::Effect) {
         out.emit(Seen::A(*id));
@@ -76,6 +81,11 @@ impl Wired<Levels> for A {
 }
 
 impl Wired<Levels> for B {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, id: &u32, out: &mut Outbox<Levels, Self>, _: toggle::Effect) {
         out.emit(Seen::B(*id));
@@ -84,6 +94,11 @@ impl Wired<Levels> for B {
 }
 
 impl Wired<Levels> for C {
+    type Needs = state_graph_wiring::Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
     type StartedBy = Outside;
     fn on_effect(&self, id: &u32, out: &mut Outbox<Levels, Self>, _: toggle::Effect) {
         out.emit(Seen::C(*id));
