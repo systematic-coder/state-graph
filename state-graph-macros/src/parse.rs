@@ -110,6 +110,9 @@ impl Parse for Table {
         let acyclic = flag(input, "acyclic")?;
         let reach_final = flag(input, "reach_final")?;
 
+        if at_word(input, "shared") {
+            return Err(input.error("`shared` goes after `inputs` and before `start`: move it up"));
+        }
         expect_word(input, "transitions")?;
         let body;
         braced!(body in input);
