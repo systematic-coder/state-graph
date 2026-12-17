@@ -272,6 +272,8 @@ pub struct App {
     pub status: Computed<StatusText>,
     pub open_count: Computed<OpenCount>,
     pub title_bytes: Computed<TitleBytes>,
+    pub view: ComputedEach<CallView>,
+    pub crowd: ComputedEach<Crowd>,
 }
 
 thread_local! {
@@ -279,6 +281,44 @@ thread_local! {
     pub static OPEN_COUNT_RUNS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
     /// How many times `TitleBytes` was worked out, in this test's thread.
     pub static TITLE_BYTES_RUNS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// How many times `CallView` was worked out, for any call, in this test's thread.
+    pub static CALL_VIEW_RUNS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// What a row of a list of calls shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    pub title: String,
+    pub open: bool,
+    pub asking_for_approval: bool,
+}
+
+/// One row for each call: its title, whether it is open, and whether its approval is there.
+pub struct CallView;
+impl ComputeEach<App> for CallView {
+    type Of = Call;
+    type Reads = (SameId<Call>, MayBeMissing<SameId<Approval>>);
+    type Out = View;
+    fn compute(_: &CallId, (call, approval): (&Call, Option<&Approval>)) -> View {
+        CALL_VIEW_RUNS.with(|runs| runs.set(runs.get() + 1));
+        View {
+            title: call.title.clone(),
+            open: call.is_open(),
+            asking_for_approval: approval.is_some(),
+        }
+    }
+}
+
+/// Whether the call is among more than three open ones, with whether there is a turn: it reads
+/// a value and the one turn.
+pub struct Crowd;
+impl ComputeEach<App> for Crowd {
+    type Of = Call;
+    type Reads = (Computed<OpenCount>, MayBeMissing<Unique<Turn>>);
+    type Out = (CallId, bool, bool);
+    fn compute(id: &CallId, (open, turn): (&usize, Option<&Turn>)) -> (CallId, bool, bool) {
+        (*id, *open > 3, turn.is_some())
+    }
 }
 
 /// How many calls are running or asking.

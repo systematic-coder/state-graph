@@ -1,8 +1,10 @@
-use crate::compute::{Compute, HasComputed, Values};
+use crate::compute::{
+    value_of, values_of, Compute, ComputeEach, HasComputed, HasComputedEach, Values,
+};
 use crate::limits::Caps;
 use crate::round::run;
 use crate::sweep::Plan;
-use crate::{Door, Outbox, Outside, Report};
+use crate::{Door, HoldsMachine, Outbox, Outside, Report};
 use alloc::string::String;
 use alloc::sync::Arc;
 
@@ -108,11 +110,8 @@ impl<A: Door> Program<A> {
     /// also when a limit stopped the call.
     fn refresh(&mut self, report: &mut Report<A>) {
         if report.changed_machines() {
-            self.plan.refresh_values(
-                &self.app,
-                &mut self.values,
-                Some(&mut report.computed_changed),
-            );
+            self.plan
+                .refresh_values(&self.app, &mut self.values, Some(report));
         }
     }
 
@@ -127,6 +126,25 @@ impl<A: Door> Program<A> {
             Some(out) => out,
             None => unreachable!("every value is worked out when the program is built"),
         }
+    }
+
+    /// The value of `C` for the machine with this id, as worked out at the end of the last call.
+    /// `None` only when there is no such machine.
+    pub fn value_of<C>(&self, id: &<C::Of as HoldsMachine>::Id) -> Option<&C::Out>
+    where
+        C: ComputeEach<A>,
+        A: HasComputedEach<C>,
+    {
+        value_of::<A, C>(&self.values, id)
+    }
+
+    /// The values of `C` of every machine, in id order.
+    pub fn values_of<C>(&self) -> impl Iterator<Item = (&<C::Of as HoldsMachine>::Id, &C::Out)>
+    where
+        C: ComputeEach<A>,
+        A: HasComputedEach<C>,
+    {
+        values_of::<A, C>(&self.values)
     }
 
     /// How many times one machine may send one kind of input to one machine in one round

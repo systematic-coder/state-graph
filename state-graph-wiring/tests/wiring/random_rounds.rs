@@ -9,7 +9,7 @@
 use crate::support::*;
 use state_graph_wiring::__private::Moment;
 use state_graph_wiring::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A small seeded generator, so a failing seed can be run again.
 struct Xorshift(u64);
@@ -210,6 +210,42 @@ fn held_values(program: &Program<App>) -> [(&'static str, String); 5] {
     ]
 }
 
+type Rows = BTreeMap<CallId, View>;
+type Crowds = BTreeMap<CallId, (CallId, bool, bool)>;
+
+/// The value of each call, worked out again by a plain loop over the machines.
+fn model_rows(app: &App) -> (Rows, Crowds) {
+    let open = app.calls.iter().filter(|(_, call)| call.is_open()).count();
+    let turn = app.turns.iter().next().is_some();
+    let mut rows = Rows::new();
+    let mut crowds = Crowds::new();
+    for (id, call) in app.calls.iter() {
+        rows.insert(
+            *id,
+            View {
+                title: call.title.clone(),
+                open: call.is_open(),
+                asking_for_approval: app.approvals.iter().any(|(approval, _)| approval == id),
+            },
+        );
+        crowds.insert(*id, (*id, open > 3, turn));
+    }
+    (rows, crowds)
+}
+
+/// The ids a plain loop says changed: the calls added in the call that are still there, and
+/// those whose value is not what it was.
+fn model_changed<V: PartialEq>(
+    before: &BTreeMap<CallId, V>,
+    now: &BTreeMap<CallId, V>,
+    added: &[CallId],
+) -> Vec<CallId> {
+    now.iter()
+        .filter(|(id, value)| before.get(id) != Some(value) || added.contains(id))
+        .map(|(id, _)| *id)
+        .collect()
+}
+
 fn run_seed(seed: u64) -> Result<(), String> {
     let mut random = Xorshift(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut program = Program::<App>::new();
@@ -219,6 +255,7 @@ fn run_seed(seed: u64) -> Result<(), String> {
         program.cap_steps(random.below(6) as usize);
     }
     let mut values_before = model_values(program.app());
+    let (mut rows_before, mut crowds_before) = model_rows(program.app());
     for step in 0..300 {
         let event = some_event(&mut random, 0);
         let mut snapshot: Option<App> = None;
@@ -298,6 +335,34 @@ fn run_seed(seed: u64) -> Result<(), String> {
             ));
         }
         values_before = values_now;
+        let (rows, crowds) = model_rows(program.app());
+        let held_rows: Rows = program
+            .values_of::<CallView>()
+            .map(|(id, row)| (*id, row.clone()))
+            .collect();
+        let held_crowds: Crowds = program
+            .values_of::<Crowd>()
+            .map(|(id, row)| (*id, *row))
+            .collect();
+        if held_rows != rows || held_crowds != crowds {
+            return Err(format!(
+                "step {step} {event:?}: the program holds rows {held_rows:?} and {held_crowds:?}, a loop over the machines gives {rows:?} and {crowds:?}"
+            ));
+        }
+        let added = report.added::<Call>();
+        let rows_changed = model_changed(&rows_before, &rows, added);
+        let crowds_changed = model_changed(&crowds_before, &crowds, added);
+        if report.each_changed::<CallView>() != rows_changed
+            || report.each_changed::<Crowd>() != crowds_changed
+        {
+            return Err(format!(
+                "step {step} {event:?}: the report lists {:?} and {:?} as changed rows, they are {rows_changed:?} and {crowds_changed:?}",
+                report.each_changed::<CallView>(),
+                report.each_changed::<Crowd>()
+            ));
+        }
+        rows_before = rows;
+        crowds_before = crowds;
         if !limited
             && (!report.broken::<Approval>().is_empty() || !report.broken::<Call>().is_empty())
         {

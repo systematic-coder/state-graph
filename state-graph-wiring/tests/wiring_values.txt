@@ -20,4 +20,9 @@ values
   worked out in this order: StatusText, OpenCount, TitleBytes, Headline, Idle
   (a value comes after the values it reads; once at the end of a call that changed a machine)
 
+values of each machine
+  CallView   of Call   reads (SameId<Call>, MayBeMissing<SameId<Approval>>)
+  Crowd      of Call   reads (Computed<OpenCount>, MayBeMissing<Unique<Turn>>)
+  (worked out after the values above, for each machine that is there)
+
 not shown: whether a machine goes on living (`lives_while`), what is sent to whom, what a door function edits, what `compute` works out, and the bodies of functions.

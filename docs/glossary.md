@@ -65,6 +65,14 @@ Words used in the code, the README and the diagrams.
   `program.value::<It>()`. It is worked out again from scratch once at the end of each call that
   added, moved, edited or removed a machine, and once when the program is built; nothing is
   remembered about what it read. `compute` must read nothing outside `Reads`.
+- **Value of each machine** (`ComputeEach`, field `ComputedEach<C>`, `program.value_of::<C>(&id)`,
+  `program.values_of::<C>()`): one output for each machine of one type, such as the row of a
+  list. Worked out again in full for every machine, at the same time as the whole-app values
+  and after them. Its `compute` gets the machine's id and what `Reads` names, which may include
+  `SameId<Of>`.
+- **each_changed**: `report.each_changed::<C>()`, the ids of machines whose value of `C` is new
+  or differs from the one at the start of the call, and that are still there, in id order. A
+  machine added in the call is always listed.
 - **Reads**: what a value looks at: `Every<T>`, `MayBeMissing<Unique<T>>`, `Computed<Other>`,
   or two to four of them in a tuple.
 - **MayBeMissing**: written around a reader in `Reads` that may find nothing (`Unique`); the

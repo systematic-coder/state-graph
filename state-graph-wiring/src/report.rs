@@ -1,5 +1,5 @@
 use crate::limits::short_name;
-use crate::{Code, Door, Gone, HoldsMachine, Wired};
+use crate::{Code, ComputeEach, Door, Gone, HoldsMachine, Wired};
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -35,6 +35,30 @@ pub struct Report<A: Door> {
     /// worked out in a call that added, moved, edited and removed nothing.
     pub computed_changed: Vec<&'static str>,
     lists: Vec<(TypeId, Box<dyn List>)>,
+    /// The machines whose value of one `ComputeEach` changed, by the type of the value.
+    each: Vec<(TypeId, Box<dyn EachChanged>)>,
+}
+
+/// The ids of machines whose value of one `ComputeEach` changed, with the type erased.
+trait EachChanged: Any + Send + fmt::Debug {
+    fn name(&self) -> &'static str;
+}
+
+struct Changed<I> {
+    name: &'static str,
+    ids: Vec<I>,
+}
+
+impl<I: fmt::Debug> fmt::Debug for Changed<I> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.ids.fmt(f)
+    }
+}
+
+impl<I: fmt::Debug + Send + 'static> EachChanged for Changed<I> {
+    fn name(&self) -> &'static str {
+        self.name
+    }
 }
 
 /// What happened to the machines of one type.
@@ -145,6 +169,7 @@ impl<A: Door> Report<A> {
             not_run: Vec::new(),
             computed_changed: Vec::new(),
             lists: Vec::new(),
+            each: Vec::new(),
         }
     }
 
@@ -196,6 +221,35 @@ impl<A: Door> Report<A> {
     /// send, which is no bug either: the send ran before the start.
     pub fn broken<T: Wired<A>>(&self) -> &[Option<T::Id>] {
         self.lists::<T>().map_or(&[], |lists| &lists.broken)
+    }
+
+    /// The ids of the machines whose value of `C` (`ComputeEach`) is new or differs from the one
+    /// at the start of the call, and that are still there, in id order. A machine added in this
+    /// call is listed even when its id was used before and the value came out the same. A
+    /// machine that went away is in `removed` and has no value.
+    pub fn each_changed<C: ComputeEach<A>>(&self) -> &[<C::Of as HoldsMachine>::Id] {
+        let wanted = TypeId::of::<C>();
+        let Some((_, list)) = self.each.iter().find(|(id, _)| *id == wanted) else {
+            return &[];
+        };
+        let any: &dyn Any = &**list;
+        any.downcast_ref::<Changed<<C::Of as HoldsMachine>::Id>>()
+            .map_or(&[], |changed| &changed.ids)
+    }
+
+    pub(crate) fn keep_each_changed<C: ComputeEach<A>>(
+        &mut self,
+        ids: Vec<<C::Of as HoldsMachine>::Id>,
+    ) {
+        if !ids.is_empty() {
+            self.each.push((
+                TypeId::of::<C>(),
+                Box::new(Changed {
+                    name: short_name::<C>(),
+                    ids,
+                }),
+            ));
+        }
     }
 
     /// The ids of machines of type `T` that ended in this call, in the order they were removed:
@@ -268,6 +322,9 @@ where
             if !list.is_empty() {
                 report.field(list.name(), list);
             }
+        }
+        for (_, changed) in &self.each {
+            report.field(changed.name(), changed);
         }
         report.finish()
     }

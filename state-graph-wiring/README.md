@@ -1023,12 +1023,171 @@ assert_eq!(copy.value::<OpenCount>(), &0);
 assert_eq!(program.value::<OpenCount>(), &1);
 ```
 
+## A value for each machine
+
+A list on a screen has one row for each call. A value for each machine is that row: one
+`Out` for each machine of one type, kept by the program. A person writes a struct with
+`impl ComputeEach<App>` (`type Of` is the machine type, `Reads`, `Out`, and
+`compute(id, reads)`), a field `ComputedEach<ThatStruct>` in the app struct, and asks
+`program.value_of::<ThatStruct>(&id)` for one row (`None` only when that machine is not
+there) or `program.values_of::<ThatStruct>()` for all rows in id order.
+
+- `Reads` is what the whole-app values may read (`Every<T>`, `MayBeMissing<Unique<T>>`,
+  `Computed<Other>`, tuples), and also `SameId<Of>` bare, since that machine is always there
+  while its row is worked out, and `MayBeMissing<SameId<Other>>` for the machine of another
+  type with the same id. `Parent` does not build, and neither does reading another value for
+  each machine; each error says what to write instead. A whole-app value cannot read
+  `SameId`: it has no id.
+- Rows are worked out like the whole-app values: again in full, never patched, once at the end
+  of each call that added, moved, edited or removed a machine, and once when the program is
+  built, after all whole-app values. A call that changed nothing works out nothing.
+  `compute` must read nothing but its arguments, and its output must be small, since it is
+  kept, compared and cloned.
+- `report.each_changed::<ThatStruct>()` lists the ids of machines that were added in the call,
+  or whose row differs between the start and the end of the call, and that are still there, in
+  id order. A row that changed and changed back is not listed. A machine whose id was used
+  again in the same call has a fresh row and is listed. A machine that went away is in
+  `report.removed::<Of>()` and has no row.
+- The cost is one `compute` for every machine of the type, for every call that changed
+  anything, so a list of a thousand machines works a thousand rows out for each event, even
+  when one row changed. With 1,000 calls, each row holding the call's title and whether its
+  approval is there, a release build took about 0.4 milliseconds per event that edits one
+  title when titles are 8 characters long, and about 0.6 milliseconds when they are 2,000
+  characters long, against 2 microseconds for an event that changes nothing. The work grows
+  with the number of machines and the size of `Out`: keep `Out` small (an id, a flag, a short
+  text), and keep what is large in the machine.
+
+A screen that draws a list draws again only the rows in `each_changed` and erases those in
+`removed`:
+
+```rust
+use state_graph::NoShared;
+use state_graph_wiring::*;
+
+mod call {
+    state_graph::machine! {
+        name: Call;
+        refusals: "app.call";
+        derive: Debug, Clone, PartialEq;
+        states { Running, Finished }
+        inputs { Finish }
+        start: Running;
+        final: [Finished];
+        transitions {
+            Running + Finish => Finished;
+            Finished + Finish => unchanged("already finished");
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct CallId(u32);
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = CallId)]
+struct Call {
+    machine: Locked<call::Call>,
+    title: String,
+}
+
+#[derive(Default, Clone, Wiring)]
+struct App {
+    calls: Machines<Call>,
+    rows: ComputedEach<Row>,
+}
+
+// what one row of the list shows
+struct Row;
+impl ComputeEach<App> for Row {
+    type Of = Call;
+    type Reads = SameId<Call>;
+    type Out = String;
+    fn compute(id: &CallId, call: &Call) -> String {
+        let done = matches!(call.machine.get().state(), call::State::Finished(_));
+        format!("{}: {}{}", id.0, call.title, if done { " (done)" } else { "" })
+    }
+}
+
+impl Wired<App> for Call {
+    type Needs = Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+    type StartedBy = Outside;
+    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+enum Event {
+    Start(CallId, String),
+    Retitle(CallId, String),
+    Finish(CallId),
+}
+
+impl Door for App {
+    type Event = Event;
+    type Out = ();
+    fn door(out: &mut Outbox<App, Outside>, event: Event) {
+        match event {
+            Event::Start(id, title) => out.spawn::<Call>(
+                id,
+                call::State::Running(call::Running),
+                NoShared,
+                move |machine| Call { machine, title },
+            ),
+            Event::Retitle(id, title) => {
+                out.edit::<Call>(id, Gone::Ignore("no such call"), move |call| {
+                    call.title = title
+                })
+            }
+            Event::Finish(id) => out.send_to::<Call>(
+                id,
+                call::Input::Finish(call::Finish),
+                Gone::Ignore("no such call"),
+            ),
+        }
+    }
+}
+
+// the screen: the rows it shows, by id
+let mut screen = std::collections::BTreeMap::new();
+let mut program = Program::<App>::new();
+
+let mut show = |program: &mut Program<App>, event: Event| -> usize {
+    let report = program.send(event);
+    let mut drawn = 0;
+    for id in report.each_changed::<Row>() {
+        if let Some(row) = program.value_of::<Row>(id) {
+            screen.insert(*id, row.clone());
+            drawn += 1;
+        }
+    }
+    for id in report.removed::<Call>() {
+        screen.remove(id);
+    }
+    drawn
+};
+
+assert_eq!(show(&mut program, Event::Start(CallId(1), "one".into())), 1);
+assert_eq!(show(&mut program, Event::Start(CallId(2), "two".into())), 1);
+// one row changed, so one row is drawn again
+assert_eq!(show(&mut program, Event::Retitle(CallId(2), "second".into())), 1);
+assert_eq!(show(&mut program, Event::Finish(CallId(1))), 1);
+// nothing changed, so nothing is drawn
+assert_eq!(show(&mut program, Event::Finish(CallId(1))), 0);
+assert_eq!(screen[&CallId(1)], "1: one (done)");
+assert_eq!(screen[&CallId(2)], "2: second");
+assert_eq!(program.values_of::<Row>().count(), 2);
+```
+
 ## A picture of the wiring, kept in a file
 
 `Program::<App>::picture().text()` is a text made from the types alone: for each machine its
 id type, what starts it, its `Needs` as written, and `may outlive: "why"` where it says so,
 then the order the sweep removes machine types in. An app that has values gets a block for
-them too, with what each one reads and the order they are worked out in. Nothing runs and nothing is written by the
+them too, with what each one reads and the order they are worked out in, and a block for the
+values of each machine with the machine type (`of Call`) and what they read. Nothing runs and nothing is written by the
 crate. A project keeps the text in a committed file with `assert_file_current` from
 `state-graph-diagram` (a dev-dependency): a missing or changed file is rewritten and the test
 fails once, and the next run passes. Commit the file and read its diff, since a forgotten

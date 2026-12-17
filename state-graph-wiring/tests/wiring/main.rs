@@ -2,6 +2,7 @@
 //! is dead code.
 mod cascade;
 mod computed;
+mod computed_each;
 mod cost;
 mod cross_crate;
 mod errors;

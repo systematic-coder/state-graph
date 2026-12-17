@@ -62,7 +62,51 @@ const NOT_SHOWN: &str = "not shown: whether a machine goes on living (`lives_whi
 /// The same, for an app that has values.
 const NOT_SHOWN_WITH_VALUES: &str = "not shown: whether a machine goes on living (`lives_while`), what is sent to whom, what a door function edits, what `compute` works out, and the bodies of functions.";
 
+/// What a value reads, as written.
+fn reads(words: &[ReadWord]) -> String {
+    let parts: Vec<String> = words
+        .iter()
+        .map(|read| {
+            let name = last(read.full);
+            if read.maybe {
+                format!("MayBeMissing<{}<{name}>>", read.word)
+            } else {
+                format!("{}<{name}>", read.word)
+            }
+        })
+        .collect();
+    match parts.as_slice() {
+        [one] => one.clone(),
+        many => format!("({})", many.join(", ")),
+    }
+}
+
 impl<A: Door> Picture<A> {
+    /// The values of each machine: the machine type and what they read.
+    fn each_block(&self, each: &[(&'static str, &'static str, Vec<ReadWord>)]) -> String {
+        let width = each
+            .iter()
+            .map(|(name, _, _)| last(name).chars().count())
+            .max()
+            .unwrap_or(0);
+        let of_width = each
+            .iter()
+            .map(|(_, of, _)| last(of).chars().count())
+            .max()
+            .unwrap_or(0);
+        let mut out = String::from("values of each machine\n");
+        for (name, of, words) in each {
+            out.push_str(&format!(
+                "  {:<width$}   of {:<of_width$}   reads {}\n",
+                last(name),
+                last(of),
+                reads(words)
+            ));
+        }
+        out.push_str("  (worked out after the values above, for each machine that is there)\n\n");
+        out
+    }
+
     /// What each value reads, and the order they are worked out in.
     fn values_block(&self, values: &[(&'static str, Vec<ReadWord>)]) -> String {
         let width = values
@@ -72,22 +116,11 @@ impl<A: Door> Picture<A> {
             .unwrap_or(0);
         let mut out = String::from("values\n");
         for (name, words) in values {
-            let parts: Vec<String> = words
-                .iter()
-                .map(|read| {
-                    let name = last(read.full);
-                    if read.maybe {
-                        format!("MayBeMissing<{}<{name}>>", read.word)
-                    } else {
-                        format!("{}<{name}>", read.word)
-                    }
-                })
-                .collect();
-            let reads = match parts.as_slice() {
-                [one] => one.clone(),
-                many => format!("({})", many.join(", ")),
-            };
-            out.push_str(&format!("  {:<width$}   reads {reads}\n", last(name)));
+            out.push_str(&format!(
+                "  {:<width$}   reads {}\n",
+                last(name),
+                reads(words)
+            ));
         }
         let order: Vec<&str> = self
             .plan
@@ -177,7 +210,11 @@ impl<A: Door> Picture<A> {
         if !values.is_empty() {
             out.push_str(&self.values_block(&values));
         }
-        out.push_str(if values.is_empty() {
+        let each = self.plan.describe_each();
+        if !each.is_empty() {
+            out.push_str(&self.each_block(&each));
+        }
+        out.push_str(if values.is_empty() && each.is_empty() {
             NOT_SHOWN
         } else {
             NOT_SHOWN_WITH_VALUES

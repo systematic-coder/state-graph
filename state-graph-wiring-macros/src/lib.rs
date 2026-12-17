@@ -152,6 +152,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut stores = Vec::new();
     let mut machine_types = Vec::new();
     let mut computed_types: Vec<&Type> = Vec::new();
+    let mut each_types: Vec<&Type> = Vec::new();
     for (index, field) in data.fields.iter().enumerate() {
         let member = match &field.ident {
             Some(ident) => Member::Named(ident.clone()),
@@ -180,6 +181,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 machine_types.push(machine);
             }
             Some(("Computed", Some(value))) => computed_types.push(value),
+            Some(("ComputedEach", Some(value))) => each_types.push(value),
             Some(("Computed" | "ComputedEach" | "When", _)) => {}
             _ => {
                 let label = field
@@ -283,6 +285,9 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         })
         .collect();
     let value_count = computed_types.len();
+    let each_count = each_types.len();
+    let all_value_count = value_count + each_count;
+    let each_indexes: Vec<usize> = (value_count..all_value_count).collect();
     let value_indexes: Vec<usize> = (0..value_count).collect();
     let value_names: Vec<String> = computed_types
         .iter()
@@ -351,7 +356,16 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             #[doc(hidden)]
             const __DERIVE_ONLY_VALUE_READS: [::state_graph_wiring::__private::Deps; #value_count] = [
                 #(<<#computed_types as ::state_graph_wiring::Compute<#app>>::Reads
-                    as ::state_graph_wiring::__private::ValueRead<#app>>::DEPS),*
+                    as ::state_graph_wiring::__private::ValueRead<#app, ::state_graph_wiring::Outside>>::DEPS),*
+            ];
+            #[doc(hidden)]
+            const __DERIVE_ONLY_READS: [::state_graph_wiring::__private::Deps; #all_value_count] = [
+                #(Self::__DERIVE_ONLY_VALUE_READS[#value_indexes],)*
+                #(<<#each_types as ::state_graph_wiring::ComputeEach<#app>>::Reads
+                    as ::state_graph_wiring::__private::ValueRead<
+                        #app,
+                        <#each_types as ::state_graph_wiring::ComputeEach<#app>>::Of,
+                    >>::DEPS,)*
             ];
             #[doc(hidden)]
             const __DERIVE_ONLY_VALUES: [::state_graph_wiring::__private::Node; #value_count] = [
@@ -396,7 +410,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             const __DERIVE_ONLY_ONE: [bool; #count] =
                 ::state_graph_wiring::__private::only_one(
                     &Self::__DERIVE_ONLY_NODES,
-                    &Self::__DERIVE_ONLY_VALUE_READS,
+                    &Self::__DERIVE_ONLY_READS,
                 );
         }
         // evaluated by every build, so a mistake in the needs fails even under `cargo check`,
@@ -434,6 +448,11 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 const AT: usize = #value_indexes;
             }
         )*
+        #(
+            impl ::state_graph_wiring::__private::HasComputedEach<#each_types> for #app {
+                const AT: usize = #each_indexes;
+            }
+        )*
         #(#facts)*
         impl ::state_graph_wiring::Wiring for #app {
             fn __derive_only_plan() -> ::state_graph_wiring::__private::Plan<Self>
@@ -443,6 +462,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 ::state_graph_wiring::__private::Plan::new()
                     #(.machine::<#machine_types>(<#app>::__DERIVE_ONLY_LEVELS[#level_indexes]))*
                     #(.value::<#computed_types>(<#app>::__DERIVE_ONLY_VALUE_LEVELS[#value_indexes]))*
+                    #(.each_value::<#each_types>())*
             }
         }
         #(#stores)*

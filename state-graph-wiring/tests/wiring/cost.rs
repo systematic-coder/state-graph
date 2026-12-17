@@ -71,6 +71,50 @@ fn a_call_that_changes_no_machine_costs_no_value() {
     assert_eq!(title_bytes_runs() - bytes, 0);
 }
 
+fn view_runs() -> usize {
+    CALL_VIEW_RUNS.with(Cell::get)
+}
+
+#[test]
+fn an_edit_among_a_thousand_calls_works_each_row_out_once_and_lists_one() {
+    let mut program = a_thousand_calls();
+    assert_eq!(program.values_of::<CallView>().count(), 1_000);
+    let before = view_runs();
+    let report = program.send(Event::Title(CallId(500), "new".into()));
+    assert_eq!(view_runs() - before, 1_000);
+    assert_eq!(report.each_changed::<CallView>(), [CallId(500)]);
+}
+
+#[test]
+fn a_thousand_streamed_pieces_work_a_thousand_rows_out_each_and_list_one() {
+    let mut program = a_thousand_calls();
+    let before = view_runs();
+    let mut text = String::new();
+    for piece in 0..1_000 {
+        text.push('x');
+        let report = program.send(Event::Title(CallId(7), text.clone()));
+        assert_eq!(
+            report.each_changed::<CallView>(),
+            [CallId(7)],
+            "piece {piece}"
+        );
+    }
+    assert_eq!(view_runs() - before, 1_000 * 1_000);
+    let row = program.value_of::<CallView>(&CallId(7));
+    assert_eq!(row.map(|row| row.title.len()), Some(1_000));
+}
+
+#[test]
+fn a_call_that_changes_no_machine_works_no_row_out() {
+    let mut program = a_thousand_calls();
+    let before = view_runs();
+    for _ in 0..1_000 {
+        let report = program.send(Event::Grant(CallId(3)));
+        assert!(report.each_changed::<CallView>().is_empty());
+    }
+    assert_eq!(view_runs() - before, 0);
+}
+
 /// Time per event with a thousand machines, by hand: `cargo test --release -- --ignored
 /// --nocapture time_per_event`.
 #[test]
@@ -92,4 +136,38 @@ fn time_per_event() {
     }
     let none = started.elapsed();
     println!("10,000 events that change nothing, no value worked out: {none:?}");
+}
+
+/// Time per event of the rows of a list of a thousand calls, with short titles and with titles
+/// of two thousand characters: `cargo test --release -- --ignored --nocapture
+/// time_per_event_with_rows`.
+#[test]
+#[ignore = "a timing, read by hand"]
+fn time_per_event_with_rows() {
+    for (length, label) in [
+        (8, "titles of 8 characters"),
+        (2_000, "titles of 2,000 characters"),
+    ] {
+        let mut program = a_thousand_calls();
+        for id in 1..=1_000 {
+            let _ = program.send(Event::Title(CallId(id), "y".repeat(length)));
+        }
+        let (one, other) = ("a".repeat(length), "b".repeat(length));
+        let started = std::time::Instant::now();
+        for at in 0..2_000 {
+            let title = if at % 2 == 0 { &one } else { &other };
+            let _ = program.send(Event::Title(CallId(7), title.clone()));
+        }
+        let changes = started.elapsed();
+        let started = std::time::Instant::now();
+        for _ in 0..2_000 {
+            let _ = program.send(Event::Title(CallId(99_999), one.clone()));
+        }
+        let nothing = started.elapsed();
+        println!(
+            "{label}: {:?} per event that edits a title, {:?} per event that changes nothing",
+            changes / 2_000,
+            nothing / 2_000
+        );
+    }
 }

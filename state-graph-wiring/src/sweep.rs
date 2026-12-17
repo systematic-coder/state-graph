@@ -2,14 +2,18 @@
 //! needs or own state were touched whether it still lives, marks those that do not, and removes
 //! them in a fixed order. This file owns the marking and the order of removal; `round.rs` only
 //! decides when it runs.
-use crate::compute::{refresh, Compute, HasComputed, ReadWord, ValueRead, Values};
+use crate::compute::{
+    refresh, refresh_each, Compute, ComputeEach, HasComputed, HasComputedEach, ReadWord, ValueRead,
+    Values,
+};
 use crate::machines::Touch;
 use crate::picture::{describe, Described};
 use crate::private::Store;
 use crate::read::{Ctx, Read, Wake};
+use crate::report::Report;
 use crate::round::Core;
 use crate::which::Ender;
-use crate::{Door, Nothing, Outbox, Wired};
+use crate::{Door, Nothing, Outbox, Outside, Wired};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -37,6 +41,16 @@ struct ValueOps<A: Door> {
     reads: fn(&mut Vec<ReadWord>),
 }
 
+/// What the plan does with the values of one `ComputeEach`.
+struct EachOps<A: Door> {
+    name: fn() -> &'static str,
+    /// The name of the machine type it is for.
+    of: fn() -> &'static str,
+    /// Works the values out again and puts the ids that changed in the report.
+    refresh: fn(&A, &mut Values, &mut Report<A>),
+    reads: fn(&mut Vec<ReadWord>),
+}
+
 /// How far each machine type has looked in the log of each machine type during a round: the
 /// place of reader `r` in the log of type `t` is `at[r * n + t]`, both by position in the app.
 /// One flat list, so a round allocates once however many types the app has.
@@ -52,6 +66,8 @@ pub struct Plan<A: Door> {
     values: Vec<ValueOps<A>>,
     /// Positions in `values`, lowest level first: the order values are worked out in.
     value_order: Vec<usize>,
+    /// The values of each machine, in field order. They are worked out after the others.
+    each: Vec<EachOps<A>>,
 }
 
 impl<A: Door> Default for Plan<A> {
@@ -66,6 +82,7 @@ impl<A: Door> Plan<A> {
             types: Vec::new(),
             values: Vec::new(),
             value_order: Vec::new(),
+            each: Vec::new(),
         }
     }
 
@@ -97,7 +114,7 @@ impl<A: Door> Plan<A> {
             level,
             name: crate::limits::short_name::<C>,
             refresh: refresh::<A, C>,
-            reads: <C::Reads as ValueRead<A>>::words,
+            reads: <C::Reads as ValueRead<A, Outside>>::words,
         });
         let mut order: Vec<usize> = (0..self.values.len()).collect();
         order.sort_by_key(|&at| self.values[at].level);
@@ -105,25 +122,50 @@ impl<A: Door> Plan<A> {
         self
     }
 
-    /// The values the program holds, none worked out yet.
-    pub(crate) fn empty_values(&self) -> Values {
-        Values::with_len(self.values.len())
+    /// Adds the next `ComputedEach` field's values.
+    #[must_use]
+    pub fn each_value<C: ComputeEach<A>>(mut self) -> Self
+    where
+        A: HasComputedEach<C> + Store<C::Of>,
+    {
+        self.each.push(EachOps {
+            name: crate::limits::short_name::<C>,
+            of: crate::limits::short_name::<C::Of>,
+            refresh: |app, values, report| {
+                let mut changed = Vec::new();
+                refresh_each::<A, C>(app, values, report.added::<C::Of>(), &mut changed);
+                report.keep_each_changed::<C>(changed);
+            },
+            reads: <C::Reads as ValueRead<A, C::Of>>::words,
+        });
+        self
     }
 
-    /// Works every value out again, each after the values it reads, and appends the name of
-    /// each whose output changed to `changed`.
+    /// The values the program holds, none worked out yet.
+    pub(crate) fn empty_values(&self) -> Values {
+        Values::with_len(self.values.len() + self.each.len())
+    }
+
+    /// Works every value out again, each after the values it reads, and the values of each
+    /// machine after them all. What changed goes into `report`, when there is one.
     pub(crate) fn refresh_values(
         &self,
         app: &A,
         values: &mut Values,
-        mut changed: Option<&mut Vec<&'static str>>,
+        mut report: Option<&mut Report<A>>,
     ) {
         for &at in &self.value_order {
             let ops = &self.values[at];
             if (ops.refresh)(app, values) {
-                if let Some(changed) = changed.as_mut() {
-                    changed.push((ops.name)());
+                if let Some(report) = report.as_mut() {
+                    report.computed_changed.push((ops.name)());
                 }
+            }
+        }
+        for ops in &self.each {
+            match report.as_mut() {
+                Some(report) => (ops.refresh)(app, values, report),
+                None => (ops.refresh)(app, values, &mut Report::new()),
             }
         }
     }
@@ -131,6 +173,18 @@ impl<A: Door> Plan<A> {
     /// The positions of the values in `describe_values`, in the order they are worked out.
     pub(crate) fn value_order(&self) -> &[usize] {
         &self.value_order
+    }
+
+    /// What the values of each machine read: the value, the machine type, and the words.
+    pub(crate) fn describe_each(&self) -> Vec<(&'static str, &'static str, Vec<ReadWord>)> {
+        self.each
+            .iter()
+            .map(|ops| {
+                let mut words = Vec::new();
+                (ops.reads)(&mut words);
+                ((ops.name)(), (ops.of)(), words)
+            })
+            .collect()
     }
 
     /// What the values read, by name, in field order.

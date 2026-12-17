@@ -1,0 +1,61 @@
+error[E0277]: `state_graph_wiring::SameId<Annex>` cannot stand in `Reads`
+  --> tests/errors/57_each_bare_same_id_of_another_type.rs:66:19
+   |
+66 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ `Reads` is `Every<..>`, `MayBeMissing<Unique<..>>`, `Computed<..>`, or two to four of them in a tuple; a value of each machine can also read `SameId<..>` of its own type, and `MayBeMissing<SameId<..>>`
+   |
+   = help: the trait `state_graph_wiring::__private::ValueRead<App, Hall>` is not implemented for `state_graph_wiring::SameId<Annex>`
+help: `state_graph_wiring::SameId<T>` implements trait `state_graph_wiring::__private::ValueRead<A, Me>`
+  --> src/compute.rs
+   |
+   |   impl<A: Store<T>, T: HoldsMachine> ValueRead<A, T> for SameId<T> {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `state_graph_wiring::__private::ValueRead<A, T>`
+...
+   | / impl<A, T: 'static> ValueRead<A, Outside> for SameId<T>
+   | | where
+   | |     (): NoSameIdHere<Self>,
+   | |___________________________^ `state_graph_wiring::__private::ValueRead<A, state_graph_wiring::Outside>`
+   = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `state_graph_wiring::SameId<Annex>` cannot stand in `Reads`
+  --> tests/errors/57_each_bare_same_id_of_another_type.rs:76:18
+   |
+76 |     type Reads = SameId<Annex>;
+   |                  ^^^^^^^^^^^^^ `Reads` is `Every<..>`, `MayBeMissing<Unique<..>>`, `Computed<..>`, or two to four of them in a tuple; a value of each machine can also read `SameId<..>` of its own type, and `MayBeMissing<SameId<..>>`
+   |
+   = help: the trait `state_graph_wiring::__private::ValueRead<App, Hall>` is not implemented for `state_graph_wiring::SameId<Annex>`
+help: `state_graph_wiring::SameId<T>` implements trait `state_graph_wiring::__private::ValueRead<A, Me>`
+  --> src/compute.rs
+   |
+   |   impl<A: Store<T>, T: HoldsMachine> ValueRead<A, T> for SameId<T> {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `state_graph_wiring::__private::ValueRead<A, T>`
+...
+   | / impl<A, T: 'static> ValueRead<A, Outside> for SameId<T>
+   | | where
+   | |     (): NoSameIdHere<Self>,
+   | |___________________________^ `state_graph_wiring::__private::ValueRead<A, state_graph_wiring::Outside>`
+note: required by a bound in `state_graph_wiring::ComputeEach::Reads`
+  --> src/compute.rs
+   |
+   | pub trait ComputeEach<A: Door>: 'static {
+...
+   |     type Reads: ValueRead<A, Self::Of>;
+   |                 ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `ComputeEach::Reads`
+
+error[E0277]: `state_graph_wiring::SameId<Annex>` cannot stand in `Reads`
+  --> tests/errors/57_each_bare_same_id_of_another_type.rs:78:5
+   |
+78 |     fn compute(_: &HallId, _: &Annex) -> usize {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Reads` is `Every<..>`, `MayBeMissing<Unique<..>>`, `Computed<..>`, or two to four of them in a tuple; a value of each machine can also read `SameId<..>` of its own type, and `MayBeMissing<SameId<..>>`
+   |
+   = help: the trait `state_graph_wiring::__private::ValueRead<App, Hall>` is not implemented for `state_graph_wiring::SameId<Annex>`
+help: `state_graph_wiring::SameId<T>` implements trait `state_graph_wiring::__private::ValueRead<A, Me>`
+  --> src/compute.rs
+   |
+   |   impl<A: Store<T>, T: HoldsMachine> ValueRead<A, T> for SameId<T> {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `state_graph_wiring::__private::ValueRead<A, T>`
+...
+   | / impl<A, T: 'static> ValueRead<A, Outside> for SameId<T>
+   | | where
+   | |     (): NoSameIdHere<Self>,
+   | |___________________________^ `state_graph_wiring::__private::ValueRead<A, state_graph_wiring::Outside>`
