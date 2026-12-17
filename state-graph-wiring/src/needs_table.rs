@@ -387,7 +387,7 @@ pub struct Is<const N: u8>;
 /// words that start from a living machine ask for this trait.
 #[diagnostic::on_unimplemented(
     message = "`SameId<{T}>` and `Parent<{T}>` do not work from `{Self}`: the door (`Outside`) and `on_end` (`Nothing`) have no living machine to start from, and for any other sender the app `{A}` must have a field `Machines<{T}>`",
-    label = "at the door and in `on_end` write `Every<{T}>`, `Unique<{T}>`, or `send_to::<{T}>` with the id you hold"
+    label = "at the door and in `on_end` write `send::<Every<{T}>>`, `send_to::<{T}>` with the id you hold, or `send_maybe::<Unique<{T}>>` when something names `Unique<{T}>`"
 )]
 pub trait Facts<A, T>: Who {
     /// This machine's own type, so its id can be asked for through the bound.
@@ -430,7 +430,7 @@ impl<T> OneIsKept<T> for Is<1> {}
 
 /// `Parent<T>` is in the needs of the machine that sends, so it has such a parent.
 #[diagnostic::on_unimplemented(
-    message = "`Parent<{T}>` is not in the `Needs` of `{Me}`, so it has no such parent: add it to `Needs`",
+    message = "`Parent<{T}>` is not in the `Needs` of `{Me}`, so it has no such parent: a machine adds it to its `Needs`; the door and `on_end` have no parent",
     label = "`send_maybe::<Parent<..>>` is for a machine whose `Needs` has the parent"
 )]
 pub trait ParentIsNeeded<T, Me> {}

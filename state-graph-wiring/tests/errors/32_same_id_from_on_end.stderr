@@ -2,7 +2,7 @@ error[E0277]: `SameId<Room>` and `Parent<Room>` do not work from `state_graph_wi
   --> tests/errors/32_same_id_from_on_end.rs:91:13
    |
 91 |         out.send_maybe::<SameId<Room>>(
-   |             ^^^^^^^^^^ at the door and in `on_end` write `Every<Room>`, `Unique<Room>`, or `send_to::<Room>` with the id you hold
+   |             ^^^^^^^^^^ at the door and in `on_end` write `send::<Every<Room>>`, `send_to::<Room>` with the id you hold, or `send_maybe::<Unique<Room>>` when something names `Unique<Room>`
    |
    = help: the trait `state_graph_wiring::__private::Facts<App, Room>` is not implemented for `state_graph_wiring::Nothing`
 help: the following other types implement trait `state_graph_wiring::__private::Facts<A, T>`

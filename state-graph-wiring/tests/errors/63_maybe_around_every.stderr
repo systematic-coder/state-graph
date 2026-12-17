@@ -9,17 +9,22 @@ help: the following other types implement trait `state_graph_wiring::__private::
   --> src/compute.rs
    |
    |   impl<A: Store<T>, T: HoldsMachine, Me: Who> Maybe<A, Me> for Unique<T> {
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>`
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>` implements `state_graph_wiring::__private::Maybe<A, Me>`
 ...
    | / impl<A, Me: Who, T: 'static> Maybe<A, Me> for Parent<T>
    | | where
    | |     (): NoParentHere<Self>,
-   | |___________________________^ `Parent<T>`
+   | |___________________________^ `Parent<T>` implements `state_graph_wiring::__private::Maybe<A, Me>`
 ...
    | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Maybe<A, Me> for SameId<T>
    | | where
    | |     T::Id: SameIdType<Me::Id>,
-   | |______________________________^ `SameId<T>`
+   | |______________________________^ `SameId<T>` implements `state_graph_wiring::__private::Maybe<A, Me>`
+...
+   | / impl<A, T: 'static> Maybe<A, Outside> for SameId<T>
+   | | where
+   | |     (): NoSameIdHere<Self>,
+   | |___________________________^ `SameId<T>` implements `state_graph_wiring::__private::Maybe<A, state_graph_wiring::Outside>`
    = note: required for `state_graph_wiring::MayBeMissing<state_graph_wiring::Every<Hall>>` to implement `state_graph_wiring::__private::ValueRead<App, Hall>`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -34,17 +39,22 @@ help: the following other types implement trait `state_graph_wiring::__private::
   --> src/compute.rs
    |
    |   impl<A: Store<T>, T: HoldsMachine, Me: Who> Maybe<A, Me> for Unique<T> {
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>`
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>` implements `state_graph_wiring::__private::Maybe<A, Me>`
 ...
    | / impl<A, Me: Who, T: 'static> Maybe<A, Me> for Parent<T>
    | | where
    | |     (): NoParentHere<Self>,
-   | |___________________________^ `Parent<T>`
+   | |___________________________^ `Parent<T>` implements `state_graph_wiring::__private::Maybe<A, Me>`
 ...
    | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Maybe<A, Me> for SameId<T>
    | | where
    | |     T::Id: SameIdType<Me::Id>,
-   | |______________________________^ `SameId<T>`
+   | |______________________________^ `SameId<T>` implements `state_graph_wiring::__private::Maybe<A, Me>`
+...
+   | / impl<A, T: 'static> Maybe<A, Outside> for SameId<T>
+   | | where
+   | |     (): NoSameIdHere<Self>,
+   | |___________________________^ `SameId<T>` implements `state_graph_wiring::__private::Maybe<A, state_graph_wiring::Outside>`
    = note: required for `state_graph_wiring::MayBeMissing<state_graph_wiring::Every<Hall>>` to implement `state_graph_wiring::__private::ValueRead<App, Hall>`
 note: required by a bound in `state_graph_wiring::ComputeEach::Reads`
   --> src/compute.rs
@@ -65,15 +75,20 @@ help: the following other types implement trait `state_graph_wiring::__private::
   --> src/compute.rs
    |
    |   impl<A: Store<T>, T: HoldsMachine, Me: Who> Maybe<A, Me> for Unique<T> {
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>`
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unique<T>` implements `state_graph_wiring::__private::Maybe<A, Me>`
 ...
    | / impl<A, Me: Who, T: 'static> Maybe<A, Me> for Parent<T>
    | | where
    | |     (): NoParentHere<Self>,
-   | |___________________________^ `Parent<T>`
+   | |___________________________^ `Parent<T>` implements `state_graph_wiring::__private::Maybe<A, Me>`
 ...
    | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Maybe<A, Me> for SameId<T>
    | | where
    | |     T::Id: SameIdType<Me::Id>,
-   | |______________________________^ `SameId<T>`
+   | |______________________________^ `SameId<T>` implements `state_graph_wiring::__private::Maybe<A, Me>`
+...
+   | / impl<A, T: 'static> Maybe<A, Outside> for SameId<T>
+   | | where
+   | |     (): NoSameIdHere<Self>,
+   | |___________________________^ `SameId<T>` implements `state_graph_wiring::__private::Maybe<A, state_graph_wiring::Outside>`
    = note: required for `state_graph_wiring::MayBeMissing<state_graph_wiring::Every<Hall>>` to implement `state_graph_wiring::__private::ValueRead<App, Hall>`

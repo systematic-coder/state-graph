@@ -182,6 +182,11 @@ pub trait WrapIt<R> {}
 )]
 pub trait NoParentHere<R> {}
 
+/// Never implemented. A value of the whole app has no id, so `SameId` inside `MayBeMissing` does not
+/// build there; with this second impl for `SameId`, rustc shows the sentence of `Maybe` for it, and
+/// not the one of `HoldsMachine` about `Outside`.
+pub trait NoSameIdHere<R> {}
+
 /// Never implemented, and asked of `()`, so that rustc shows this sentence and not the root's: the sentence for a value of each machine in `Reads`.
 #[diagnostic::on_unimplemented(
     message = "`{R}` cannot stand in `Reads`: a value cannot read the value of each machine; read the machines it comes from with `Every<..>`, or a whole-app value with `Computed<..>`"
@@ -397,6 +402,22 @@ where
     }
     fn word() -> (&'static str, &'static str) {
         ("SameId", core::any::type_name::<T>())
+    }
+}
+
+impl<A, T: 'static> Maybe<A, Outside> for SameId<T>
+where
+    (): NoSameIdHere<Self>,
+{
+    type Item<'a>
+        = &'a T
+    where
+        A: 'a;
+    fn fetch<'a>(_: &ValueCtx<'a, A>, _: &()) -> Option<&'a T> {
+        None
+    }
+    fn word() -> (&'static str, &'static str) {
+        ("SameId", "")
     }
 }
 

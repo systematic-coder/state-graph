@@ -1,4 +1,4 @@
-error[E0277]: `Room` does not say which machine: write `Every<Room>`, `SameId<Room>` or `Unique<Room>`, with `send_maybe` also `Parent<Room>`, or call `send_to::<Room>` with the id you hold
+error[E0277]: `Room` does not say which machine: write a word around the struct that holds it, such as `Every<..>`; a machine can also use `SameId<..>`, `Unique<..>` and, with `send_maybe`, `Parent<..>`. Or call `send_to::<..>` with that struct and the id you hold
   --> tests/errors/29_send_without_saying_which.rs:56:40
    |
 56 |             Effect::Switched(_) => out.send::<Room>(Input::Flip(Flip)),
@@ -32,7 +32,7 @@ help: the following other types implement trait `state_graph_wiring::__private::
    | |     Me::Me: HasParent<P>,
    | |_________________________^ `Parent<P>`
 
-error[E0277]: `Room` cannot be used with `send`: a `Parent<..>` may be missing, so use `send_maybe` and say what happens when it is gone
+error[E0277]: `Room` cannot be used with `send`, which takes only a word that always finds its machine. A `Parent<..>` may be missing: use `send_maybe` and say what happens when it is gone
   --> tests/errors/29_send_without_saying_which.rs:56:47
    |
 56 |             Effect::Switched(_) => out.send::<Room>(Input::Flip(Flip)),

@@ -4,7 +4,7 @@ error: HoldsMachine: after `id =` goes a type, such as `CallId`: write a type fo
 25 | #[machine(id = 7)]
    |                ^
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:39:18
    |
 39 |     type Needs = Nothing;
@@ -53,7 +53,7 @@ help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally im
    = note: required for `Hall` to implement `state_graph_wiring::__private::Who`
    = note: required for `state_graph_wiring::Nothing` to implement `state_graph_wiring::__private::Read<App, Hall>`
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:44:5
    |
 44 |     fn on_effect(&self, _id: &HallId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
@@ -65,7 +65,7 @@ help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
 26 | struct Hall {
    | ^^^^^^^^^^^
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:38:21
    |
 38 | impl Wired<App> for Hall {
@@ -82,7 +82,7 @@ note: required by a bound in `state_graph_wiring::Wired`
    | pub trait Wired<A: Door>: HoldsMachine {
    |                           ^^^^^^^^^^^^ required by this bound in `Wired`
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:51:12
    |
 51 |     halls: Machines<Hall>,
@@ -99,7 +99,7 @@ note: required by a bound in `state_graph_wiring::Machines`
    | pub struct Machines<T: HoldsMachine> {
    |                        ^^^^^^^^^^^^ required by this bound in `Machines`
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:51:21
    |
 51 |     halls: Machines<Hall>,
@@ -118,7 +118,7 @@ note: required by a bound in `state_graph_wiring::__private::Facts::Me`
    |     type Me: crate::HoldsMachine;
    |              ^^^^^^^^^^^^^^^^^^^ required by this bound in `Facts::Me`
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:51:21
    |
 51 |     halls: Machines<Hall>,
@@ -130,7 +130,7 @@ help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
 26 | struct Hall {
    | ^^^^^^^^^^^
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:49:19
    |
 49 | #[derive(Default, Wiring)]
@@ -195,7 +195,7 @@ note: required by a bound in `state_graph_wiring::__private::UniqueParentFact`
    | pub trait UniqueParentFact<A, T>: Who {
    |                                   ^^^ required by this bound in `UniqueParentFact`
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:49:19
    |
 49 | #[derive(Default, Wiring)]
@@ -213,7 +213,7 @@ note: required by a bound in `state_graph_wiring::Machines`
    |                        ^^^^^^^^^^^^ required by this bound in `Machines`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:49:19
    |
 49 | #[derive(Default, Wiring)]
@@ -231,7 +231,7 @@ note: required by a bound in `state_graph_wiring::__private::Store`
    |                    ^^^^^^^^^^^^ required by this bound in `Store`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:44:50
    |
 44 |     fn on_effect(&self, _id: &HallId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
@@ -257,7 +257,7 @@ note: required by a bound in `state_graph_wiring::Outbox`
    | pub struct Outbox<A: Door, Me: Who> {
    |                                ^^^ required by this bound in `Outbox`
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:51:5
    |
 49 | #[derive(Default, Wiring)]
@@ -277,7 +277,7 @@ note: required by a bound in `state_graph_wiring::Machines`
    | pub struct Machines<T: HoldsMachine> {
    |                        ^^^^^^^^^^^^ required by this bound in `Machines`
 
-error[E0277]: `Hall` is not a struct that holds a machine: write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
+error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
   --> tests/errors/66_id_that_is_a_number.rs:55:13
    |
 55 |     let _ = Program::<App>::new();

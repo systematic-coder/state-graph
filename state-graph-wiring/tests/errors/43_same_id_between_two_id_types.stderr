@@ -1,4 +1,4 @@
-error[E0277]: `SameId` needs one id type on both machines, and here one has `Id` and the other `BigId`: name the same type in both `#[machine(id = ..)]`, or use `Parent<..>` for a machine with another id
+error[E0277]: `SameId` needs one id type on both machines, and here one has `Id` and the other `BigId`: name the same type in both `#[machine(id = ..)]`, or, for a machine with another id, write `Parent<..>` in `Needs` and `Every<..>` in `Reads`
   --> tests/errors/43_same_id_between_two_id_types.rs:81:21
    |
 81 |                 out.send_maybe::<SameId<A>>(flip(), Gone::Ignore("gone"));

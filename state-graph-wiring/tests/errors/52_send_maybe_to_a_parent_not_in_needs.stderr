@@ -1,4 +1,4 @@
-error[E0277]: `Parent<Hall>` is not in the `Needs` of `Room`, so it has no such parent: add it to `Needs`
+error[E0277]: `Parent<Hall>` is not in the `Needs` of `Room`, so it has no such parent: a machine adds it to its `Needs`; the door and `on_end` have no parent
    --> tests/errors/52_send_maybe_to_a_parent_not_in_needs.rs:106:67
     |
 106 |             room_machine::Effect::Switched(_) => out.send_maybe::<Parent<Hall>>(

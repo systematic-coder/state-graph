@@ -153,7 +153,7 @@ impl<A, Me: Who> Read<A, Me> for Nothing {
 
 /// Both machines use one id type: the id of one is the id of the other.
 #[diagnostic::on_unimplemented(
-    message = "`SameId` needs one id type on both machines, and here one has `{Me}` and the other `{Self}`: name the same type in both `#[machine(id = ..)]`, or use `Parent<..>` for a machine with another id"
+    message = "`SameId` needs one id type on both machines, and here one has `{Me}` and the other `{Self}`: name the same type in both `#[machine(id = ..)]`, or, for a machine with another id, write `Parent<..>` in `Needs` and `Every<..>` in `Reads`"
 )]
 pub trait SameIdType<Me> {
     fn from_mine(me: &Me) -> &Self;

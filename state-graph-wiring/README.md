@@ -222,19 +222,20 @@ the effect of that move runs.
 
 `Program::<App>::new()` is an empty program. `program.send(event)` runs one event,
 `program.send_all(events)` runs several, each after the one before has ended, and both give one
-`Report`. `program.app()` is for reading. A program can be cloned when the app struct can, and it
-and its reports can move to another thread. The lists of a report are slices:
+`Report`. To put several things in one round, handle them in one door call. `program.app()` is
+for reading. A program can be cloned when the app struct can, and it and its reports can move to
+another thread. The lists of a report are slices:
 
 | list | items | what it says |
 |---|---|---|
 | `added::<T>()` | `T::Id` | started or restored |
 | `restored::<T>()` | `T::Id` | restored (they are in `added` too) |
 | `moved::<T>()` | `T::Id` | state or shared data differs after an input |
-| `edited::<T>()` | `T::Id` | changed by `edit` |
+| `edited::<T>()` | `T::Id` | an `edit` ran on it, also one that changed nothing |
 | `removed::<T>()` | `T::Id` | ended, in the order of removal |
 | `refused::<T>()` | `(T::Id, &str)` | a refused input, with the bare reason (`done`, not `app.call.done`), or a refused start |
-| `ignored::<T>()` | `(Option<T::Id>, &str)` | found nobody, sent with `Gone::Ignore` |
-| `gone::<T>()` | `(Option<T::Id>, &dyn Code)` | found nobody, sent with `Gone::Report` |
+| `ignored::<T>()` | `(Option<T::Id>, &str)` | a message or an `edit` with `Gone::Ignore` that found nobody |
+| `gone::<T>()` | `(Option<T::Id>, &dyn Code)` | a message or an `edit` with `Gone::Report` that found nobody |
 | `broken::<T>()` | `Option<T::Id>` | a `send` that found nobody: the sender was started without what it needs, or the target started later in the same round |
 | `each_changed::<C>()` | the id of `C::Of` | rows to draw again (step 8) |
 
@@ -260,7 +261,7 @@ lives), and `stopped`, `dropped` and `not_run` (see
 **Saved machines** come back with `Program::restored(|out| ..)`, which gives the program and a
 report. Call `out.restore::<T>(id, value)` in it, in any order, with `Locked::at(state, shared)`
 for the machine. A restore takes any state and runs no effect. A taken id or a second `Unique` is
-still refused, and a machine whose need does not come back ends at the end of that call. An event
+still refused, and a machine whose need does not come back, or whose `lives_while` says no, ends at the end of that call. An event
 at the door may restore too.
 
 **Work outside the program**, such as a download, a listener or a timer, is a machine of its own.
@@ -296,8 +297,8 @@ keeps it, and only code outside the program reads it.
   or `restored` that added, moved, edited or removed a machine. A value that reads a value comes
   after it, and the rows come last. Values must not read each other in a circle.
 - `computed_changed` and `each_changed` compare the end of the call with its start, so what
-  changed and changed back is not listed. A machine added in the call is always in
-  `each_changed`, also when its id was used before.
+  changed and changed back is not listed. A machine added in the call that is still there is always
+  in `each_changed`, also when its id was used before.
 - Two values with the same short name are listed in `computed_changed` by their full path.
 
 Everything is worked out from scratch each time, so nothing can be stale, and the cost is all rows
@@ -400,6 +401,12 @@ These rules are easy to get wrong, and the program builds all the same.
   state that is entered and left within one round goes unseen. If passing through must have a
   result, give that move an effect. For the same reason a message still reaches a machine that
   will end in this round.
+- **A new machine is asked at the end of the round it starts in.** When its `lives_while` waits for
+  something, such as a child or a count in `Every`, start that in the same door call. The next
+  event of a `send_all` is too late: the machine has ended by then.
+- **The id and the place of an ending machine are free only after the round.** A start in the same
+  round is refused with `duplicate`, or with `only_one` for a `Unique`, and then the old machine
+  ends too. Let the next event start the new one.
 - **`true` in `lives_while` means for ever**, or for as long as what it needs is there. A machine
   does not end because it reached a final state: read the state and say so.
 - **`Unique<T>` is only for what the whole app has one of**, such as a session. It is met by any
@@ -932,7 +939,7 @@ the start of a round.
 | limit | default | counts |
 |---|---|---|
 | `cap_repeats(n)` | 1,000 | how often one machine sends one input, by its name and not its data, to one machine; the door is not counted |
-| `cap_spawns(n)` | 10,000 | how many machines of one type are started; restores are not counted |
+| `cap_spawns(n)` | 10,000 | how many starts of one type are tried, those of the door and the refused ones too, but not those with a wrong start state; restores are not counted |
 | `cap_steps(n)` | 1,000,000 | how many items machines add to the queue, with each message a `send` turns into; what the door adds is not counted |
 
 A small loop meets one of the first two, and a crowd in which all tell all meets `cap_steps`. The
@@ -940,7 +947,7 @@ report then has:
 
 - `stopped`: one sentence that names the limit and who hit it, such as
   `cap_repeats: Latch LatchId(2) got Poke 1000 times from Latch LatchId(1)`.
-- `dropped`: how many waiting items were thrown away.
+- `dropped`: how many waiting items were thrown away, with what `on_end` sends in the last sweep.
 - `not_run`: the events of a `send_all` after the one that stopped, in order.
 
 Nothing is rolled back. The item that hit the limit did not happen, one last sweep removes what no

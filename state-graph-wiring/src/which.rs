@@ -129,7 +129,7 @@ impl AtTheDoor for Outside {}
 
 /// A word for "which machines", such as `Every<Call>`.
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` does not say which machine: write `Every<{Self}>`, `SameId<{Self}>` or `Unique<{Self}>`, with `send_maybe` also `Parent<{Self}>`, or call `send_to::<{Self}>` with the id you hold"
+    message = "`{Self}` does not say which machine: write a word around the struct that holds it, such as `Every<..>`; a machine can also use `SameId<..>`, `Unique<..>` and, with `send_maybe`, `Parent<..>`. Or call `send_to::<..>` with that struct and the id you hold"
 )]
 pub trait Which<A: Door, Me: Who>: 'static {
     type T: Wired<A>;
@@ -142,13 +142,13 @@ pub trait Which<A: Door, Me: Who>: 'static {
 
 /// A `Which` whose machines cannot be missing, so `send` asks nothing about it.
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` cannot be used with `send`: a `Parent<..>` may be missing, so use `send_maybe` and say what happens when it is gone"
+    message = "`{Self}` cannot be used with `send`, which takes only a word that always finds its machine. A `Parent<..>` may be missing: use `send_maybe` and say what happens when it is gone"
 )]
 pub trait NeverMissing<A: Door, Me: Who>: Which<A, Me> {}
 
 /// A `Which` whose machine may be missing, so `send_maybe` asks what to do then.
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` cannot be used with `send_maybe`: `Every<..>` is never missing, so use `send`, which takes no `Gone`"
+    message = "`{Self}` cannot be used with `send_maybe`, which takes only a word whose machine may be missing. `Every<..>` is never missing: use `send`, which takes no `Gone`"
 )]
 pub trait CanBeGone<A: Door, Me: Who>: Which<A, Me> {}
 
