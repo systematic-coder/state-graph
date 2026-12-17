@@ -1,0 +1,5 @@
+Showing + Refresh -> Showing: ItemsFlushed
+Showing + Refresh -> unchanged: showing_2 + refresh
+Showing + Close -> Gone: (moved, no effects) no_effects("closing is silent")
+Gone + Refresh: refused only
+Gone + Close: unchanged("already closed")

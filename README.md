@@ -421,6 +421,15 @@ The test also fails when:
   `S + I -> unchanged: sample + input, ...`);
 - a sample came out `unchanged` but its function changed the shared working copy.
 
+The effects test also guards `unchanged` rows. For every sample that came out
+unchanged it runs the reactions on a change where `new` is `old` and `new_shared`
+is `old_shared`; if a reaction returns anything, the test fails and names the
+reaction: the row should have named its state. A row that says `unchanged` and
+that no sample reached fails too. So an `unchanged` row needs samples that carry
+the data a reaction would react to (a tray with two open items, not only an empty
+one). The guard cannot see a wrong `unchanged` answer when a reaction compares
+old and new; the list of unchanged samples in the file shows it.
+
 The shared data type needs `PartialEq` for the last check. The state needs no
 `Clone`. The file shows only what the samples produced: a row that makes one
 effect and lacks a second is not caught, and a mark is checked only on the samples.

@@ -143,6 +143,11 @@ where
                 RowUnchanged::Never => {}
                 RowUnchanged::Always(reason) => {
                     lines.push(format!("{label}: unchanged(\"{reason}\")"));
+                    if observed.unchanged.is_empty() {
+                        failures.push(format!(
+                            "row `{label}` is unchanged(\"..\") but no sample reached it, so the guard did not check it: add a sample or delete the row"
+                        ));
+                    }
                 }
                 RowUnchanged::Decided => {
                     if observed.unchanged.is_empty() {
@@ -189,6 +194,35 @@ where
                     // A refusal reaches nothing: the sample says only that the row can refuse.
                     Step::Refused(_) => {}
                     Step::Unchanged => {
+                        // An unchanged answer is no move, so no reaction runs on it. A
+                        // reaction that would produce something for a "move" that changed
+                        // nothing shows that the row should have been a move.
+                        let again = M::react_with(&Change {
+                            event: input,
+                            old: state,
+                            new: state,
+                            old_shared: shared,
+                            new_shared: M::shared_now(state, shared),
+                            given,
+                        });
+                        if let Some(effect) = again.first() {
+                            let effect = M::effect_name(effect);
+                            let reaction = graph
+                                .effects
+                                .iter()
+                                .position(|each| *each == effect)
+                                .and_then(|at| graph.reactions.get(at))
+                                .copied()
+                                .unwrap_or("?");
+                            seen.failures.push(match graph.rows[at].unchanged {
+                                RowUnchanged::Always(reason) => format!(
+                                    "row `{from} + {on}` is marked unchanged(\"{reason}\"), but reaction `{reaction}` returns {effect} for sample state `{state_name}`: this row moves in that case, so name its state instead"
+                                ),
+                                _ => format!(
+                                    "row `{from} + {on}` answered unchanged for sample `{state_name} + {input_name}`, but reaction `{reaction}` returns {effect}: answer with the state instead"
+                                ),
+                            });
+                        }
                         if working != *shared {
                             seen.failures.push(format!(
                                 "row `{from} + {on}` answered unchanged for sample `{state_name} + {input_name}` but its function changed shared data: change shared data only when answering with the state"

@@ -1,0 +1,4 @@
+Idle + Flush: unchanged("nothing to flush")
+Idle + Fill -> Busy: (moved, no effects) no_effects("filling is silent")
+Busy + Flush -> Idle: ItemsFlushed
+Busy + Fill: refused only

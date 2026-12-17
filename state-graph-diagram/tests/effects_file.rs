@@ -352,9 +352,13 @@ mod decided_lines {
         Ok(GoneRefresh::Unchanged)
     }
 
-    /// Fires on every move.
-    fn render(_c: &Change<'_>) -> Vec<ShutAnnounced> {
-        vec![ShutAnnounced]
+    /// Fires when the counter is odd, so a refresh that came out unchanged (even) is quiet.
+    fn render(c: &Change<'_>) -> Vec<ShutAnnounced> {
+        if c.old_shared.n.is_multiple_of(2) {
+            vec![]
+        } else {
+            vec![ShutAnnounced]
+        }
     }
 
     /// A row that can answer unchanged lists the samples that did, and a row with no
