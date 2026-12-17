@@ -76,15 +76,15 @@ fn transition_gives_the_same_step_for_every_pair() {
                 format!(
                     "{:?}",
                     grouped::Upload::transition(
-                        grouped::State::$s(grouped::$s),
-                        grouped::Input::$i(grouped::$i)
+                        &grouped::State::$s(grouped::$s),
+                        &grouped::Input::$i(grouped::$i)
                     )
                 ),
                 format!(
                     "{:?}",
                     single::Upload::transition(
-                        single::State::$s(single::$s),
-                        single::Input::$i(single::$i)
+                        &single::State::$s(single::$s),
+                        &single::Input::$i(single::$i)
                     )
                 ),
             )

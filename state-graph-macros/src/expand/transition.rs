@@ -1,7 +1,7 @@
-//! The body of `transition`: one arm per row, matched on (state kind, input kind),
-//! with no wildcard. Parts an arm does not use are bound as `_`.
+//! The body of `transition_with`: one arm per row, matched on (state kind, input kind)
+//! by reference, with no wildcard. Parts an arm does not use are bound as `_`.
 
-use super::{local, refusal_variant, row_enum};
+use super::{local, refusal_variant, row_enum, row_refusal_enum};
 use crate::model::{RowDecl, Table};
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -34,10 +34,9 @@ fn plain_arm(row: &RowDecl) -> TokenStream {
         },
         ([], [reason]) => {
             let variant = refusal_variant(&reason.to_string());
-            let s = local("s");
             quote! {
-                (State::#state(#s), Input::#input(_)) =>
-                    ::state_graph::Step::Refused(State::#state(#s), Refusal::#variant),
+                (State::#state(_), Input::#input(_)) =>
+                    ::state_graph::Step::Refused(Refusal::#variant),
             }
         }
         _ => Error::new(
@@ -49,11 +48,14 @@ fn plain_arm(row: &RowDecl) -> TokenStream {
 }
 
 /// A row with a function: the function decides, and each outcome maps to its state.
+/// The function is first bound to a typed function pointer, so a wrong signature is one
+/// type error at the function's name in the table.
 fn function_arm(row: &RowDecl, function: &syn::Path) -> TokenStream {
     let (state, input) = (&row.state, &row.input);
     let result = row_enum(&row.state, &row.input);
+    let refusal_enum = row_refusal_enum(&row.state, &row.input);
     let (s, i, t) = (local("s"), local("i"), local("t"));
-    let reason = local("reason");
+    let (reason, pointer) = (local("reason"), local("row"));
     let outcomes: Vec<TokenStream> = if row.targets.is_empty() {
         let never = local("never");
         vec![quote! { ::core::result::Result::Ok(#never) => match #never {}, }]
@@ -69,10 +71,14 @@ fn function_arm(row: &RowDecl, function: &syn::Path) -> TokenStream {
             .collect()
     };
     quote! {
-        (State::#state(#s), Input::#input(#i)) => match #function(#s, &#i) {
-            #(#outcomes)*
-            ::core::result::Result::Err((#s, #reason)) =>
-                ::state_graph::Step::Refused(State::#state(#s), #reason.into()),
+        (State::#state(#s), Input::#input(#i)) => {
+            let #pointer: fn(&#state, &#input)
+                -> ::core::result::Result<#result, #refusal_enum> = #function;
+            match #pointer(#s, #i) {
+                #(#outcomes)*
+                ::core::result::Result::Err(#reason) =>
+                    ::state_graph::Step::Refused(#reason.into()),
+            }
         },
     }
 }

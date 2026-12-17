@@ -28,6 +28,38 @@ pub fn items(table: &Table) -> TokenStream {
     }
 }
 
+/// The name functions of the `Machine` impl: the names the effects file and logs print.
+pub fn name_fns(table: &Table) -> TokenStream {
+    let reasons = refusal_reasons(table);
+    let refusal_body = if reasons.is_empty() {
+        quote! { match *refusal {} }
+    } else {
+        let arms = reasons.iter().map(|reason| {
+            let variant = refusal_variant(reason);
+            let code = lit(reason);
+            quote! { Refusal::#variant => #code, }
+        });
+        quote! { match refusal { #(#arms)* } }
+    };
+    quote! {
+        fn refusal_name(refusal: &Refusal) -> &'static str {
+            #refusal_body
+        }
+
+        fn state_name(state: &State) -> &'static str {
+            state.name()
+        }
+
+        fn input_name(input: &Input) -> &'static str {
+            input.name()
+        }
+
+        fn effect_name(effect: &::state_graph::NoEffect) -> &'static str {
+            match *effect {}
+        }
+    }
+}
+
 /// `pub struct Name;`, or `pub struct Name { pub field: Type, ... }` when the kind has data.
 fn kind_struct(kind: &Kind, derive: &TokenStream) -> TokenStream {
     let name = &kind.name;

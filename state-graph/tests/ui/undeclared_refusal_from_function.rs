@@ -16,8 +16,8 @@ machine! {
     }
 }
 
-fn pick(s: A, _i: &X) -> Result<AX, (A, AXRefusal)> {
-    Err((s, AXRefusal::Busy))
+fn pick(_s: &A, _i: &X) -> Result<AX, AXRefusal> {
+    Err(AXRefusal::Busy)
 }
 
 fn main() {}

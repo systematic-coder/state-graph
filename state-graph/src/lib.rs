@@ -3,14 +3,16 @@
 
 extern crate alloc;
 
+mod change;
 mod fold;
 mod graph;
 mod machine;
 mod step;
 
+pub use change::Change;
 pub use fold::{fold_skip, fold_stop, settle, OverCap, Run, Settled, Skipped, Stepped, StoppedAt};
-pub use graph::{Graph, Row, StateInfo};
-pub use machine::Machine;
+pub use graph::{Graph, Row, RowUnchanged, StateInfo};
+pub use machine::{Machine, NoEffect, NoGiven, NoShared};
 pub use state_graph_macros::machine;
 pub use step::Step;
 

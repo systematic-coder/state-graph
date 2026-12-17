@@ -6,9 +6,9 @@ use state_graph::{
 };
 
 // A counter step: odd inputs are refused, even ones add.
-fn add_even(s: u32, i: u32) -> Step<u32, &'static str> {
+fn add_even(s: &u32, i: u32) -> Step<u32, &'static str> {
     if i % 2 == 1 {
-        Step::Refused(s, "odd")
+        Step::Refused("odd")
     } else {
         Step::Moved(s + i)
     }
@@ -161,17 +161,17 @@ mod toggle {
             ("saved", Input::Saved(Saved)),
             ("tap2", Input::Tap(Tap)),
         ];
-        let run = fold_stop(State::Off(Off), inputs, Toggle::transition).unwrap();
+        let run = fold_stop(State::Off(Off), inputs, |s, i| Toggle::transition(s, &i)).unwrap();
         assert_eq!(run.steps.len(), 3);
         assert_eq!(run.steps[2].new, State::TurningOff(TurningOff));
 
         let inputs = [("tap", Input::Tap(Tap)), ("tap again", Input::Tap(Tap))];
-        let err = fold_stop(State::Off(Off), inputs, Toggle::transition).unwrap_err();
+        let err = fold_stop(State::Off(Off), inputs, |s, i| Toggle::transition(s, &i)).unwrap_err();
         assert_eq!(err.at, 1);
         assert_eq!(err.state, State::TurningOn(TurningOn));
 
         let inputs = [("tap", Input::Tap(Tap)), ("tap again", Input::Tap(Tap))];
-        let (run, skipped) = fold_skip(State::Off(Off), inputs, Toggle::transition);
+        let (run, skipped) = fold_skip(State::Off(Off), inputs, |s, i| Toggle::transition(s, &i));
         assert_eq!(run.steps.len(), 1);
         assert_eq!(skipped.len(), 1);
     }
@@ -343,28 +343,62 @@ fn settle_later_visit_sees_earlier_mutation() {
     assert_eq!(world, vec![10, 21, 32]);
 }
 
-// A step that returns a different state on refusal, to pin which state is kept.
-fn odd_resets(s: u32, i: u32) -> Step<u32, &'static str> {
-    if i % 2 == 1 {
-        Step::Refused(100, "odd")
-    } else {
-        Step::Moved(s + i)
-    }
-}
-
 #[test]
-fn fold_stop_state_is_last_moved_not_the_refusal_state() {
-    let err = fold_stop(0, [("a", 2), ("b", 3)], odd_resets).unwrap_err();
+fn fold_stop_state_is_last_moved() {
+    let err = fold_stop(0, [("a", 2), ("b", 3)], add_even).unwrap_err();
     assert_eq!(err.state, 2);
-    let err = fold_stop(7, [("a", 3)], odd_resets).unwrap_err();
+    let err = fold_stop(7, [("a", 3)], add_even).unwrap_err();
     assert_eq!(err.state, 7);
 }
 
 #[test]
-fn fold_skip_continues_from_the_state_the_refusal_returned() {
-    let (run, skipped) = fold_skip(0, [("a", 2), ("b", 3), ("c", 4)], odd_resets);
+fn fold_skip_keeps_state_across_a_refusal() {
+    let (run, skipped) = fold_skip(0, [("a", 2), ("b", 3), ("c", 4)], add_even);
     assert_eq!(skipped.len(), 1);
-    assert_eq!(run.steps[1].new, 104);
+    assert_eq!(run.steps[1].new, 6);
+}
+
+// Zero is expected and changes nothing; odd is refused; the rest add.
+fn add_even_zero_unchanged(s: &u32, i: u32) -> Step<u32, &'static str> {
+    if i == 0 {
+        Step::Unchanged
+    } else {
+        add_even(s, i)
+    }
+}
+
+#[test]
+fn unchanged_is_in_neither_list() {
+    let inputs = [("a", 2), ("b", 0), ("c", 3), ("d", 0), ("e", 4)];
+    let (run, skipped) = fold_skip(0, inputs, add_even_zero_unchanged);
+    assert_eq!(
+        run.steps,
+        vec![
+            Stepped {
+                at: 0,
+                tag: "a",
+                new: 2
+            },
+            Stepped {
+                at: 4,
+                tag: "e",
+                new: 6
+            },
+        ]
+    );
+    assert_eq!(
+        skipped,
+        vec![Skipped {
+            at: 2,
+            tag: "c",
+            reason: "odd"
+        }]
+    );
+
+    let run = fold_stop(0, [("a", 2), ("b", 0), ("c", 4)], add_even_zero_unchanged).unwrap();
+    assert_eq!(run.steps.len(), 2);
+    assert_eq!(run.steps[1].new, 6);
+    assert_eq!(run.pairs().count(), 2);
 }
 
 #[test]

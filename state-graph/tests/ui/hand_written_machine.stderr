@@ -12,5 +12,5 @@ help: the trait `state_graph::__private::Sealed` is not implemented for `Hand`
 note: required by a bound in `Machine`
  --> src/machine.rs
   |
-  | pub trait Machine: crate::__private::Sealed {
+  | pub trait Machine: crate::__private::Sealed + Sized {
   |                    ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Machine`

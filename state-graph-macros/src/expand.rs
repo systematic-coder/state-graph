@@ -17,6 +17,7 @@ pub fn expand(table: &Table) -> TokenStream {
     let items = types::items(table);
     let graph = graph::graph(table);
     let transition = transition::body(table);
+    let names = types::name_fns(table);
     let machine = &table.name;
     quote! {
         #items
@@ -28,12 +29,39 @@ pub fn expand(table: &Table) -> TokenStream {
         impl ::state_graph::Machine for #machine {
             type State = State;
             type Input = Input;
+            type Shared = ::state_graph::NoShared;
+            type Given = ::state_graph::NoGiven;
+            type Effect = ::state_graph::NoEffect;
+            type SharedNow<'a> = &'a ::state_graph::NoShared;
             type Refusal = Refusal;
             const GRAPH: &'static ::state_graph::Graph = #graph;
 
-            fn transition(state: State, input: Input) -> ::state_graph::Step<State, Refusal> {
+            fn shared_now<'a>(
+                _state: &State,
+                shared: &'a ::state_graph::NoShared,
+            ) -> &'a ::state_graph::NoShared
+            where
+                Self: 'a,
+            {
+                shared
+            }
+
+            fn transition_with(
+                state: &State,
+                _shared: &mut ::state_graph::NoShared,
+                input: &Input,
+                _given: &::state_graph::NoGiven,
+            ) -> ::state_graph::Step<State, Refusal> {
                 #transition
             }
+
+            fn react_with(
+                _change: &::state_graph::Change<'_, Self>,
+            ) -> ::std::vec::Vec<::state_graph::NoEffect> {
+                ::std::vec::Vec::new()
+            }
+
+            #names
         }
     }
 }

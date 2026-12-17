@@ -7,7 +7,7 @@ Most UIs and services are state machines that nobody declared. Once a toggle
 saves to a server it has more states (`TurningOn`) and inputs people forget to
 handle (a tap while `TurningOn`), and the slower reply wins. Here you declare
 the states, the inputs and one row per (state, input) pair. The `machine!` macro
-turns that table into types and a `transition(state, input)` function. A missing
+turns that table into types and a `transition(&state, &input)` function. A missing
 pair is a compile error. A refused input hands the state back with a coded reason;
 nothing is silently ignored.
 
@@ -43,12 +43,13 @@ machine! {
     }
 }
 
-let step = Toggle::transition(State::Off(Off), Input::Tap(Tap));
+let step = Toggle::transition(&State::Off(Off), &Input::Tap(Tap));
 assert_eq!(step, Step::Moved(State::TurningOn(TurningOn)));
 ```
 
-A second `Tap` while `TurningOn` gives `Step::Refused(State::TurningOn(..),
-Refusal::Busy)`, whose code is `app.toggle.busy`.
+A second `Tap` while `TurningOn` gives `Step::Refused(Refusal::Busy)`, whose code
+is `app.toggle.busy`. A refusal carries only its reason: the caller still holds the
+state, so a refusal cannot change it.
 
 ## Declaring a machine
 
@@ -97,23 +98,24 @@ types of a larger machine, so it is not compiled:
 
 ```ignore
 fn matches_request(
-    s: Sending,
+    s: &Sending,
     i: &Answer,
-) -> Result<SendingAnswer, (Sending, SendingAnswerRefusal)> {
+) -> Result<SendingAnswer, SendingAnswerRefusal> {
     if i.request == s.request {
         Ok(SendingAnswer::Answered(Answered { request: s.request }))
     } else {
-        Err((s, SendingAnswerRefusal::StaleAnswer))
+        Err(SendingAnswerRefusal::StaleAnswer)
     }
 }
 ```
 
-- It takes the old state by value, so data such as `text` moves and is never
-  cloned. It takes the input by reference.
-- It returns one of the row's declared targets, or one of its declared refusals
-  with the state handed back. A refusal must return the state as it came. The
-  types only guarantee the same state kind, not unchanged data, so the story and
-  property tests assert the value too.
+- It takes the old state and the input by reference. To build a target from state
+  data, clone what it needs.
+- It returns one of the row's declared targets, or one of its declared refusals.
+  A refusal returns only the reason, so it cannot change anything. A function
+  that hands the state back does not compile: the generated code binds each row
+  function to a typed function pointer, so a wrong signature is one type error at
+  the function's name in the table.
 - It sees only the state and the input. A value to compare against must be a
   field of one of them.
 - It must not read a clock, a global or a thread-local. Rust cannot stop that,
@@ -126,7 +128,8 @@ fn matches_request(
 - Refusal codes come from the machine's `refusals:` namespace, such as
   `"app.toggle"`. It needs two or more dot-separated segments of
   `[a-z][a-z0-9_]*`. Each reason adds one more segment.
-- Do not name a state or input `State`, `Input`, `Refusal`, `Step` or `Machine`.
+- Do not name a state or input `State`, `Input`, `Effect`, `Change`, `Shared`,
+  `Given`, `Refusal`, `Step`, `Machine`, `Unchanged`, `same` or `unchanged`.
 - The `GRAPH` constant keeps field and function text as the raw tokens you wrote.
   `Vec<u8>` appears as `Vec < u8 >`, and `a::b` as `a :: b`.
 
@@ -135,7 +138,7 @@ fn matches_request(
 The library computes the next state and nothing else. The consumer:
 
 1. Reads the relevant fields of its stored record into the machine's thin state.
-2. Calls `transition(state, input)`.
+2. Calls `transition(&state, &input)`.
 3. Writes the result back. After a `Moved` step it may also write fields that
    came from the input.
 4. Derives commands with its own pure `actions(old, new)`. It sees only the two
@@ -192,7 +195,7 @@ or was refused.
   `run.pairs()` yields `(old, tag, new)` for each step, which is what `actions`
   wants.
 - `fold_skip(start, inputs, step)` records a refused input as `Skipped` and goes
-  on with the state the step returned with the refusal. Use it when inputs are independent and the odd
+  on with the state as it was. Use it when inputs are independent and the odd
   refusal should not lose the rest. `at` is the index in the input sequence, so
   moved and skipped indices never collide.
 
@@ -200,8 +203,8 @@ or was refused.
 use state_graph::{fold_skip, fold_stop, Step};
 
 // A step that adds even numbers and refuses odd ones.
-let add_even = |s: u32, i: u32| {
-    if i % 2 == 1 { Step::Refused(s, "odd") } else { Step::Moved(s + i) }
+let add_even = |s: &u32, i: u32| {
+    if i % 2 == 1 { Step::Refused("odd") } else { Step::Moved(s + i) }
 };
 
 let run = fold_stop(0, [("a", 2), ("b", 4)], add_even).unwrap();
@@ -215,7 +218,10 @@ assert_eq!(run.steps.len(), 2);
 assert_eq!(skipped[0].at, 1);
 ```
 
-A `machine!` machine plugs in as `|s, i| Toggle::transition(s, i)`.
+`step` takes the state by reference and the input. A `machine!` machine plugs in as
+`|s, i| Toggle::transition(s, &i)`. A step that answers `Step::Unchanged` keeps the
+state, and the input is in neither list. Folds step the state only; a machine with
+shared data is driven by a loop over `Running`.
 
 ### A keyed cascade
 

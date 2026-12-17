@@ -130,7 +130,7 @@ fn localized(source: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::to_diag_json;
-    use state_graph::{Graph, Row, StateInfo};
+    use state_graph::{Graph, Row, RowUnchanged, StateInfo};
 
     const STATES: &[StateInfo] = &[
         StateInfo {
@@ -148,6 +148,8 @@ mod tests {
         targets: &["B"],
         refusals: &[],
         function: None,
+        unchanged: RowUnchanged::Never,
+        no_effects: None,
     }];
     const GRAPH: Graph = Graph {
         name: "Quote",
@@ -159,6 +161,9 @@ mod tests {
         finals: &["B"],
         acyclic: false,
         reach_final: false,
+        effects: &[],
+        reactions: &[],
+        given: &[],
     };
 
     #[test]
@@ -184,6 +189,8 @@ mod tests {
         targets: &["B"],
         refusals: &["busy"],
         function: Some("decide"),
+        unchanged: RowUnchanged::Never,
+        no_effects: None,
     }];
     const FN_GRAPH: Graph = Graph {
         name: "Decide",
@@ -195,6 +202,9 @@ mod tests {
         finals: &["B"],
         acyclic: false,
         reach_final: false,
+        effects: &[],
+        reactions: &[],
+        given: &[],
     };
 
     #[test]

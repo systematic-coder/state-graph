@@ -57,21 +57,23 @@ pub struct Skipped<T, R> {
 
 /// Feed the inputs to `step` in order and stop at the first refusal.
 ///
+/// `step` gets the current state by reference and the input. A move replaces the
+/// state; an `Unchanged` answer keeps it, goes on, and is recorded nowhere.
+///
 /// On a refusal the earlier steps are dropped, and `StoppedAt.state` is the last
-/// moved state (or `start`), not the state the refusal handed back; the caller discards them. The tag
-/// travels with its input and comes back in the result, so the caller can tell
-/// which input moved or stopped.
-pub fn fold_stop<S: Clone, I, R, T>(
+/// moved state (or `start`); the caller discards them. The tag travels with its input
+/// and comes back in the result, so the caller can tell which input moved or stopped.
+pub fn fold_stop<S, I, R, T>(
     start: S,
     inputs: impl IntoIterator<Item = (T, I)>,
-    mut step: impl FnMut(S, I) -> Step<S, R>,
+    mut step: impl FnMut(&S, I) -> Step<S, R>,
 ) -> Result<Run<T, S>, StoppedAt<T, S, R>> {
     let mut steps: Vec<Stepped<T, S>> = Vec::new();
     for (at, (tag, input)) in inputs.into_iter().enumerate() {
         let before = steps.last().map_or(&start, |m| &m.new);
-        match step(before.clone(), input) {
+        match step(before, input) {
             Step::Moved(new) => steps.push(Stepped { at, tag, new }),
-            Step::Refused(_, reason) => {
+            Step::Refused(reason) => {
                 let state = steps.pop().map_or(start, |m| m.new);
                 return Err(StoppedAt {
                     at,
@@ -80,24 +82,25 @@ pub fn fold_stop<S: Clone, I, R, T>(
                     reason,
                 });
             }
+            Step::Unchanged => {}
         }
     }
     Ok(Run { start, steps })
 }
 
-/// Feed the inputs to `step` in order. A refused input is recorded and skipped;
-/// the state carries on as the step returned it with the refusal
-/// (`Step::Refused(state, _)`), and the fold goes on.
+/// Feed the inputs to `step` in order. A refused input is recorded and skipped, and
+/// the state stays as it was. An `Unchanged` answer keeps the state too, and is
+/// recorded in neither list.
 pub fn fold_skip<S: Clone, I, R, T>(
     start: S,
     inputs: impl IntoIterator<Item = (T, I)>,
-    mut step: impl FnMut(S, I) -> Step<S, R>,
+    mut step: impl FnMut(&S, I) -> Step<S, R>,
 ) -> (Run<T, S>, Vec<Skipped<T, R>>) {
     let mut steps: Vec<Stepped<T, S>> = Vec::new();
     let mut skipped: Vec<Skipped<T, R>> = Vec::new();
     let mut current = start.clone();
     for (at, (tag, input)) in inputs.into_iter().enumerate() {
-        match step(current, input) {
+        match step(&current, input) {
             Step::Moved(new) => {
                 steps.push(Stepped {
                     at,
@@ -106,10 +109,8 @@ pub fn fold_skip<S: Clone, I, R, T>(
                 });
                 current = new;
             }
-            Step::Refused(state, reason) => {
-                skipped.push(Skipped { at, tag, reason });
-                current = state;
-            }
+            Step::Refused(reason) => skipped.push(Skipped { at, tag, reason }),
+            Step::Unchanged => {}
         }
     }
     (Run { start, steps }, skipped)

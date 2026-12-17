@@ -64,7 +64,7 @@ fn editing_from_key(c: Option<char>) -> Editing {
     }
 }
 
-fn start_editing(_s: Idle, i: &KeyInput) -> Result<IdleKeyInput, (Idle, IdleKeyInputRefusal)> {
+fn start_editing(_s: &Idle, i: &KeyInput) -> Result<IdleKeyInput, IdleKeyInputRefusal> {
     let first = match i.key {
         Key::Letter(c) => Some(c),
         _ => None,
@@ -72,8 +72,9 @@ fn start_editing(_s: Idle, i: &KeyInput) -> Result<IdleKeyInput, (Idle, IdleKeyI
     Ok(IdleKeyInput::Editing(editing_from_key(first)))
 }
 
-fn edit(s: Editing, i: &KeyInput) -> Result<EditingKeyInput, (Editing, EditingKeyInputRefusal)> {
-    let Editing { mut text, cursor } = s;
+fn edit(s: &Editing, i: &KeyInput) -> Result<EditingKeyInput, EditingKeyInputRefusal> {
+    let mut text = s.text.clone();
+    let cursor = s.cursor;
     match i.key {
         Key::Letter(c) => {
             text.push(c);
@@ -96,29 +97,29 @@ fn edit(s: Editing, i: &KeyInput) -> Result<EditingKeyInput, (Editing, EditingKe
 }
 
 fn begin_send(
-    s: Editing,
+    s: &Editing,
     i: &SendStarted,
-) -> Result<EditingSendStarted, (Editing, EditingSendStartedRefusal)> {
+) -> Result<EditingSendStarted, EditingSendStartedRefusal> {
     Ok(EditingSendStarted::Sending(Sending {
-        text: s.text,
+        text: s.text.clone(),
         request: i.request,
     }))
 }
 
 fn back_to_editing(
-    s: Sending,
+    s: &Sending,
     _i: &Abandoned,
-) -> Result<SendingAbandoned, (Sending, SendingAbandonedRefusal)> {
+) -> Result<SendingAbandoned, SendingAbandonedRefusal> {
     Ok(SendingAbandoned::Editing(Editing {
         cursor: s.text.len(),
-        text: s.text,
+        text: s.text.clone(),
     }))
 }
 
 fn start_editing_after(
-    _s: Answered,
+    _s: &Answered,
     i: &KeyInput,
-) -> Result<AnsweredKeyInput, (Answered, AnsweredKeyInputRefusal)> {
+) -> Result<AnsweredKeyInput, AnsweredKeyInputRefusal> {
     let first = match i.key {
         Key::Letter(c) => Some(c),
         _ => None,
@@ -126,30 +127,28 @@ fn start_editing_after(
     Ok(AnsweredKeyInput::Editing(editing_from_key(first)))
 }
 
-fn matches_request(
-    s: Sending,
-    i: &Answer,
-) -> Result<SendingAnswer, (Sending, SendingAnswerRefusal)> {
+fn matches_request(s: &Sending, i: &Answer) -> Result<SendingAnswer, SendingAnswerRefusal> {
     if i.request == s.request {
         Ok(SendingAnswer::Answered(Answered { request: s.request }))
     } else {
-        Err((s, SendingAnswerRefusal::StaleAnswer))
+        Err(SendingAnswerRefusal::StaleAnswer)
     }
 }
 
 #[test]
-fn stale_answer_hands_the_sending_state_back_intact() {
+fn stale_answer_is_refused_and_the_caller_keeps_the_state() {
     let state = State::Sending(Sending {
         text: "hi".to_string(),
         request: 7,
     });
-    match ComposeSend::transition(state, Input::Answer(Answer { request: 6 })) {
-        Step::Refused(State::Sending(s), reason) => {
+    let step = ComposeSend::transition(&state, &Input::Answer(Answer { request: 6 }));
+    assert_eq!(step.refusal(), Some(&Refusal::StaleAnswer));
+    match state {
+        State::Sending(s) => {
             assert_eq!(s.text, "hi");
             assert_eq!(s.request, 7);
-            assert_eq!(reason, Refusal::StaleAnswer);
         }
-        _ => panic!("expected the stale answer to be refused"),
+        _ => unreachable!(),
     }
 }
 
@@ -159,7 +158,7 @@ fn matching_answer_moves_to_answered() {
         text: "hi".to_string(),
         request: 7,
     });
-    match ComposeSend::transition(state, Input::Answer(Answer { request: 7 })) {
+    match ComposeSend::transition(&state, &Input::Answer(Answer { request: 7 })) {
         Step::Moved(State::Answered(a)) => assert_eq!(a.request, 7),
         _ => panic!("expected the matching answer to move the machine"),
     }
@@ -171,7 +170,7 @@ fn send_started_moves_the_text_into_sending() {
         text: "hi".to_string(),
         cursor: 2,
     });
-    match ComposeSend::transition(state, Input::SendStarted(SendStarted { request: 9 })) {
+    match ComposeSend::transition(&state, &Input::SendStarted(SendStarted { request: 9 })) {
         Step::Moved(State::Sending(s)) => {
             assert_eq!(s.text, "hi");
             assert_eq!(s.request, 9);

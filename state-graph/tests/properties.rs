@@ -69,7 +69,7 @@ fn editing_from_key(c: Option<char>) -> Editing {
     }
 }
 
-fn start_editing(_s: Idle, i: &KeyInput) -> Result<IdleKeyInput, (Idle, IdleKeyInputRefusal)> {
+fn start_editing(_s: &Idle, i: &KeyInput) -> Result<IdleKeyInput, IdleKeyInputRefusal> {
     let first = match i.key {
         Key::Letter(c) => Some(c),
         _ => None,
@@ -77,8 +77,9 @@ fn start_editing(_s: Idle, i: &KeyInput) -> Result<IdleKeyInput, (Idle, IdleKeyI
     Ok(IdleKeyInput::Editing(editing_from_key(first)))
 }
 
-fn edit(s: Editing, i: &KeyInput) -> Result<EditingKeyInput, (Editing, EditingKeyInputRefusal)> {
-    let Editing { mut text, cursor } = s;
+fn edit(s: &Editing, i: &KeyInput) -> Result<EditingKeyInput, EditingKeyInputRefusal> {
+    let mut text = s.text.clone();
+    let cursor = s.cursor;
     match i.key {
         Key::Letter(c) => {
             text.push(c);
@@ -101,29 +102,29 @@ fn edit(s: Editing, i: &KeyInput) -> Result<EditingKeyInput, (Editing, EditingKe
 }
 
 fn begin_send(
-    s: Editing,
+    s: &Editing,
     i: &SendStarted,
-) -> Result<EditingSendStarted, (Editing, EditingSendStartedRefusal)> {
+) -> Result<EditingSendStarted, EditingSendStartedRefusal> {
     Ok(EditingSendStarted::Sending(Sending {
-        text: s.text,
+        text: s.text.clone(),
         request: i.request,
     }))
 }
 
 fn back_to_editing(
-    s: Sending,
+    s: &Sending,
     _i: &Abandoned,
-) -> Result<SendingAbandoned, (Sending, SendingAbandonedRefusal)> {
+) -> Result<SendingAbandoned, SendingAbandonedRefusal> {
     Ok(SendingAbandoned::Editing(Editing {
         cursor: s.text.len(),
-        text: s.text,
+        text: s.text.clone(),
     }))
 }
 
 fn start_editing_after(
-    _s: Answered,
+    _s: &Answered,
     i: &KeyInput,
-) -> Result<AnsweredKeyInput, (Answered, AnsweredKeyInputRefusal)> {
+) -> Result<AnsweredKeyInput, AnsweredKeyInputRefusal> {
     let first = match i.key {
         Key::Letter(c) => Some(c),
         _ => None,
@@ -131,14 +132,11 @@ fn start_editing_after(
     Ok(AnsweredKeyInput::Editing(editing_from_key(first)))
 }
 
-fn matches_request(
-    s: Sending,
-    i: &Answer,
-) -> Result<SendingAnswer, (Sending, SendingAnswerRefusal)> {
+fn matches_request(s: &Sending, i: &Answer) -> Result<SendingAnswer, SendingAnswerRefusal> {
     if i.request == s.request {
         Ok(SendingAnswer::Answered(Answered { request: s.request }))
     } else {
-        Err((s, SendingAnswerRefusal::StaleAnswer))
+        Err(SendingAnswerRefusal::StaleAnswer)
     }
 }
 
@@ -169,22 +167,18 @@ proptest! {
         let mut last_accepted: Option<u64> = None;
 
         for input in inputs {
-            let before = state.clone();
             let send_id = match &input {
                 Input::SendStarted(s) => Some(s.request),
                 _ => None,
             };
-            match ComposeSend::transition(state, input) {
+            match ComposeSend::transition(&state, &input) {
                 Step::Moved(next) => {
                     if let Some(id) = send_id {
                         last_accepted = Some(id);
                     }
                     state = next;
                 }
-                Step::Refused(prior, _reason) => {
-                    prop_assert_eq!(&prior, &before);
-                    state = prior;
-                }
+                Step::Refused(_) | Step::Unchanged => {}
             }
             if let State::Sending(sending) = &state {
                 prop_assert_eq!(Some(sending.request), last_accepted);

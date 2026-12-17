@@ -1,0 +1,5 @@
+error: reserved name: `Unchanged` cannot name a state or input
+ --> tests/ui/reserved_unchanged.rs:7:17
+  |
+7 |     states { A, Unchanged }
+  |                 ^^^^^^^^^

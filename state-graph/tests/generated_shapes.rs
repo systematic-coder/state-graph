@@ -28,7 +28,7 @@ mod non_clone {
         }
     }
 
-    fn open(_s: Idle, _i: &Start) -> Result<IdleStart, (Idle, IdleStartRefusal)> {
+    fn open(_s: &Idle, _i: &Start) -> Result<IdleStart, IdleStartRefusal> {
         Ok(IdleStart::Typing(Typing {
             editor: Editor(String::new()),
         }))
@@ -36,8 +36,11 @@ mod non_clone {
 
     #[test]
     fn state_holding_a_non_clone_field_transitions() {
-        let step = Typer::transition(State::Idle(Idle), Input::Start(Start));
-        assert!(matches!(step, Step::Moved(State::Typing(_))));
+        let step = Typer::transition(&State::Idle(Idle), &Input::Start(Start));
+        match step {
+            Step::Moved(State::Typing(typing)) => assert!(typing.editor.0.is_empty()),
+            _ => panic!("expected a move into Typing"),
+        }
     }
 }
 
@@ -62,18 +65,18 @@ mod shared_reason {
         }
     }
 
-    fn refuse_a(s: A, _i: &Go) -> Result<AGo, (A, AGoRefusal)> {
-        Err((s, AGoRefusal::Busy))
+    fn refuse_a(_s: &A, _i: &Go) -> Result<AGo, AGoRefusal> {
+        Err(AGoRefusal::Busy)
     }
 
-    fn refuse_b(s: B, _i: &Go) -> Result<BGo, (B, BGoRefusal)> {
-        Err((s, BGoRefusal::Busy))
+    fn refuse_b(_s: &B, _i: &Go) -> Result<BGo, BGoRefusal> {
+        Err(BGoRefusal::Busy)
     }
 
     #[test]
     fn row_function_refusal_reaches_transition() {
-        let step = Gate::transition(State::A(A), Input::Go(Go));
-        assert!(matches!(step, Step::Refused(State::A(_), Refusal::Busy)));
+        let step = Gate::transition(&State::A(A), &Input::Go(Go));
+        assert!(matches!(step, Step::Refused(Refusal::Busy)));
     }
 
     #[test]
@@ -156,7 +159,7 @@ mod no_refusal {
 
     #[test]
     fn machine_with_no_refusal_still_transitions() {
-        let step = Blink::transition(State::On(On), Input::Tick(Tick));
+        let step = Blink::transition(&State::On(On), &Input::Tick(Tick));
         assert!(matches!(step, Step::Moved(State::Off(Off))));
     }
 }
@@ -184,8 +187,8 @@ mod keyword_reason {
 
     #[test]
     fn keyword_reason_is_a_refusal_with_its_code() {
-        let step = Latch::transition(State::A(A), Input::Y(Y));
-        assert!(matches!(step, Step::Refused(State::A(_), Refusal::Final)));
+        let step = Latch::transition(&State::A(A), &Input::Y(Y));
+        assert!(matches!(step, Step::Refused(Refusal::Final)));
         assert_eq!(Refusal::Final.code(), "app.latch.final");
     }
 }
@@ -213,26 +216,26 @@ mod result_state_names {
         }
     }
 
-    fn go(_s: Ok, _i: &Go) -> ::core::result::Result<OkGo, (Ok, OkGoRefusal)> {
+    fn go(_s: &Ok, _i: &Go) -> ::core::result::Result<OkGo, OkGoRefusal> {
         ::core::result::Result::Ok(OkGo::Err(Err))
     }
 
-    fn hold(s: Ok, _i: &Hold) -> ::core::result::Result<OkHold, (Ok, OkHoldRefusal)> {
-        ::core::result::Result::Err((s, OkHoldRefusal::Busy))
+    fn hold(_s: &Ok, _i: &Hold) -> ::core::result::Result<OkHold, OkHoldRefusal> {
+        ::core::result::Result::Err(OkHoldRefusal::Busy)
     }
 
     #[test]
     fn states_named_ok_and_err_transition() {
         assert!(matches!(
-            Swap::transition(State::Ok(Ok), Input::Go(Go)),
+            Swap::transition(&State::Ok(Ok), &Input::Go(Go)),
             Step::Moved(State::Err(_))
         ));
         assert!(matches!(
-            Swap::transition(State::Ok(Ok), Input::Hold(Hold)),
-            Step::Refused(State::Ok(_), Refusal::Busy)
+            Swap::transition(&State::Ok(Ok), &Input::Hold(Hold)),
+            Step::Refused(Refusal::Busy)
         ));
         assert!(matches!(
-            Swap::transition(State::Err(Err), Input::Hold(Hold)),
+            Swap::transition(&State::Err(Err), &Input::Hold(Hold)),
             Step::Moved(State::Ok(_))
         ));
     }

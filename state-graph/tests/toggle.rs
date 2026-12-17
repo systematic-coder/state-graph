@@ -33,7 +33,7 @@ machine! {
 #[test]
 fn off_tap_starts_turning_on() {
     assert_eq!(
-        Toggle::transition(State::Off(Off), Input::Tap(Tap)),
+        Toggle::transition(&State::Off(Off), &Input::Tap(Tap)),
         Step::Moved(State::TurningOn(TurningOn))
     );
 }
@@ -41,15 +41,15 @@ fn off_tap_starts_turning_on() {
 #[test]
 fn turning_on_refuses_a_second_tap_and_keeps_the_state() {
     assert_eq!(
-        Toggle::transition(State::TurningOn(TurningOn), Input::Tap(Tap)),
-        Step::Refused(State::TurningOn(TurningOn), Refusal::Busy)
+        Toggle::transition(&State::TurningOn(TurningOn), &Input::Tap(Tap)),
+        Step::Refused(Refusal::Busy)
     );
 }
 
 #[test]
 fn turning_on_failure_returns_to_off() {
     assert_eq!(
-        Toggle::transition(State::TurningOn(TurningOn), Input::Failed(Failed)),
+        Toggle::transition(&State::TurningOn(TurningOn), &Input::Failed(Failed)),
         Step::Moved(State::Off(Off))
     );
 }

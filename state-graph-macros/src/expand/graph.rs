@@ -35,6 +35,9 @@ pub fn graph(table: &Table) -> TokenStream {
             finals: &[#(#finals),*],
             acyclic: #acyclic,
             reach_final: #reach_final,
+            effects: &[],
+            reactions: &[],
+            given: &[],
         }
     }
 }
@@ -58,6 +61,8 @@ fn row(row: &RowDecl) -> TokenStream {
             targets: &[#(#targets),*],
             refusals: &[#(#refusals),*],
             function: #function,
+            unchanged: ::state_graph::RowUnchanged::Never,
+            no_effects: ::core::option::Option::None,
         },
     }
 }

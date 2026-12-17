@@ -1,5 +1,5 @@
 error[E0599]: no variant, associated function, or constant named `Busy` found for enum `AXRefusal` in the current scope
-  --> tests/ui/undeclared_refusal_from_function.rs:20:24
+  --> tests/ui/undeclared_refusal_from_function.rs:20:20
    |
  3 | / machine! {
  4 | |     name: M;
@@ -9,5 +9,5 @@ error[E0599]: no variant, associated function, or constant named `Busy` found fo
 14 | |         A + X => B | refused(not_x) by pick;
    | |_________- variant, associated function, or constant `Busy` not found for this enum
 ...
-20 |       Err((s, AXRefusal::Busy))
-   |                          ^^^^ variant, associated function, or constant not found in `AXRefusal`
+20 |       Err(AXRefusal::Busy)
+   |                      ^^^^ variant, associated function, or constant not found in `AXRefusal`

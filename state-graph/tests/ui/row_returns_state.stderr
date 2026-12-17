@@ -1,0 +1,15 @@
+error[E0308]: mismatched types
+  --> tests/ui/row_returns_state.rs:14:54
+   |
+ 3 | / machine! {
+ 4 | |     name: M;
+ 5 | |     refusals: "app.m";
+...  |
+14 | |         Idle + Answer => Sending | refused(stale) by f;
+   | |                                                      ^ expected fn pointer, found fn item
+...  |
+17 | | }
+   | |_- expected due to this
+   |
+   = note: expected fn pointer `for<'a, 'b> fn(&'a Idle, &'b Answer) -> Result<IdleAnswer, IdleAnswerRefusal>`
+                 found fn item `for<'a> fn(Idle, &'a Answer) -> Result<IdleAnswer, (Idle, IdleAnswerRefusal)> {f}`

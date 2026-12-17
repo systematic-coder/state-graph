@@ -9,7 +9,20 @@ use std::fmt::Display;
 use syn::Ident;
 
 /// Names the generated code uses for itself. A state, input or machine name may not be one.
-const RESERVED: [&str; 5] = ["State", "Input", "Refusal", "Step", "Machine"];
+const RESERVED: [&str; 12] = [
+    "State",
+    "Input",
+    "Effect",
+    "Change",
+    "Shared",
+    "Given",
+    "Refusal",
+    "Step",
+    "Machine",
+    "Unchanged",
+    "same",
+    "unchanged",
+];
 
 pub fn check(table: &Table) -> Result<(), syn::Error> {
     let mut errors = Errors::default();

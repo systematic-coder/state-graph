@@ -20,7 +20,7 @@ machine! {
     }
 }
 
-fn pick(_s: A, _i: &X) -> Result<AX, (A, AXRefusal)> {
+fn pick(_s: &A, _i: &X) -> Result<AX, AXRefusal> {
     Ok(AX::C(C))
 }
 
