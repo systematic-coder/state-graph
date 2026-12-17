@@ -366,3 +366,149 @@ mod deciding_need {
         assert!(program.audit().is_ok());
     }
 }
+
+/// The app lists what depends first, and no child looks at its parent's state: only the parent
+/// being gone can end it. `Fruit` has its deciding needs second and third.
+mod dependents_listed_first {
+    use super::*;
+
+    #[derive(Clone, HoldsMachine)]
+    #[machine(id = Slot)]
+    pub struct Root {
+        machine: Locked<switch::Switch>,
+    }
+    #[derive(Clone, HoldsMachine)]
+    #[machine(id = Slot)]
+    pub struct Stem {
+        machine: Locked<switch::Switch>,
+    }
+    #[derive(Clone, HoldsMachine)]
+    #[machine(id = Slot)]
+    pub struct Leaf {
+        machine: Locked<switch::Switch>,
+    }
+
+    #[derive(Clone, HoldsMachine)]
+    #[machine(id = Slot)]
+    pub struct Pot {
+        machine: Locked<switch::Switch>,
+    }
+    #[derive(Clone, HoldsMachine)]
+    #[machine(id = Slot)]
+    pub struct Fruit {
+        machine: Locked<switch::Switch>,
+    }
+
+    #[derive(Default, Clone, Wiring)]
+    pub struct Plant {
+        fruits: Machines<Fruit>,
+        pots: Machines<Pot>,
+        leaves: Machines<Leaf>,
+        stems: Machines<Stem>,
+        roots: Machines<Root>,
+    }
+
+    impl Wired<Plant> for Root {
+        type Needs = Nothing;
+        fn lives_while(&self, (): ()) -> bool {
+            is_off(&self.machine)
+        }
+        type StartedBy = Outside;
+        fn on_effect(&self, _: &Slot, _: &mut Outbox<Plant, Self>, _: switch::Effect) {}
+    }
+    impl Wired<Plant> for Stem {
+        type Needs = Unique<Root>;
+        fn lives_while(&self, _: &Root) -> bool {
+            true
+        }
+        type StartedBy = Outside;
+        fn on_effect(&self, _: &Slot, _: &mut Outbox<Plant, Self>, _: switch::Effect) {}
+    }
+    impl Wired<Plant> for Leaf {
+        type Needs = SameId<Stem>;
+        fn lives_while(&self, _: &Stem) -> bool {
+            true
+        }
+        type StartedBy = Outside;
+        fn on_effect(&self, _: &Slot, _: &mut Outbox<Plant, Self>, _: switch::Effect) {}
+    }
+
+    impl Wired<Plant> for Pot {
+        type Needs = Nothing;
+        fn lives_while(&self, (): ()) -> bool {
+            true
+        }
+        type StartedBy = Outside;
+        fn on_effect(&self, _: &Slot, _: &mut Outbox<Plant, Self>, _: switch::Effect) {}
+    }
+    impl Wired<Plant> for Fruit {
+        type Needs = (Every<Pot>, SameId<Leaf>, Unique<Pot>);
+        fn lives_while(&self, _: (&Machines<Pot>, &Leaf, &Pot)) -> bool {
+            true
+        }
+        type StartedBy = Outside;
+        fn on_effect(&self, _: &Slot, out: &mut Outbox<Plant, Self>, _: switch::Effect) {
+            // the second need counts as needed, so `send` builds
+            out.send::<SameId<Leaf>>(flip());
+            // the pot is needed as `Every` and `Unique`, not as `SameId`
+            out.send_maybe::<SameId<Pot>>(flip(), Gone::Ignore("no pot with my id"));
+        }
+    }
+
+    #[derive(Clone, Debug)]
+    pub enum Do {
+        Start,
+        SecondPot,
+        FlipFruit,
+        EndRoot,
+    }
+    impl Door for Plant {
+        type Event = Do;
+        type Out = ();
+        fn door(out: &mut Outbox<Plant, Outside>, event: Do) {
+            match event {
+                Do::Start => {
+                    out.spawn::<Root>(Slot(1), off(), NoShared, |machine| Root { machine });
+                    out.spawn::<Stem>(Slot(1), off(), NoShared, |machine| Stem { machine });
+                    out.spawn::<Leaf>(Slot(1), off(), NoShared, |machine| Leaf { machine });
+                    out.spawn::<Pot>(Slot(1), off(), NoShared, |machine| Pot { machine });
+                    out.spawn::<Fruit>(Slot(1), off(), NoShared, |machine| Fruit { machine });
+                }
+                Do::SecondPot => {
+                    out.spawn::<Pot>(Slot(2), off(), NoShared, |machine| Pot { machine })
+                }
+                Do::FlipFruit => out.send_to::<Fruit>(Slot(1), flip(), Gone::Ignore("no fruit")),
+                Do::EndRoot => out.send_to::<Root>(Slot(1), flip(), Gone::Ignore("no root")),
+            }
+        }
+    }
+
+    #[test]
+    fn everything_below_a_machine_that_ends_goes_in_the_same_sweep() {
+        let mut program = Program::<Plant>::new();
+        let _ = program.send(Do::Start);
+        let report = program.send(Do::EndRoot);
+        assert_eq!(report.removed::<Root>(), [Slot(1)]);
+        assert_eq!(report.removed::<Stem>(), [Slot(1)]);
+        assert_eq!(report.removed::<Leaf>(), [Slot(1)]);
+        assert_eq!(report.removed::<Fruit>(), [Slot(1)]);
+        assert!(program.audit().is_ok());
+    }
+
+    #[test]
+    fn a_unique_that_is_the_third_need_keeps_a_second_one_out() {
+        let mut program = Program::<Plant>::new();
+        let _ = program.send(Do::Start);
+        let report = program.send(Do::SecondPot);
+        assert_eq!(report.refused::<Pot>(), [(Slot(2), "only_one")]);
+    }
+
+    #[test]
+    fn a_need_in_second_place_can_be_sent_to() {
+        let mut program = Program::<Plant>::new();
+        let _ = program.send(Do::Start);
+        let report = program.send(Do::FlipFruit);
+        assert_eq!(report.moved::<Leaf>(), [Slot(1)]);
+        assert_eq!(report.moved::<Pot>(), [Slot(1)]);
+    }
+}

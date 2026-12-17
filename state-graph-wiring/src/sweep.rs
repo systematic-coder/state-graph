@@ -18,16 +18,18 @@ struct Ops<A: Door> {
     /// The level: one more than the highest level among the types its needs read.
     level: usize,
     log_len: fn(&A) -> usize,
-    check: fn(&mut A, &mut usize, &[usize]) -> usize,
-    remove: fn(&mut A, &mut Core<'_, A>) -> usize,
+    check: fn(&mut A, &mut usize, &[usize]),
+    remove: fn(&mut A, &mut Core<'_, A>),
     clear_log: fn(&mut A),
     audit: fn(&A) -> Result<(), String>,
 }
 
 /// How far each machine type has looked in the log of each machine type during a round: the
-/// place of reader `r` in the log of type `t` is `at[r][t]`, both by position in the app.
+/// place of reader `r` in the log of type `t` is `at[r * n + t]`, both by position in the app.
+/// One flat list, so a round allocates once however many types the app has.
 pub(crate) struct Seen {
-    at: Vec<Vec<usize>>,
+    at: Vec<usize>,
+    n: usize,
 }
 
 /// The machine types of the app, in field order. Written once for the app by the derive.
@@ -83,12 +85,13 @@ impl<A: Door> Plan<A> {
     pub(crate) fn seen(&self) -> Seen {
         let n = self.types.len();
         Seen {
-            at: (0..n).map(|_| (0..n).map(|_| 0).collect()).collect(),
+            at: alloc::vec![0; n * n],
+            n,
         }
     }
 
     /// One sweep: marks every machine that does not live, and then removes the marked ones.
-    /// Returns how many were removed. What `on_end` pushes goes to the queue, or is thrown away
+    /// What `on_end` pushes goes to the queue, or is thrown away
     /// if the round has stopped.
     ///
     /// One marking pass is enough. A type is asked after every type it needs, and a machine
@@ -97,21 +100,24 @@ impl<A: Door> Plan<A> {
     /// change nothing a reader could still see, so a sweep needs no second pass of its own.
     /// (A type that can be its own parent would need the pass repeated, and gets it with its
     /// test.)
-    pub(crate) fn sweep(&self, app: &mut A, core: &mut Core<'_, A>, seen: &mut Seen) -> usize {
+    pub(crate) fn sweep(&self, app: &mut A, core: &mut Core<'_, A>, seen: &mut Seen) {
         for at in self.asking_order() {
-            (self.types[at].check)(app, &mut core.report.life_checks, &seen.at[at]);
+            (self.types[at].check)(
+                app,
+                &mut core.report.life_checks,
+                &seen.at[at * seen.n..(at + 1) * seen.n],
+            );
         }
-        let mut removed = 0;
         for at in self.removal_order() {
-            removed += (self.types[at].remove)(app, core);
+            (self.types[at].remove)(app, core);
         }
         // every reader has been asked about everything touched so far, the removals included
-        for row in &mut seen.at {
-            for (place, ops) in row.iter_mut().zip(&self.types) {
-                *place = (ops.log_len)(app);
+        for (t, ops) in self.types.iter().enumerate() {
+            let len = (ops.log_len)(app);
+            for place in seen.at.iter_mut().skip(t).step_by(seen.n) {
+                *place = len;
             }
         }
-        removed
     }
 
     /// The end of a call: nothing is remembered between calls.
@@ -132,8 +138,8 @@ impl<A: Door> Plan<A> {
 }
 
 /// Asks the machines of type `T` that were woken in this pass, and marks those that do not
-/// live. Returns how many it marked.
-fn check<A, T>(app: &mut A, life_checks: &mut usize, seen: &[usize]) -> usize
+/// live.
+fn check<A, T>(app: &mut A, life_checks: &mut usize, seen: &[usize])
 where
     A: Door + Store<T>,
     T: Wired<A>,
@@ -141,7 +147,6 @@ where
     let ctx = Ctx { app: &*app, seen };
     let mut wake = Wake::<T::Id>::none();
     for (id, touch) in ctx.window::<T>() {
-        // a machine that was marked or removed does not need asking again
         if matches!(touch, Touch::Machine | Touch::Data | Touch::Added) {
             wake.ids.insert(id.clone());
         }
@@ -155,9 +160,6 @@ where
     };
     let mut ending = Vec::new();
     for id in ids {
-        if store.is_marked(&id) {
-            continue;
-        }
         let Some(me) = store.get_any(&id) else {
             continue;
         };
@@ -170,34 +172,29 @@ where
             ending.push(id);
         }
     }
-    let count = ending.len();
     let store = <A as Store<T>>::store_mut(app);
     for id in ending {
         store.mark(id);
     }
-    count
 }
 
 /// Removes the marked machines of type `T`, the higher id first, and runs each `on_end` after
-/// its machine is out. Returns how many went.
-fn remove<A, T>(app: &mut A, core: &mut Core<'_, A>) -> usize
+/// its machine is out.
+fn remove<A, T>(app: &mut A, core: &mut Core<'_, A>)
 where
     A: Door + Store<T>,
     T: Wired<A>,
 {
     let ids = <A as Store<T>>::store(app).marked_last_first();
-    let mut removed = 0;
     for id in ids {
         let Some(value) = <A as Store<T>>::store_mut(app).remove(&id) else {
             continue;
         };
-        removed += 1;
         core.report.lists_mut::<T>().removed.push(id.clone());
         let mut outbox = Outbox::<A, Nothing>::new(Ender::of::<T>(id.clone()));
         value.on_end(&id, &mut outbox);
         core.take_ending(outbox);
     }
-    removed
 }
 
 fn audit<A, T>(app: &A) -> Result<(), String>

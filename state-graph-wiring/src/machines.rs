@@ -122,10 +122,6 @@ impl<T: HoldsMachine> Machines<T> {
         self.entries.get(id).map(|entry| entry.data)
     }
 
-    pub(crate) fn is_marked(&self, id: &T::Id) -> bool {
-        self.log.marked.contains(id)
-    }
-
     pub(crate) fn has_marks(&self) -> bool {
         !self.log.marked.is_empty()
     }
