@@ -1,9 +1,11 @@
 //! Exports a state-graph `Graph` as an archeglyph `.diag.json` (content schema v2).
 
 mod assert;
+mod effects;
 mod json;
 
 pub use assert::assert_diagram_current;
+pub use effects::{EffectsFile, Samples};
 
 use json::Value;
 use state_graph::{Graph, RowUnchanged};

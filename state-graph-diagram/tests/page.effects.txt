@@ -1,0 +1,5 @@
+Showing + Refresh -> Showing: ShutAnnounced
+Showing + Refresh -> unchanged: showing_0 + refresh
+Showing + Close -> Gone: ShutAnnounced
+Gone + Refresh -> unchanged: gone + refresh
+Gone + Close: unchanged("already closed")

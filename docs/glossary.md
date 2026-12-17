@@ -48,6 +48,9 @@ Words used in the code, the README and the diagrams.
   `Applied::Unchanged`. A row says it with `unchanged("why")` (always) or
   `| unchanged by f` (the row function decides at run time). It is not a move, so
   no reaction runs, and it is not a target in the graph.
+- **Effects file**: a committed text file listing, for each row and target, the
+  effects the sample states and inputs produced. Written by `EffectsFile` in
+  `state-graph-diagram`; a stale file is rewritten and the test fails.
 - **no_effects**: a mark on a row that moves, `no_effects("why")`, promising that no
   reaction produces an effect for it. Reactions still run; the mark is checked
   by the effects test.

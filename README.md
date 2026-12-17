@@ -384,6 +384,49 @@ Open + Toggle => Shut no_effects("closing is silent");
   `new_shared`. For a move into an `except` state `new_shared` is `None` and
   `old_shared` is the value before the row.
 
+### The effects file
+
+Reaction bodies are plain Rust, so what a row causes is found by running them.
+`state-graph-diagram` has a test helper that drives every sample state with every
+sample input, one step each, and writes one line per row and target:
+
+```ignore
+let samples = Samples::<Gate>::new()
+    .state("open_zero", State::Open(Open), Count { n: 0 })
+    .state("shut_one", State::Shut(Shut), Count { n: 1 })
+    .input("close", Input::Close(Close), NoGiven)
+    .input("lock", Input::Lock(Lock), NoGiven);
+EffectsFile::new(samples).assert_current("tests/gate.effects.txt");
+```
+
+```text
+Open + Close -> Shut: ShutAnnounced
+Shut + Reopen -> Open: OpenAnnounced
+Open + Reopen: unchanged("already open")
+Open + Note -> Open: (moved, no effects) no_effects("a note only bumps the counter")
+Open + Lock: refused only
+Shut + Lock -> Shut: (moved, no effects)
+Shut + Lock -> Open: OpenAnnounced
+```
+
+A stale or missing file is rewritten and the test fails, as with the diagram.
+The test also fails when:
+
+- a row and target were not moved by any sample (a refused sample reaches
+  nothing; a sample that came out `unchanged` reaches only the unchanged line);
+- a row marked `no_effects` produced an effect in some sample;
+- a moving row without the mark caused nothing in every sample (only checked when
+  the machine lists reactions);
+- a row that can answer `unchanged` was never seen doing so (it prints
+  `S + I -> unchanged: sample + input, ...`);
+- a sample came out `unchanged` but its function changed the shared working copy.
+
+The shared data type needs `PartialEq` for the last check. The state needs no
+`Clone`. The file shows only what the samples produced: a row that makes one
+effect and lacks a second is not caught, and a mark is checked only on the samples.
+Take samples from the machine's own tests; a state real use cannot reach can make
+a row look reached.
+
 ## Using it in a crate
 
 - The consumer depends on `coded-error`, pinned by git rev and https URL, since

@@ -1,0 +1,9 @@
+Open + Close -> Shut: ShutAnnounced
+Shut + Reopen -> Open: OpenAnnounced
+Open + Reopen: unchanged("already open")
+Shut + Close: unchanged("already shut")
+Open + Note -> Open: (moved, no effects) no_effects("a note only bumps the counter")
+Shut + Note -> Shut: (moved, no effects) no_effects("a note only bumps the counter")
+Open + Lock: refused only
+Shut + Lock -> Shut: (moved, no effects)
+Shut + Lock -> Open: OpenAnnounced
