@@ -6,7 +6,7 @@ use alloc::format;
 use alloc::string::String;
 use core::any::{Any, TypeId};
 
-/// The two settings of a program. A round counts against them from its start.
+/// The three settings of a program. A round counts against them from its start.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Caps {
     /// How many times one sender may send one kind of input to one machine in one round.

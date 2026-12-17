@@ -318,7 +318,7 @@ be set on the `Program`.
 - `cap_spawns(n)`, default 10,000: how many machines of one type a round may start. Restored
   machines do not count.
 - `cap_steps(n)`, default 1,000,000: how many items machines' handlers may add to the
-  queue in one round: each message, start, edit or restore they push, and each message a
+  queue in one round: each message and start they push, and each message a
   `send` turns into. What the door pushes, and what the door's `send` turns into, does not
   count. It is counted when it is added, before any memory is taken for it, so it bounds
   time and memory.
@@ -326,8 +326,7 @@ be set on the `Program`.
 A small loop (two machines poking each other, a start that starts itself) is stopped by
 the first two limits, and their sentences name what loops. A crowd of machines that all
 tell all the others reaches a million steps long before any one key reaches 1,000, so
-`cap_steps` is the one a person sees there. With the defaults in a debug build, 100 such
-machines stop after about 4 seconds and 1,000 after about 8.
+`cap_steps` is the one a person sees there.
 
 At a stop the call ends. The report has `stopped`, one sentence that names the limit and what
 hit it (`cap_repeats: Latch LatchId(2) got Poke 1000 times from Latch LatchId(1)`, or
