@@ -236,8 +236,9 @@ fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
 
     let mut rows = Vec::new();
     for (at, state) in states.names.iter().enumerate() {
-        // A repeated pair is reported at the row's span. In a group, point at the name that
-        // repeats: the state when it already appeared earlier in its list, else the input.
+        // A row's errors, a repeated pair among them, are reported at the row's span: the
+        // state. The exception is a group of inputs when the state is not the repeat: then
+        // the span is the input, so the error points at the name that repeats.
         let state_repeats = states.names[..at].iter().any(|seen| seen == state);
         for event in &inputs.names {
             let row_span = if state_repeats || !inputs.grouped {

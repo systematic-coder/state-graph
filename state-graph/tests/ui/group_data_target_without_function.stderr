@@ -1,0 +1,11 @@
+error: row needs a function: `A + X` has no `by`, so it must go to one unit state or be one refusal
+  --> tests/ui/group_data_target_without_function.rs:16:10
+   |
+16 |         [A, B] + X => C;
+   |          ^
+
+error: row needs a function: `B + X` has no `by`, so it must go to one unit state or be one refusal
+  --> tests/ui/group_data_target_without_function.rs:16:13
+   |
+16 |         [A, B] + X => C;
+   |             ^
