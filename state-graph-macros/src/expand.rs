@@ -3,6 +3,7 @@
 //! row types, `Refusal`, and the `Machine` impl with `transition_with` and the graph.
 
 mod graph;
+mod reactions;
 mod shared;
 mod transition;
 mod types;
@@ -16,6 +17,10 @@ use syn::{Ident, LitStr, Type};
 
 pub fn expand(table: &Table) -> TokenStream {
     let items = types::items(table);
+    let reaction_items = reactions::items(table);
+    let effect_type = reactions::assoc_type(table);
+    let react_fn = reactions::react_fn(table);
+    let effect_name = reactions::name_fn(table);
     let graph = graph::graph(table);
     let transition = transition::body(table);
     let names = types::name_fns(table);
@@ -29,6 +34,8 @@ pub fn expand(table: &Table) -> TokenStream {
     quote! {
         #items
 
+        #reaction_items
+
         pub struct #machine;
 
         impl ::state_graph::__private::Sealed for #machine {}
@@ -38,7 +45,7 @@ pub fn expand(table: &Table) -> TokenStream {
             type Input = Input;
             #shared_type
             type Given = ::state_graph::NoGiven;
-            type Effect = ::state_graph::NoEffect;
+            #effect_type
             #shared_now_type
             type Refusal = Refusal;
             const GRAPH: &'static ::state_graph::Graph = #graph;
@@ -54,11 +61,9 @@ pub fn expand(table: &Table) -> TokenStream {
                 #transition
             }
 
-            fn react_with(
-                _change: &::state_graph::Change<'_, Self>,
-            ) -> ::std::vec::Vec<::state_graph::NoEffect> {
-                ::std::vec::Vec::new()
-            }
+            #react_fn
+
+            #effect_name
 
             #names
         }

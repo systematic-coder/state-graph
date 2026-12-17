@@ -11,11 +11,26 @@ pub struct Table {
     pub states: Vec<Kind>,
     pub inputs: Vec<Kind>,
     pub shared: Option<Shared>,
+    pub reactions: Vec<Reaction>,
     pub start: Ident,
     pub finals: Vec<Ident>,
     pub acyclic: bool,
     pub reach_final: bool,
     pub rows: Vec<RowDecl>,
+}
+
+/// One line of `reactions { f -> Effect; }`.
+#[derive(Debug, Clone)]
+pub struct Reaction {
+    pub function: Path,
+    pub effect: Path,
+}
+
+impl Reaction {
+    /// The `Effect` variant: the effect type's own name.
+    pub fn variant(&self) -> Option<&Ident> {
+        self.effect.segments.last().map(|segment| &segment.ident)
+    }
 }
 
 /// `shared: Books;` or `shared: Books except [Closed];`.

@@ -1,0 +1,5 @@
+error: reaction `note_again` returns `Noted`, which reaction `note` already returns: give the second its own type
+  --> tests/ui/reaction_duplicate_effect.rs:21:23
+   |
+21 |         note_again -> Noted;
+   |                       ^^^^^

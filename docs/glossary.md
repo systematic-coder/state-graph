@@ -36,8 +36,8 @@ Words used in the code, the README and the diagrams.
   tests read it.
 - **Reaction**: the pure code that turns one `Change` into effects. It runs only
   when a row moves, never on a refusal or an `unchanged` answer. The generated
-  `react_with` calls it; `machine!` has no syntax for declaring reactions yet, so
-  a machine made with it has none.
+  `react_with` calls the reactions listed in the `reactions { f -> T; }` block of
+  `machine!`, in that order.
 - **Effect**: a value a reaction returns to say what should happen next (save,
   cancel request 7). The library returns effects in `Applied::Moved { effects }`
   and never carries them out.

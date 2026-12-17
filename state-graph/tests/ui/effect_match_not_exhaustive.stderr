@@ -1,0 +1,39 @@
+error[E0004]: non-exhaustive patterns: `Effect::Closed(_)` not covered
+  --> tests/ui/effect_match_not_exhaustive.rs:41:11
+   |
+41 |     match effect {
+   |           ^^^^^^ pattern `Effect::Closed(_)` not covered
+   |
+note: `Effect` defined here
+  --> tests/ui/effect_match_not_exhaustive.rs:11:1
+   |
+11 | / machine! {
+12 | |     name: M;
+13 | |     refusals: "app.m";
+14 | |     derive: Debug, Clone, PartialEq;
+15 | |
+16 | |     states { A, B }
+17 | |     inputs { Go }
+18 | |     shared: Books;
+19 | |     reactions {
+20 | |         note -> Noted;
+21 | |         close -> Closed;
+   | |                  ------ not covered
+22 | |     }
+23 | |
+24 | |     start: A;
+25 | |     final: [];
+26 | |
+27 | |     transitions {
+28 | |         A + Go => B;
+29 | |         B + Go => A;
+30 | |     }
+31 | | }
+   | |_^
+   = note: the matched value is of type `Effect`
+   = note: this error originates in the macro `machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+   |
+42 ~         Effect::Noted(_) => {},
+43 +         Effect::Closed(_) => todo!()
+   |

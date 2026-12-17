@@ -333,9 +333,40 @@ function that changes shared data should do so only when it answers with the
 state.
 
 Refusals are coded errors. Map stored enums to states with exhaustive matches, so
-a new stored value fails to compile. The `machine!` macro has no syntax yet for
-declaring reactions, effects or given facts: a machine made with it returns an
-empty `effects` list.
+a new stored value fails to compile. Reactions and effects are declared in the
+`reactions` block (below). The `machine!` macro has no syntax yet for given
+facts.
+
+### Reactions and effects
+
+```ignore
+machine! {
+    ...
+    shared: Books;
+    reactions {
+        close_items -> CloseItems;
+        save_books -> SaveBooks;
+    }
+    ...
+}
+
+fn close_items(change: &Change<'_>) -> Vec<CloseItems> { .. }
+```
+
+- `reactions` goes after `shared` and before `start`. Each line names a function
+  and the type of effect it returns. The function is `fn(&Change<'_>) -> Vec<T>`;
+  a wrong signature is one type error at the function name.
+- The macro makes `pub enum Effect { CloseItems(CloseItems), SaveBooks(SaveBooks) }`
+  (one variant per line, named after the type, with the machine's `derive:`
+  list) and `pub type Change<'a>`. Match on `Effect` exhaustively, so a new
+  reaction is a compile error in every consumer that handles effects.
+- Reactions run in the listed order, after a move, and their effects are joined
+  in that order. A function and an effect type each appear on one line only.
+  `Graph.reactions` and `Graph.effects` list the names in the same order.
+- No `reactions` block means no effects.
+- A reaction sees the whole change: `event`, `old`, `new`, `old_shared`,
+  `new_shared`. For a move into an `except` state `new_shared` is `None` and
+  `old_shared` is the value before the row.
 
 ## Using it in a crate
 

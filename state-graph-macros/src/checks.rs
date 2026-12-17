@@ -7,6 +7,7 @@ use proc_macro2::Span;
 use quote::ToTokens;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Display;
+use syn::spanned::Spanned;
 use syn::Ident;
 
 /// Names the generated code uses for itself. A state, input or machine name may not be one.
@@ -31,6 +32,7 @@ pub fn check(table: &Table) -> Result<(), syn::Error> {
     check_refusals(table, &mut errors);
     check_rows(table, &mut errors);
     check_same_functions(table, &mut errors);
+    check_reactions(table, &mut errors);
     check_shared(table, &mut errors);
     check_start_and_finals(table, &mut errors);
     check_graph(table, &mut errors);
@@ -208,6 +210,47 @@ fn check_names(table: &Table, errors: &mut Errors) {
                 None => {
                     generated.insert(name, description);
                 }
+            }
+        }
+    }
+}
+
+/// Each reaction has its own function and its own effect type, since the effect type
+/// names the variant of the generated `Effect`.
+fn check_reactions(table: &Table, errors: &mut Errors) {
+    let mut functions: BTreeMap<String, ()> = BTreeMap::new();
+    let mut effects: BTreeMap<String, String> = BTreeMap::new();
+    for reaction in &table.reactions {
+        let function = reaction.function.to_token_stream().to_string();
+        let Some(variant) = reaction.variant() else {
+            continue;
+        };
+        let effect = variant.to_string();
+        if functions.insert(function.clone(), ()).is_some() {
+            errors.push(
+                reaction.function.span(),
+                format!(
+                    "reaction `{function}` is listed twice: a function serves one reaction line"
+                ),
+            );
+        }
+        if effect == "Effect" {
+            errors.push(
+                variant.span(),
+                format!(
+                    "reaction `{function}` returns a type named `Effect`, which is the name of the generated enum: give it another name"
+                ),
+            );
+        }
+        match effects.get(&effect) {
+            Some(first) => errors.push(
+                variant.span(),
+                format!(
+                    "reaction `{function}` returns `{effect}`, which reaction `{first}` already returns: give the second its own type"
+                ),
+            ),
+            None => {
+                effects.insert(effect, function);
             }
         }
     }

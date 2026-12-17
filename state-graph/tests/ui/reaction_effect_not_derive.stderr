@@ -1,0 +1,49 @@
+error[E0277]: `Plain` doesn't implement `Debug`
+  --> tests/ui/reaction_effect_not_derive.rs:17:17
+   |
+11 |     derive: Debug, Clone, PartialEq;
+   |             ----- in this derive macro expansion
+...
+17 |         note -> Plain;
+   |                 ^^^^^ the trait `Debug` is not implemented for `Plain`
+   |
+help: consider annotating `Plain` with `#[derive(Debug)]`
+   |
+ 6 + #[derive(Debug)]
+ 7 | pub struct Plain;
+   |
+
+error[E0277]: the trait bound `Plain: Clone` is not satisfied
+  --> tests/ui/reaction_effect_not_derive.rs:17:17
+   |
+11 |     derive: Debug, Clone, PartialEq;
+   |                    ----- in this derive macro expansion
+...
+17 |         note -> Plain;
+   |                 ^^^^^ the trait `Clone` is not implemented for `Plain`
+   |
+help: consider annotating `Plain` with `#[derive(Clone)]`
+   |
+ 6 + #[derive(Clone)]
+ 7 | pub struct Plain;
+   |
+
+error[E0369]: binary operation `==` cannot be applied to type `&Plain`
+  --> tests/ui/reaction_effect_not_derive.rs:17:17
+   |
+11 |     derive: Debug, Clone, PartialEq;
+   |                           --------- in this derive macro expansion
+...
+17 |         note -> Plain;
+   |                 ^^^^^
+   |
+note: an implementation of `PartialEq` might be missing for `Plain`
+  --> tests/ui/reaction_effect_not_derive.rs:6:1
+   |
+ 6 | pub struct Plain;
+   | ^^^^^^^^^^^^^^^^ must implement `PartialEq`
+help: consider annotating `Plain` with `#[derive(PartialEq)]`
+   |
+ 6 + #[derive(PartialEq)]
+ 7 | pub struct Plain;
+   |

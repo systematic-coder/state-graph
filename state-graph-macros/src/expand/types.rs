@@ -57,10 +57,6 @@ pub fn name_fns(table: &Table) -> TokenStream {
         fn input_name(input: &Input) -> &'static str {
             input.name()
         }
-
-        fn effect_name(effect: &::state_graph::NoEffect) -> &'static str {
-            match *effect {}
-        }
     }
 }
 

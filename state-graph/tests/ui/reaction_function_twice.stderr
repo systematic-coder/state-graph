@@ -1,0 +1,5 @@
+error: reaction `note` is listed twice: a function serves one reaction line
+  --> tests/ui/reaction_function_twice.rs:21:9
+   |
+21 |         note -> Closed;
+   |         ^^^^

@@ -1,6 +1,6 @@
 //! Syntax of the `machine!` table. Meaning is checked later (Task 3).
 
-use crate::model::{Field, Kind, RowDecl, Shared, Table, Unchanged, UNCHANGED_ALONE};
+use crate::model::{Field, Kind, Reaction, RowDecl, Shared, Table, Unchanged, UNCHANGED_ALONE};
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
@@ -99,6 +99,14 @@ impl Parse for Table {
             }
         }
 
+        let mut reactions = Vec::new();
+        if at_word(input, "reactions") {
+            reactions = parse_reactions(input)?;
+        }
+        if at_word(input, "shared") {
+            return Err(input.error("`shared` goes before `reactions`: move it up"));
+        }
+
         header(input, "start")?;
         let start = input.parse::<Ident>()?;
         input.parse::<Token![;]>()?;
@@ -130,6 +138,7 @@ impl Parse for Table {
             states,
             inputs,
             shared,
+            reactions,
             start,
             finals,
             acyclic,
@@ -174,6 +183,22 @@ impl Parse for Field {
         let ty = input.parse::<Type>()?;
         Ok(Field { name, ty })
     }
+}
+
+/// `reactions { close_items -> CloseItems; finish -> RunFinished; }`
+fn parse_reactions(input: ParseStream) -> Result<Vec<Reaction>> {
+    expect_word(input, "reactions")?;
+    let body;
+    braced!(body in input);
+    let mut reactions = Vec::new();
+    while !body.is_empty() {
+        let function = body.parse::<Path>()?;
+        body.parse::<Token![->]>()?;
+        let effect = body.parse::<Path>()?;
+        body.parse::<Token![;]>()?;
+        reactions.push(Reaction { function, effect });
+    }
+    Ok(reactions)
 }
 
 /// One alternative on the right of `=>`: a target state, `refused(reason)`, or `unchanged`

@@ -34,6 +34,15 @@ pub fn graph(table: &Table) -> TokenStream {
         .iter()
         .flat_map(|shared| shared.except.iter())
         .map(|name| lit(&name.to_string()));
+    let effects = table
+        .reactions
+        .iter()
+        .filter_map(|reaction| reaction.variant())
+        .map(|variant| lit(&variant.to_string()));
+    let reactions = table
+        .reactions
+        .iter()
+        .map(|reaction| lit(&reaction.function.to_token_stream().to_string()));
     let acyclic = table.acyclic;
     let reach_final = table.reach_final;
     quote! {
@@ -49,8 +58,8 @@ pub fn graph(table: &Table) -> TokenStream {
             reach_final: #reach_final,
             shared: #shared,
             shared_except: &[#(#shared_except),*],
-            effects: &[],
-            reactions: &[],
+            effects: &[#(#effects),*],
+            reactions: &[#(#reactions),*],
             given: &[],
         }
     }

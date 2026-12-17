@@ -1,0 +1,16 @@
+error[E0308]: mismatched types
+  --> tests/ui/reaction_wrong_return.rs:20:9
+   |
+11 | / machine! {
+12 | |     name: M;
+13 | |     refusals: "app.m";
+14 | |     derive: Debug, Clone, PartialEq;
+...  |
+20 | |         note -> Noted;
+   | |         ^^^^ expected fn pointer, found fn item
+...  |
+30 | | }
+   | |_- expected due to this
+   |
+   = note: expected fn pointer `for<'a, 'b> fn(&'a Change<'b, M>) -> Vec<Noted>`
+                 found fn item `for<'a, 'b> fn(&'a Change<'b, M>) -> Vec<String> {note}`
