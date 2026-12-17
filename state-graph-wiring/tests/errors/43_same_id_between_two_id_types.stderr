@@ -1,0 +1,21 @@
+error[E0277]: SameId needs one id type on both machines: here one uses `Id` and the other `BigId`
+  --> tests/errors/43_same_id_between_two_id_types.rs:81:21
+   |
+81 |                 out.send_maybe::<SameId<A>>(flip(), Gone::Ignore("gone"));
+   |                     ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::__private::SameIdType<Id>` is not implemented for `BigId`
+  --> tests/errors/43_same_id_between_two_id_types.rs:39:1
+   |
+39 | struct BigId(u64);
+   | ^^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::Which<A, Me>` is conditionally implemented for `state_graph_wiring::SameId<T>`
+  --> src/which.rs
+   |
+   | / impl<A: Door + Store<T>, T: Wired<A>, Me: Facts<A, T>> Which<A, Me> for SameId<T>
+   | | where
+   | |     T::Id: SameIdType<<Me::Me as HoldsMachine>::Id>,
+   | |____________----------------------------------------^
+   |              |
+   |              unsatisfied requirement introduced here: `<A as state_graph_wiring::HoldsMachine>::Id: state_graph_wiring::__private::SameIdType<<<B as state_graph_wiring::__private::Facts<App, A>>::Me as state_graph_wiring::HoldsMachine>::Id>`
+   = note: required for `state_graph_wiring::SameId<A>` to implement `state_graph_wiring::__private::Which<App, B>`

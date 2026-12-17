@@ -204,6 +204,26 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
 
     let count = machine_types.len();
     let level_indexes: Vec<usize> = (0..count).collect();
+    let names: Vec<String> = machine_types
+        .iter()
+        .map(|ty| quote!(#ty).to_string().replace(' ', ""))
+        .collect();
+    let itself_sentences: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` has its own type in its `Needs`: a machine cannot live because of its own kind. Count them in a machine of another type"
+            )
+        })
+        .collect();
+    let circle_sentences: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(
+                "the needs of `{name}` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out"
+            )
+        })
+        .collect();
     let mut facts = Vec::new();
     for me in machine_types.iter() {
         for (t_index, t) in machine_types.iter().enumerate() {
@@ -242,14 +262,30 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 }),*
             ];
             #[doc(hidden)]
-            const __DERIVE_ONLY_LEVELS: [u8; #count] =
+            const __DERIVE_ONLY_LEVELS: [usize; #count] =
                 ::state_graph_wiring::__private::levels(&Self::__DERIVE_ONLY_NODES);
+            #[doc(hidden)]
+            const __DERIVE_ONLY_ITSELF: [bool; #count] =
+                ::state_graph_wiring::__private::reads_itself(&Self::__DERIVE_ONLY_NODES);
+            #[doc(hidden)]
+            const __DERIVE_ONLY_CIRCLE: [bool; #count] =
+                ::state_graph_wiring::__private::in_a_circle(&Self::__DERIVE_ONLY_NODES);
             #[doc(hidden)]
             const __DERIVE_ONLY_ONE: [bool; #count] =
                 ::state_graph_wiring::__private::only_one(&Self::__DERIVE_ONLY_NODES);
         }
-        // evaluated by every build, so a circle of needs fails even under `cargo check`
-        const _: [u8; #count] = <#app>::__DERIVE_ONLY_LEVELS;
+        // evaluated by every build, so a mistake in the needs fails even under `cargo check`,
+        // and the sentence names the machine
+        #(
+            const _: () = assert!(
+                !<#app>::__DERIVE_ONLY_ITSELF[#level_indexes],
+                #itself_sentences
+            );
+            const _: () = assert!(
+                !<#app>::__DERIVE_ONLY_CIRCLE[#level_indexes],
+                #circle_sentences
+            );
+        )*
         #(#facts)*
         impl ::state_graph_wiring::Wiring for #app {
             fn __derive_only_plan() -> ::state_graph_wiring::__private::Plan<Self>

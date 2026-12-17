@@ -1,0 +1,24 @@
+error[E0277]: `state_graph_wiring::Unique<A>` is not in the `Needs` of `state_graph_wiring::Nothing`, so it may be missing: use `send_maybe` and say what happens when it is gone
+  --> tests/errors/44_send_unique_in_on_end.rs:86:20
+   |
+86 |         out.send::<Unique<A>>(flip());
+   |             ----   ^^^^^^^^^ a machine that has it in its `Needs` can use `send`; the door and `on_end` have no `Needs`
+   |             |
+   |             required by a bound introduced by this call
+   |
+help: the trait `state_graph_wiring::__private::InNeeds<state_graph_wiring::Unique<A>, state_graph_wiring::Nothing>` is not implemented for `Is<0>`
+      but it is implemented for `Is<1>`
+  --> src/needs_table.rs
+   |
+   | impl<S, Me> InNeeds<S, Me> for Is<1> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: required for `state_graph_wiring::Unique<A>` to implement `state_graph_wiring::__private::NeverMissing<App, state_graph_wiring::Nothing>`
+note: required by a bound in `state_graph_wiring::Outbox::<A, Me>::send`
+  --> src/outbox.rs
+   |
+   | impl<A: Door, Me: Who> Outbox<A, Me> {
+...
+   |     pub fn send<S>(&mut self, input: InputOf<S::T>)
+   |     where
+   |         S: NeverMissing<A, Me>,
+   |            ^^^^^^^^^^^^^^^^^^^ required by this bound in `Outbox::<A, Me>::send`

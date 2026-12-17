@@ -1,8 +1,8 @@
-error[E0277]: `state_graph_wiring::SameId<Hall>` is not in the `Needs` of `Room`, so it may be missing: use `send_maybe` and say what happens when it is gone, or add it to `Needs`
+error[E0277]: `state_graph_wiring::SameId<Hall>` is not in the `Needs` of `Room`, so it may be missing: use `send_maybe` and say what happens when it is gone
    --> tests/errors/05_send_to_something_not_needed.rs:104:28
     |
 104 |                 out.send::<SameId<Hall>>(hall_machine::Input::Close(hall_machine::Close))
-    |                     ----   ^^^^^^^^^^^^ unsatisfied trait bound
+    |                     ----   ^^^^^^^^^^^^ a machine that has it in its `Needs` can use `send`; the door and `on_end` have no `Needs`
     |                     |
     |                     required by a bound introduced by this call
     |

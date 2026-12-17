@@ -1,0 +1,113 @@
+error[E0277]: `(state_graph_wiring::SameId<A1>,)` cannot stand in `Needs`
+   --> tests/errors/38_one_part_tuple.rs:168:18
+    |
+168 |     type Needs = (SameId<A1>,);
+    |                  ^^^^^^^^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple
+    |
+    = help: the trait `state_graph_wiring::__private::Needable` is not implemented for `(state_graph_wiring::SameId<A1>,)`
+help: the following other types implement trait `state_graph_wiring::__private::Needable`
+   --> src/read.rs
+    |
+    |         impl<$($x: Needable),+> Needable for ($($x,)+) {}
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |         |
+    |         `(X, Y)`
+    |         `(X, Y, Z)`
+    |         `(X, Y, Z, W)`
+...
+    | tuples!(X Y);
+    | ------------ in this macro invocation
+    | tuples!(X Y Z);
+    | -------------- in this macro invocation
+    | tuples!(X Y Z W);
+    | ---------------- in this macro invocation
+note: required by a bound in `state_graph_wiring::Wired::Needs`
+   --> src/wired.rs
+    |
+    | pub trait Wired<A: Door>: HoldsMachine {
+...
+    |     type Needs: Read<A, Self> + Needable;
+    |                                 ^^^^^^^^ required by this bound in `Wired::Needs`
+    = note: this error originates in the macro `tuples` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `(state_graph_wiring::SameId<A1>,)` cannot be read by `B`
+   --> tests/errors/38_one_part_tuple.rs:168:18
+    |
+168 |     type Needs = (SameId<A1>,);
+    |                  ^^^^^^^^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple
+    |
+    = help: the trait `state_graph_wiring::__private::Read<App, B>` is not implemented for `(state_graph_wiring::SameId<A1>,)`
+help: the following other types implement trait `state_graph_wiring::__private::Read<A, Me>`
+   --> src/read.rs
+    |
+    |         impl<A, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |         |
+    |         `(X, Y)`
+    |         `(X, Y, Z)`
+    |         `(X, Y, Z, W)`
+...
+    | tuples!(X Y);
+    | ------------ in this macro invocation
+    | tuples!(X Y Z);
+    | -------------- in this macro invocation
+    | tuples!(X Y Z W);
+    | ---------------- in this macro invocation
+note: required by a bound in `state_graph_wiring::Wired::Needs`
+   --> src/wired.rs
+    |
+    | pub trait Wired<A: Door>: HoldsMachine {
+...
+    |     type Needs: Read<A, Self> + Needable;
+    |                 ^^^^^^^^^^^^^ required by this bound in `Wired::Needs`
+    = note: this error originates in the macro `tuples` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `(state_graph_wiring::SameId<A1>,)` cannot be read by `B`
+   --> tests/errors/38_one_part_tuple.rs:169:5
+    |
+169 |     fn lives_while(&self, _needs: (&A1,)) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple
+    |
+    = help: the trait `state_graph_wiring::__private::Read<App, B>` is not implemented for `(state_graph_wiring::SameId<A1>,)`
+help: the following other types implement trait `state_graph_wiring::__private::Read<A, Me>`
+   --> src/read.rs
+    |
+    |         impl<A, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |         |
+    |         `(X, Y)`
+    |         `(X, Y, Z)`
+    |         `(X, Y, Z, W)`
+...
+    | tuples!(X Y);
+    | ------------ in this macro invocation
+    | tuples!(X Y Z);
+    | -------------- in this macro invocation
+    | tuples!(X Y Z W);
+    | ---------------- in this macro invocation
+    = note: this error originates in the macro `tuples` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `(state_graph_wiring::SameId<A1>,)` cannot be read by `B`
+   --> tests/errors/38_one_part_tuple.rs:185:19
+    |
+185 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ `Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple
+    |
+    = help: the trait `state_graph_wiring::__private::Read<App, B>` is not implemented for `(state_graph_wiring::SameId<A1>,)`
+help: the following other types implement trait `state_graph_wiring::__private::Read<A, Me>`
+   --> src/read.rs
+    |
+    |         impl<A, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |         |
+    |         `(X, Y)`
+    |         `(X, Y, Z)`
+    |         `(X, Y, Z, W)`
+...
+    | tuples!(X Y);
+    | ------------ in this macro invocation
+    | tuples!(X Y Z);
+    | -------------- in this macro invocation
+    | tuples!(X Y Z W);
+    | ---------------- in this macro invocation
+    = note: this error originates in the derive macro `Wiring` which comes from the expansion of the macro `tuples` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -1,0 +1,119 @@
+error[E0080]: evaluation panicked: the needs of `A0` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A1` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A2` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A3` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A4` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A5` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A6` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A7` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A8` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A9` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A10` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A11` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A12` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A13` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A14` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A15` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A16` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A17` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A18` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `A19` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+   --> tests/errors/35_needs_in_a_circle_of_twenty.rs:521:19
+    |
+521 | #[derive(Default, Wiring)]
+    |                   ^^^^^^ evaluation of `_` failed here

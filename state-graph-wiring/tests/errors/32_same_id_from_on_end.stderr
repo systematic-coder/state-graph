@@ -1,9 +1,10 @@
-error[E0277]: `state_graph_wiring::Nothing` is not a living machine of `App`, and `SameId` starts from one: at the door and in `on_end` use `Every`, `Unique`, or `send_to` with the id you hold
+error[E0277]: `SameId<Room>` cannot be used by `state_graph_wiring::Nothing`: `Room` is not a machine of the app `App`, or `state_graph_wiring::Nothing` is not a living machine (the door and `on_end` hold no id of their own)
   --> tests/errors/32_same_id_from_on_end.rs:91:13
    |
 91 |         out.send_maybe::<SameId<Room>>(
-   |             ^^^^^^^^^^ the trait `state_graph_wiring::__private::Facts<App, Room>` is not implemented for `state_graph_wiring::Nothing`
+   |             ^^^^^^^^^^ at the door and in `on_end` use `Every`, `Unique`, or `send_to` with the id you hold
    |
+   = help: the trait `state_graph_wiring::__private::Facts<App, Room>` is not implemented for `state_graph_wiring::Nothing`
 help: the following other types implement trait `state_graph_wiring::__private::Facts<A, T>`
   --> tests/errors/32_same_id_from_on_end.rs:67:19
    |

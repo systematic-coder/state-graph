@@ -85,6 +85,10 @@ impl<I: Ord> Wake<I> {
 }
 
 /// Something a machine reads. `Me` is who owns the read.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be read by `{Me}`",
+    label = "`Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple"
+)]
 pub trait Read<A, Me: Who> {
     /// What it reads, as numbers for the build.
     const DEPS: Deps = [None; 4];
@@ -105,7 +109,8 @@ fn touched<A: Store<T>, T: HoldsMachine>(ctx: &Ctx<'_, A>) -> bool {
 
 /// Which readers may stand in `Needs`.
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` cannot stand in `Needs`: a need that may be missing is `Parent<..>`, or a check in `lives_while`"
+    message = "`{Self}` cannot stand in `Needs`",
+    label = "`Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, or two to four of them in a tuple"
 )]
 pub trait Needable {}
 impl Needable for Nothing {}

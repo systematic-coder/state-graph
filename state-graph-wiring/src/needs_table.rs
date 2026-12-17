@@ -59,13 +59,14 @@ pub const fn only_one<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
 }
 
 /// A type's level is one more than the highest level among the types its needs read, and 0
-/// when it reads none.
-pub const fn levels<const N: usize>(nodes: &[Node; N]) -> [u8; N] {
-    let mut level = [0u8; N];
+/// when it reads none. A type that reads its own type is left out of its own level. When the
+/// needs go in a circle the numbers stop at the number of types and mean nothing: the build
+/// fails on `in_a_circle` first.
+pub const fn levels<const N: usize>(nodes: &[Node; N]) -> [usize; N] {
+    let mut level = [0usize; N];
     let mut again = true;
     let mut fuel = N + 2;
-    while again {
-        assert!(fuel > 0, "the needs of these machines go in a circle");
+    while again && fuel > 0 {
         fuel -= 1;
         again = false;
         let mut me = 0;
@@ -73,9 +74,8 @@ pub const fn levels<const N: usize>(nodes: &[Node; N]) -> [u8; N] {
             let mut i = 0;
             while i < 4 {
                 if let Some(Dep { at, .. }) = nodes[me].needs[i] {
-                    let t = at;
-                    if t < N && level[me] < level[t] + 1 {
-                        level[me] = level[t] + 1;
+                    if at < N && at != me && level[me] <= level[at] && level[me] < N {
+                        level[me] = level[at] + 1;
                         again = true;
                     }
                 }
@@ -87,6 +87,95 @@ pub const fn levels<const N: usize>(nodes: &[Node; N]) -> [u8; N] {
     level
 }
 
+/// Which types read their own type in their needs.
+pub const fn reads_itself<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
+    let mut out = [false; N];
+    let mut me = 0;
+    while me < N {
+        let mut i = 0;
+        while i < 4 {
+            if let Some(Dep { at, .. }) = nodes[me].needs[i] {
+                if at == me {
+                    out[me] = true;
+                }
+            }
+            i += 1;
+        }
+        me += 1;
+    }
+    out
+}
+
+/// Whether `me` reads a type that is still in `alive` (not itself).
+const fn reads_alive<const N: usize>(nodes: &[Node; N], alive: &[bool; N], me: usize) -> bool {
+    let mut i = 0;
+    while i < 4 {
+        if let Some(Dep { at, .. }) = nodes[me].needs[i] {
+            if at < N && at != me && alive[at] {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Which types stand in a circle of needs (a type that reads its own type does not count here).
+/// Types that read nothing in the circle are taken away, then types that nothing in the circle
+/// reads; what is left is the circle, and the types lying between circles.
+pub const fn in_a_circle<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
+    let mut alive = [true; N];
+    let mut again = true;
+    while again {
+        again = false;
+        let mut me = 0;
+        while me < N {
+            if alive[me] && !reads_alive(nodes, &alive, me) {
+                alive[me] = false;
+                again = true;
+            }
+            me += 1;
+        }
+    }
+    again = true;
+    while again {
+        again = false;
+        let mut me = 0;
+        while me < N {
+            if alive[me] {
+                let mut read = false;
+                let mut other = 0;
+                while other < N {
+                    if alive[other] && other != me && reads_dep(nodes, other, me) {
+                        read = true;
+                    }
+                    other += 1;
+                }
+                if !read {
+                    alive[me] = false;
+                    again = true;
+                }
+            }
+            me += 1;
+        }
+    }
+    alive
+}
+
+/// Whether `reader` reads the type at `at`.
+const fn reads_dep<const N: usize>(nodes: &[Node; N], reader: usize, at: usize) -> bool {
+    let mut i = 0;
+    while i < 4 {
+        if let Some(dep) = nodes[reader].needs[i] {
+            if dep.at == at {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 /// A number written into a type, so a bound can ask for "needed" or "not needed".
 pub struct Is<const N: u8>;
 
@@ -94,7 +183,8 @@ pub struct Is<const N: u8>;
 /// pair. It is not written for `Outside` and `Nothing`: they are not living machines, and the
 /// words that start from a living machine ask for this trait.
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a living machine of `{A}`, and `SameId` starts from one: at the door and in `on_end` use `Every`, `Unique`, or `send_to` with the id you hold"
+    message = "`SameId<{T}>` cannot be used by `{Self}`: `{T}` is not a machine of the app `{A}`, or `{Self}` is not a living machine (the door and `on_end` hold no id of their own)",
+    label = "at the door and in `on_end` use `Every`, `Unique`, or `send_to` with the id you hold"
 )]
 pub trait Facts<A, T>: Who {
     /// This machine's own type, so its id can be asked for through the bound.
@@ -111,7 +201,8 @@ pub trait UniqueFact<A, T>: Who {
 }
 
 #[diagnostic::on_unimplemented(
-    message = "`{S}` is not in the `Needs` of `{Me}`, so it may be missing: use `send_maybe` and say what happens when it is gone, or add it to `Needs`"
+    message = "`{S}` is not in the `Needs` of `{Me}`, so it may be missing: use `send_maybe` and say what happens when it is gone",
+    label = "a machine that has it in its `Needs` can use `send`; the door and `on_end` have no `Needs`"
 )]
 pub trait InNeeds<S, Me> {}
 impl<S, Me> InNeeds<S, Me> for Is<1> {}

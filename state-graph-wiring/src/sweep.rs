@@ -16,7 +16,7 @@ use alloc::vec::Vec;
 /// types needs no generics at run time.
 struct Ops<A: Door> {
     /// The level: one more than the highest level among the types its needs read.
-    level: u8,
+    level: usize,
     log_len: fn(&A) -> usize,
     check: fn(&mut A, &mut usize, &[usize]) -> usize,
     remove: fn(&mut A, &mut Core<'_, A>) -> usize,
@@ -48,7 +48,7 @@ impl<A: Door> Plan<A> {
 
     /// Adds the next field's type, with its level from the table of needs.
     #[must_use]
-    pub fn machine<T: Wired<A>>(mut self, level: u8) -> Self
+    pub fn machine<T: Wired<A>>(mut self, level: usize) -> Self
     where
         A: Store<T>,
     {
