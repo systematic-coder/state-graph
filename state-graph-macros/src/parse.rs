@@ -203,7 +203,6 @@ fn parse_side(input: ParseStream) -> Result<Side> {
 /// Reads one written row and expands it to one `RowDecl` per (state, input) pair, state-major.
 /// A group is expanded here, before any check, so every later stage sees one row per pair.
 fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
-    let span = input.span();
     let states = parse_side(input)?;
     input.parse::<Token![+]>()?;
     let inputs = parse_side(input)?;
@@ -241,12 +240,8 @@ fn parse_rows(input: ParseStream) -> Result<Vec<RowDecl>> {
         // repeats: the state when it already appeared earlier in its list, else the input.
         let state_repeats = states.names[..at].iter().any(|seen| seen == state);
         for event in &inputs.names {
-            let row_span = if !grouped || state_repeats || !inputs.grouped {
-                if grouped {
-                    state.span()
-                } else {
-                    span
-                }
+            let row_span = if state_repeats || !inputs.grouped {
+                state.span()
             } else {
                 event.span()
             };

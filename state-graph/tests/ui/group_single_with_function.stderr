@@ -1,0 +1,5 @@
+error: a grouped row takes one plain result: `refused(reason)` or one unit target. Write rows that need a function or several results one by one
+  --> tests/ui/group_single_with_function.rs:14:17
+   |
+14 |         [A] + X => B by f;
+   |                 ^

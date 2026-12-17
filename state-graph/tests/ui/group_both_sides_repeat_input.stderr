@@ -1,0 +1,35 @@
+error: duplicate row: `A + X` is declared twice
+  --> tests/ui/group_both_sides_repeat_input.rs:14:22
+   |
+14 |         [A, B] + [X, X] => refused(r);
+   |                      ^
+
+error: duplicate row: `B + X` is declared twice
+  --> tests/ui/group_both_sides_repeat_input.rs:14:22
+   |
+14 |         [A, B] + [X, X] => refused(r);
+   |                      ^
+
+error: missing row: A + Y
+ --> tests/ui/group_both_sides_repeat_input.rs:7:14
+  |
+7 |     states { A, B }
+  |              ^
+
+error: missing row: B + Y
+ --> tests/ui/group_both_sides_repeat_input.rs:7:17
+  |
+7 |     states { A, B }
+  |                 ^
+
+error: unreachable state: `B` cannot be reached from start `A`
+ --> tests/ui/group_both_sides_repeat_input.rs:7:17
+  |
+7 |     states { A, B }
+  |                 ^
+
+error: dead end: `A` is not final and has no row that moves to another state
+ --> tests/ui/group_both_sides_repeat_input.rs:7:14
+  |
+7 |     states { A, B }
+  |              ^

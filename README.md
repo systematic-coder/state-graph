@@ -78,8 +78,10 @@ Closed + [LoadSent, Ready] => refused(closed);
 A group stands for one row per pair of names, so the first line above is the two
 rows `Idle + Pause` and `Done + Pause`. Every name is written out: there is no
 "all" and no "rest". A grouped row has no `by` function and exactly one result,
-either `refused(reason)` or one target that is a unit state. Anything else is a
-build error that tells you to write those rows one by one.
+either `refused(reason)` or one target. A `by` function or several results gives
+a build error that tells you to write those rows one by one. A target that holds
+data needs a function, so a group that names one gets the usual
+"row needs a function" error.
 
 The groups are expanded before any check runs. A pair you leave out is still a
 `missing row` error, a pair written twice (inside a group, or also as its own
