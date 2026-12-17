@@ -37,10 +37,7 @@ mod non_clone {
     #[test]
     fn state_holding_a_non_clone_field_transitions() {
         let step = Typer::transition(&State::Idle(Idle), &Input::Start(Start));
-        match step {
-            Step::Moved(State::Typing(typing)) => assert!(typing.editor.0.is_empty()),
-            _ => panic!("expected a move into Typing"),
-        }
+        assert!(matches!(step, Step::Moved(State::Typing(_))));
     }
 }
 

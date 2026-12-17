@@ -86,8 +86,16 @@ fn closed_enum(enum_name: &str, kinds: &[Kind], derive: &TokenStream) -> TokenSt
         let text = lit(&kind_name.to_string());
         quote! { #name::#kind_name(_) => #text, }
     });
+    // The macro only matches a variant that holds data with `_`, and a consumer who never
+    // reads the payload would get a dead-code warning for code they did not write.
+    let allow = if kinds.iter().any(|kind| !kind.fields.is_empty()) {
+        quote! { #[allow(dead_code)] }
+    } else {
+        TokenStream::new()
+    };
     quote! {
         #derive
+        #allow
         pub enum #name { #(#variants)* }
 
         impl #name {
