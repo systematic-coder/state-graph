@@ -5,6 +5,21 @@ one struct for each machine, one struct for the app that lists them, and one
 function that takes events from outside. The program owns the app, runs it and
 tells you what changed.
 
+## Using it
+
+```toml
+[dependencies]
+state-graph = { git = "https://github.com/systematic-coder/state-graph.git", rev = "<commit>" }
+state-graph-wiring = { git = "https://github.com/systematic-coder/state-graph.git", rev = "<commit>" }
+# `machine!` writes paths into this crate, so it must be a dependency under this name
+coded-error = { git = "https://github.com/systematic-coder/coded-error.git", rev = "ad7215039514a765872e9fa9a98e3c1a29dc1e9e", default-features = false }
+```
+
+Use the same `<commit>` for the first two. Put each machine in its own module, as the
+examples do: `machine!` writes `State`, `Input`, `Effect` and more into the module around
+it, so two machines in one module clash.
+
+
 ## Example
 
 ```rust
@@ -46,6 +61,7 @@ struct App {
 }
 
 impl Wired<App> for Held {
+    // this machine reads nothing and never ends on its own (see "What keeps a machine alive")
     type Needs = state_graph_wiring::Nothing;
     fn lives_while(&self, (): ()) -> bool {
         true
@@ -107,6 +123,18 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
   `restore` also works from a normal door event.
 - `Locked::at(state, shared)` builds a machine in any state, for tests of plain
   functions. A `Locked` can be read (`get`) and never stepped by outside code.
+
+## Rounds and reports
+
+A round is one event run until nothing is left to do. `send(event)` runs one round and
+`send_all(events)` runs one round per event, in turn, so the second event sees everything
+the first one caused. To put several things in one round, handle them in one door call.
+Each call returns one `Report` that holds the typed lists of what happened (`added::<T>()`,
+`restored::<T>()`, `refused::<T>()`, `moved::<T>()`, `edited::<T>()`, `ignored::<T>()`,
+`gone::<T>()`, `removed::<T>()`, `broken::<T>()`), the outputs in `out`, `steps`, the number of queue items that ran, and
+`stopped`, `dropped` and `not_run` (see "When a round does not end"). A
+`Program` and a `Report` can move to another thread. A program can be cloned when the app
+can; stepping one copy leaves the other as it was.
 
 ## One machine tells another
 
@@ -275,7 +303,7 @@ collected, in the order it was pushed, after what is already waiting.
   machine whose start is already waiting gets the message too. The messages it turns into
   run before anything pushed after it. `Every` cannot be missing, so `send` takes no `Gone`.
   `send::<T>` with a plain type does not compile: the build says to use `Every<..>`,
-  `SameId<..>`, `Unique<..>` or `send_to`.
+  `SameId<..>`, `Unique<..>` (see "What keeps a machine alive") or `send_to`.
 - `out.send_to::<T>(id, input, gone)` sends to the machine whose id you hold. If it is not
   there, `gone` says what happens: `Gone::Ignore("why")` is listed in `report.ignored::<T>()`
   with the reason; `Gone::Report(&code)` is listed in `report.gone::<T>()` with the code
@@ -289,19 +317,21 @@ collected, in the order it was pushed, after what is already waiting.
 - **Order.** The queue is first in, first out. What a message causes runs after everything
   that is already waiting, never in the middle of it. If two `A` machines each tell every
   `B`, the first `A` moves, then the second `A` moves, and only then do the `B` machines
-  move; what the `B` machines cause comes after that. A `send::<Every<B>>` picks its
-  machines when it is reached, and its messages run before anything the sender pushed
-  after it.
+  move; what the `B` machines cause comes after that.
 - `out.emit(output)` hands a `Door::Out` to the outside; `report.out` has them in the
   order they were pushed. All three outboxes (the door's, `on_effect`'s and `on_end`'s) can
   send to an id and emit.
 - A machine that cannot take the input says so itself: the report lists it in
-  `refused::<T>()` with the machine's own code, and nothing changes. An input the machine
-  answers with `unchanged` is not listed anywhere. A machine counts as moved
-  (`report.moved::<T>()`) only if its state or its shared data differs afterwards.
+  `refused::<T>()` with the bare reason (`closed`, not `app.turn.closed`), and nothing
+  changes. Refused starts are in the same list, with `duplicate`, `only_one` or
+  `wrong_start_state`. An input the machine answers with `unchanged` runs no effect and is
+  listed nowhere. A move to the same state (`=> same`) does run its effects, but the machine
+  counts as moved (`report.moved::<T>()`) only if its state or its shared data differs
+  afterwards.
 - The effects of one move are handled in the order the machine's reactions are declared,
   each with its own outbox.
-- `on_end` runs once for each machine that ends (see "What keeps a machine alive"). It has a default that does nothing.
+- Events, inputs, outputs, ids, states and shared data are all `Debug`, and the report prints
+  some of them: keep secrets out of them.
 - A machine's shared data must not hold a `Cell`, a `RefCell` or a lock. Those change
   without a step, so the change would not show in the report, and a cloned program would
   share it.
@@ -321,7 +351,23 @@ and answers one question:
 - `fn lives_while(&self, needs) -> bool`: given what it reads, does this machine go on? A
   machine whose need is missing ends without being asked.
 
-After the queue is empty the program sweeps. A machine is asked again only when one of its
+`needs` has the shape of `Needs`:
+
+| `Needs` | `lives_while` gets |
+|---|---|
+| `Nothing` | `()` |
+| `SameId<T>` | `&T` |
+| `Unique<T>` | `&T` |
+| `Every<T>` | `&Machines<T>` (never missing, possibly empty) |
+| a tuple | a tuple of these in the same order, such as `(&Call, &Turn)` |
+
+`&T` is the struct that holds the machine; `.machine().get()` reads the machine inside.
+
+`lives_while` is asked only at the end of a round, after the queue is empty, and sees the
+state the machines are in then. A state that a machine enters and leaves within one round is
+not seen; if passing through must have a result, give that move an effect.
+
+The program sweeps at that point. A machine is asked again only when one of its
 needs changed, so ending one call among a thousand checks that call's machines and not the
 thousand (`report.life_checks` counts the questions). Machines that end are removed in
 order: the types that need the others go first, a type's higher id before its lower, and a
@@ -341,9 +387,8 @@ type's `on_end` runs after its removal. `report.removed::<T>()` lists them.
   `SameId` does not work there, because the machine is gone; use `Every`, `Unique` or
   `send_to` with the id you hold.
 - Because the sweep waits for the queue, a message sent to a machine that was ended in the
-  same round still reaches it. An id can be used again once its machine is removed. The new
-  machine starts fresh, and a late message to that id reaches the new one: an id is not a
-  ticket.
+  same round still reaches it. An id can be used again once its machine is removed (see
+  "Ids").
 - `send` is for what a machine needs, since that cannot be missing. For anything else use
   `send_maybe::<S>(input, gone)`, which says what happens when nothing is there. A `send`
   that finds nothing (a machine started without its need, before the sweep ends it) is
@@ -470,17 +515,225 @@ assert_eq!(report.removed::<Approval>(), [CallId(1)]);
 assert!(program.app().approvals.is_empty());
 ```
 
-## Rounds and reports
+## A complete example
 
-A round is one event run until nothing is left to do. `send(event)` runs one round and
-`send_all(events)` runs one round per event, in turn, so the second event sees everything
-the first one caused. To put several things in one round, handle them in one door call.
-Each call returns one `Report` that holds the typed lists of what happened (`added::<T>()`,
-`restored::<T>()`, `refused::<T>()`, `moved::<T>()`, `edited::<T>()`, `ignored::<T>()`,
-`gone::<T>()`, `removed::<T>()`, `broken::<T>()`), the outputs in `out`, `steps`, the number of queue items that ran, and
-`stopped`, `dropped` and `not_run` (see "When a round does not end"). A
-`Program` and a `Report` can move to another thread. A program can be cloned when the app
-can; stepping one copy leaves the other as it was.
+Three machines. A turn starts calls and their approvals with an effect (`StartedBy = Turn`); a
+call needs the one turn; an approval needs its call (`SameId`) and the turn, as a tuple. It shows
+`send::<SameId<..>>`, `on_end` with `emit`, and `Gone::Report`.
+
+```rust
+use state_graph::NoShared;
+use state_graph_wiring::*;
+
+mod turn {
+    state_graph::machine! {
+        name: Turn;
+        refusals: "app.turn";
+        derive: Debug, Clone, PartialEq;
+        states { Working, Closed }
+        inputs { Ask { call: u32 }, Close }
+        reactions { start_call -> StartCall; }
+        start: Working;
+        final: [Closed];
+        transitions {
+            Working + Ask => same;
+            Working + Close => Closed;
+            Closed + Ask => refused(closed);
+            Closed + Close => unchanged("already closed");
+        }
+    }
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct StartCall(pub u32);
+    fn start_call(change: &Change<'_>) -> Vec<StartCall> {
+        match change.event {
+            Input::Ask(ask) => vec![StartCall(ask.call)],
+            Input::Close(_) => vec![],
+        }
+    }
+}
+
+mod call {
+    state_graph::machine! {
+        name: Call;
+        refusals: "app.call";
+        derive: Debug, Clone, PartialEq;
+        states { Asking, Running, Done }
+        inputs { Allow, Finish }
+        start: Asking;
+        final: [Done];
+        transitions {
+            Asking + Allow => Running;
+            Asking + Finish => refused(not_allowed);
+            Running + Allow => unchanged("already allowed");
+            Running + Finish => Done;
+            Done + [Allow, Finish] => refused(done);
+        }
+    }
+}
+
+mod approval {
+    state_graph::machine! {
+        name: Approval;
+        refusals: "app.approval";
+        derive: Debug, Clone, PartialEq;
+        states { Waiting, Answered }
+        inputs { Yes }
+        reactions { allow -> AllowCall; }
+        start: Waiting;
+        final: [Answered];
+        transitions {
+            Waiting + Yes => Answered;
+            Answered + Yes => unchanged("already answered");
+        }
+    }
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct AllowCall;
+    fn allow(_: &Change<'_>) -> Vec<AllowCall> {
+        vec![AllowCall]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct TurnId(u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct CallId(u32);
+
+#[derive(HoldsMachine)]
+#[machine(id = TurnId)]
+struct Turn {
+    machine: Locked<turn::Turn>,
+}
+#[derive(HoldsMachine)]
+#[machine(id = CallId)]
+struct Call {
+    machine: Locked<call::Call>,
+}
+// The same id type as `Call`, so `SameId<Call>` is the call this approval is for.
+#[derive(HoldsMachine)]
+#[machine(id = CallId)]
+struct Approval {
+    machine: Locked<approval::Approval>,
+}
+
+#[derive(Default, Wiring)]
+struct App {
+    turns: Machines<Turn>,
+    calls: Machines<Call>,
+    approvals: Machines<Approval>,
+}
+
+/// A code of your own for a message whose target is gone.
+#[derive(Debug)]
+struct NoSuchCall;
+impl Code for NoSuchCall {
+    fn code(&self) -> &'static str {
+        "app.no_such_call"
+    }
+}
+
+impl Wired<App> for Turn {
+    type StartedBy = Outside;
+    type Needs = Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        matches!(self.machine.get().state(), turn::State::Working(_))
+    }
+    fn on_effect(&self, _: &TurnId, out: &mut Outbox<App, Self>, effect: turn::Effect) {
+        match effect {
+            // allowed because `Call` and `Approval` say `StartedBy = Turn`
+            turn::Effect::StartCall(turn::StartCall(id)) => {
+                out.spawn::<Call>(CallId(id), call::State::Asking(call::Asking), NoShared, |machine| Call { machine });
+                out.spawn::<Approval>(CallId(id), approval::State::Waiting(approval::Waiting), NoShared, |machine| Approval { machine });
+            }
+        }
+    }
+}
+
+impl Wired<App> for Call {
+    type StartedBy = Turn;
+    type Needs = Unique<Turn>; // no second turn can start, and no call outlives the turn
+    fn lives_while(&self, _turn: &Turn) -> bool {
+        !matches!(self.machine.get().state(), call::State::Done(_))
+    }
+    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+    fn on_end(&self, id: &CallId, out: &mut Outbox<App, Nothing>) {
+        let finished = matches!(self.machine.get().state(), call::State::Done(_));
+        out.emit(if finished { Out::Finished(*id) } else { Out::Cancelled(*id) });
+    }
+}
+
+impl Wired<App> for Approval {
+    type StartedBy = Turn;
+    type Needs = (SameId<Call>, Unique<Turn>);
+    fn lives_while(&self, (call, _turn): (&Call, &Turn)) -> bool {
+        matches!(call.machine().get().state(), call::State::Asking(_))
+    }
+    fn on_effect(&self, _: &CallId, out: &mut Outbox<App, Self>, effect: approval::Effect) {
+        match effect {
+            // `SameId<Call>` is in `Needs`, so `send` and not `send_maybe`
+            approval::Effect::AllowCall(_) => out.send::<SameId<Call>>(call::Input::Allow(call::Allow)),
+        }
+    }
+}
+
+enum Event {
+    Open(TurnId),
+    Ask(TurnId, u32),
+    Yes(CallId),
+    Finish(CallId),
+    Close(TurnId),
+}
+#[derive(Debug, PartialEq)]
+enum Out {
+    Finished(CallId),
+    Cancelled(CallId),
+}
+
+impl Door for App {
+    type Event = Event;
+    type Out = Out;
+    fn door(out: &mut Outbox<App, Outside>, event: Event) {
+        let no_turn = Gone::Ignore("the turn is over");
+        match event {
+            Event::Open(id) => out.spawn::<Turn>(id, turn::State::Working(turn::Working), NoShared, |machine| Turn { machine }),
+            Event::Ask(id, call) => out.send_to::<Turn>(id, turn::Input::Ask(turn::Ask { call }), no_turn),
+            Event::Yes(id) => out.send_to::<Approval>(id, approval::Input::Yes(approval::Yes), Gone::Report(&NoSuchCall)),
+            Event::Finish(id) => out.send_to::<Call>(id, call::Input::Finish(call::Finish), Gone::Report(&NoSuchCall)),
+            Event::Close(id) => out.send_to::<Turn>(id, turn::Input::Close(turn::Close), no_turn),
+        }
+    }
+}
+
+let mut program = Program::<App>::new();
+let report = program.send_all([Event::Open(TurnId(1)), Event::Ask(TurnId(1), 7), Event::Ask(TurnId(1), 8)]);
+assert_eq!(report.added::<Approval>(), [CallId(7), CallId(8)]);
+// a move to the same state is not listed as moved, but its effect ran and started the calls
+assert!(report.moved::<Turn>().is_empty());
+
+// a second turn is refused, because `Unique<Turn>` is needed
+let report = program.send(Event::Open(TurnId(2)));
+assert_eq!(report.refused::<Turn>(), [(TurnId(2), "only_one")]);
+
+// the answer moves the call, and the approval ends because its call no longer asks
+let report = program.send(Event::Yes(CallId(7)));
+assert_eq!(report.moved::<Call>(), [CallId(7)]);
+assert_eq!(report.removed::<Approval>(), [CallId(7)]);
+
+let report = program.send(Event::Finish(CallId(7)));
+assert_eq!(report.out, [Out::Finished(CallId(7))]);
+let report = program.send(Event::Finish(CallId(7)));
+assert_eq!(report.gone::<Call>()[0].1.code(), "app.no_such_call");
+let report = program.send(Event::Finish(CallId(8)));
+// an input a machine refuses is listed with the bare reason
+assert_eq!(report.refused::<Call>(), [(CallId(8), "not_allowed")]);
+
+// closing the turn ends what needs it: approval 8, then call 8, then the turn
+let report = program.send(Event::Close(TurnId(1)));
+assert_eq!(report.out, [Out::Cancelled(CallId(8))]);
+assert_eq!(report.removed::<Turn>(), [TurnId(1)]);
+assert!(program.app().calls.is_empty());
+```
 
 ## When a round does not end
 
@@ -522,9 +775,10 @@ look of its own. Raise a limit only when the load is real.
 
 ## Ids
 
-An id must not be reused for a different thing: a late message to an id can reach
-whatever machine holds that id now, and the library cannot tell the old holder from
-the new one. Ids that are never reused (a counter, a uuid) remove the problem.
+An id can be used again once its machine is removed, and the new machine starts fresh. An
+id is not a ticket: a late message to it reaches whatever machine holds it now, and the
+library cannot tell the old holder from the new one, so an id should not be reused for a
+different thing. Ids that are never reused (a counter, a uuid) remove the problem.
 
 ## Limits
 

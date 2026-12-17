@@ -47,6 +47,9 @@ let step = Toggle::transition(&State::Off(Off), &Input::Tap(Tap));
 assert_eq!(step, Step::Moved(State::TurningOn(TurningOn)));
 ```
 
+To run several machines in one program, where one machine's effect becomes another's input,
+see `state-graph-wiring`.
+
 A second `Tap` while `TurningOn` gives `Step::Refused(Refusal::Busy)`, whose code
 is `app.toggle.busy`. A refusal carries only its reason: the caller still holds the
 state, so a refusal cannot change it.
