@@ -16,6 +16,7 @@ mod no_std;
 mod parent_links;
 mod parent_tuples;
 mod picture;
+mod public_names;
 mod random_rounds;
 mod shared;
 mod store;

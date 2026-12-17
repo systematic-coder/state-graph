@@ -1,439 +1,20 @@
 # state-graph-wiring
 
-Connects several `machine!` machines (see `state-graph`) in one program. You write
-one struct for each machine, one struct for the app that lists them, and one
-function that takes events from outside. The program owns the app, runs it and
-tells you what changed.
+Connects several `machine!` machines (see `state-graph`) in one program. A `machine!` says which
+states one machine has and how it moves. This crate holds the rest: what starts a machine, what
+it needs to live, who sends what to whom, and values worked out from several machines.
 
-## Using it
+You write one struct for each machine, one app struct that lists them, one `impl Wired` for each
+machine, and one function, the door, through which every event enters. The program owns the app,
+runs each event to its end, and hands back a report of what changed. Nothing outside the program
+can step a machine.
 
-```toml
-[dependencies]
-state-graph = { git = "https://github.com/systematic-coder/state-graph.git", rev = "<commit>" }
-state-graph-wiring = { git = "https://github.com/systematic-coder/state-graph.git", rev = "<commit>" }
-# `machine!` writes paths into this crate, so it must be a dependency under this name
-coded-error = { git = "https://github.com/systematic-coder/coded-error.git", rev = "ad7215039514a765872e9fa9a98e3c1a29dc1e9e", default-features = false }
-```
+Most mistakes do not build, and the error says what to write. The ones that do build are listed
+in [Before you write](#before-you-write).
 
-Use the same `<commit>` for the first two. Put each machine in its own module, as the
-examples do: `machine!` writes `State`, `Input`, `Effect` and more into the module around
-it, so two machines in one module clash.
+## A small example
 
-
-## Example
-
-```rust
-use state_graph::NoShared;
-use state_graph_wiring::*;
-
-state_graph::machine! {
-    name: Session;
-    refusals: "app.session";
-    derive: Debug, Clone, PartialEq;
-
-    states { Open, Closed }
-    inputs { Close }
-
-    start: Open;
-    final: [Closed];
-
-    transitions {
-        Open + Close => Closed;
-        Closed + Close => unchanged("already closed");
-    }
-}
-
-// Each machine says which id it is known by, so the ids of two machines cannot be mixed up.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct SessionId(u32);
-
-// The machine and the data beside it live in one struct.
-#[derive(HoldsMachine)]
-#[machine(id = SessionId)]
-struct Held {
-    machine: Locked<Session>,
-}
-
-// The app lists its machines. `Machines<Held>` is what makes `Held` exist.
-#[derive(Default, Wiring)]
-struct App {
-    sessions: Machines<Held>,
-}
-
-impl Wired<App> for Held {
-    // this machine reads nothing and never ends on its own (see "What keeps a machine alive")
-    type Needs = state_graph_wiring::Nothing;
-    fn lives_while(&self, (): ()) -> bool {
-        true
-    }
-
-    type StartedBy = Outside; // an event from outside creates it
-    fn on_effect(&self, _id: &SessionId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
-    }
-}
-
-// The one way events enter the app.
-impl Door for App {
-    type Event = SessionId;
-    type Out = ();
-    fn door(out: &mut Outbox<App, Outside>, id: SessionId) {
-        out.spawn::<Held>(id, State::Open(Open), NoShared, |machine| Held { machine });
-    }
-}
-
-let mut program = Program::<App>::new();
-let report = program.send(SessionId(1));
-assert_eq!(report.added::<Held>(), [SessionId(1)]);
-let held = program.app().sessions.get(&SessionId(1));
-assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Open)));
-```
-
-## What a person writes
-
-- `#[derive(HoldsMachine)]` with `#[machine(id = SomeId)]` on each struct that holds a
-  machine. The struct has exactly one `Locked<M>` field, written with the plain name
-  `Locked<..>` (a type alias for it is not recognised) and no type parameters. There is
-  no default id type: two machines that silently shared one could have their ids mixed
-  up. An id type must be `Ord + Clone + Debug + Send + Sync + 'static`. The machine needs
-  `derive: Debug, Clone, PartialEq`, and its shared data, if any, `PartialEq`.
-- `#[derive(Wiring)]` on the app struct, together with `#[derive(Default)]`: `Program::new`
-  starts from `Default`. Its fields are `Machines<T>`.
-- Only the derives implement `HoldsMachine` and `Wiring`. A handwritten impl is not
-  supported: the program relies on the machine accessors reaching one `Locked`, and on the
-  plan listing every `Machines<T>` field, and Rust cannot check either for a handwritten impl.
-- `impl Wired<App>` for each machine struct: `StartedBy` (`Outside`, or the machine
-  type whose effect starts it), `Needs` and `lives_while` (see "What keeps a machine alive"),
-  and `on_effect`, which gets the machine's id, an outbox and the effect. `on_end` has a
-  default that does nothing.
-- A row function of `machine!` sees only its state, its input and its shared data, never the
-  machines beside it. What a row needs to decide on belongs in the state or the shared data;
-  a fact from another machine gets there as the data of an input that the other machine's
-  effect sends.
-- `machine()` on a struct that holds a machine comes from the trait `HoldsMachine`, so it needs
-  `use state_graph_wiring::HoldsMachine;` or `use state_graph_wiring::*;` in the module that
-  calls it, tests included.
-- Two rules about the starter. A machine started by another machine (`StartedBy = Turn`) must
-  have that machine in its `Needs` as `SameId`, `Unique` or `Parent`, so it ends when its
-  starter does; `Every` does not count, because it only counts the machines. A machine that
-  should outlive its starter says why with `const MAY_OUTLIVE: Option<&'static str> =
-  Some("why")`. `MAY_OUTLIVE` is an error where the starter is in `Needs` anyway, and with
-  `StartedBy = Outside`, which is no machine it could outlive, and where the reason is an
-  empty string.
-- `impl Door for App`: `Event` is what enters the app, and `door` turns it into starts and
-  restores, messages and edits. `Out` is the type of `Report::out`, the list of what the app
-  hands back.
-
-## Starting and restoring machines
-
-- `out.spawn::<T>(id, state, shared, make)` starts a machine. The state must be the
-  machine's start state, and the id must be free: otherwise the start is refused and
-  the report says `wrong_start_state`, `duplicate`, `only_one`, `parent_missing` or
-  `not_its_starter` (see "A machine with a parent"). `make` builds the struct around
-  the `Locked` it is given; the program keeps its own `Locked`, so a machine built
-  somewhere else cannot be slipped in.
-- `Program::restored(|out| ..)` builds a program from saved machines, in any state,
-  with `out.restore::<T>(id, value)`. It skips the start rules, runs no effect for a
-  restored machine, and lists it in `report.restored::<T>()` and `report.added::<T>()`.
-  `restore` also works from a normal door event.
-- A start runs no effects and takes only the start state. To begin in a state that depends on
-  facts, start the machine and send its first input in the same door call: the send runs
-  after the start, and that move's effect runs. A machine that was started in "working"
-  directly would never start its work.
-- `Locked::at(state, shared)` builds a machine in any state, for tests of plain
-  functions. A `Locked` can be read (`get`) and never stepped by outside code.
-
-## Rounds and reports
-
-A round is one event run until nothing is left to do. `send(event)` runs one round and
-`send_all(events)` runs one round per event, in turn, so the second event sees everything
-the first one caused. To put several things in one round, handle them in one door call.
-Each call returns one `Report<App>` that holds the typed lists of what happened, the outputs in
-`out`, `steps`, the number of queue items that ran, and `stopped`, `dropped` and `not_run` (see
-"When a round does not end"). The lists, each as a slice:
-
-| list | items |
-|---|---|
-| `added::<T>()`, `restored::<T>()`, `moved::<T>()`, `edited::<T>()`, `removed::<T>()` | `T::Id` |
-| `refused::<T>()` | `(T::Id, &str)`: the id and the bare reason |
-| `ignored::<T>()` | `(Option<T::Id>, &str)`: what was sent to nothing, and the `Gone::Ignore` text |
-| `gone::<T>()` | `(Option<T::Id>, &dyn Code)`: the same, with the `Gone::Report` code |
-| `broken::<T>()` | `Option<T::Id>`: a `send` that found nothing |
-
-An `Option<Id>` is `None` when the message was to `Unique` or `Parent` and there was none, so
-there is no id to name. A
-`Program` and a `Report` can move to another thread. A program can be cloned when the app
-can; stepping one copy leaves the other as it was.
-
-## One machine tells another
-
-An effect of one machine becomes an input of another through the outbox that `on_effect`
-gets. Here closing an order cancels every parcel:
-
-```rust
-use state_graph::NoShared;
-use state_graph_wiring::*;
-
-mod order {
-    state_graph::machine! {
-        name: Order;
-        refusals: "app.order";
-        derive: Debug, Clone, PartialEq;
-
-        states { Open, Closed }
-        inputs { Close }
-        reactions { closed -> OrderClosed; }
-
-        start: Open;
-        final: [Closed];
-
-        transitions {
-            Open + Close => Closed;
-            Closed + Close => unchanged("already closed");
-        }
-    }
-
-    #[derive(Clone, Debug, PartialEq)]
-    pub struct OrderClosed;
-
-    fn closed(change: &Change<'_>) -> Vec<OrderClosed> {
-        match change.new {
-            State::Closed(_) => vec![OrderClosed],
-            State::Open(_) => vec![],
-        }
-    }
-}
-
-mod parcel {
-    state_graph::machine! {
-        name: Parcel;
-        refusals: "app.parcel";
-        derive: Debug, Clone, PartialEq;
-
-        states { Packed, Cancelled }
-        inputs { Cancel }
-
-        start: Packed;
-        final: [Cancelled];
-
-        transitions {
-            Packed + Cancel => Cancelled;
-            Cancelled + Cancel => unchanged("already cancelled");
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct OrderId(u32);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct ParcelId(u32);
-
-#[derive(HoldsMachine)]
-#[machine(id = OrderId)]
-struct Order {
-    machine: Locked<order::Order>,
-    note: String, // data beside the machine; only an `edit` at the door changes it
-}
-
-#[derive(HoldsMachine)]
-#[machine(id = ParcelId)]
-struct Parcel {
-    machine: Locked<parcel::Parcel>,
-}
-
-#[derive(Default, Wiring)]
-struct App {
-    orders: Machines<Order>,
-    parcels: Machines<Parcel>,
-}
-
-impl Wired<App> for Order {
-    type Needs = state_graph_wiring::Nothing;
-    fn lives_while(&self, (): ()) -> bool {
-        true
-    }
-
-    type StartedBy = Outside;
-    fn on_effect(&self, _id: &OrderId, out: &mut Outbox<App, Self>, effect: order::Effect) {
-        match effect {
-            // every parcel, whoever started it, and also one whose start is still waiting
-            order::Effect::OrderClosed(_) => {
-                out.send::<Every<Parcel>>(parcel::Input::Cancel(parcel::Cancel))
-            }
-        }
-    }
-}
-
-impl Wired<App> for Parcel {
-    type Needs = state_graph_wiring::Nothing;
-    fn lives_while(&self, (): ()) -> bool {
-        true
-    }
-
-    type StartedBy = Outside;
-    fn on_effect(&self, _id: &ParcelId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
-    }
-}
-
-enum Event {
-    Open(OrderId),
-    Pack(ParcelId),
-    Close(OrderId),
-    Note(OrderId, String),
-}
-
-impl Door for App {
-    type Event = Event;
-    type Out = ();
-    fn door(out: &mut Outbox<App, Outside>, event: Event) {
-        match event {
-            Event::Open(id) => {
-                out.spawn::<Order>(id, order::State::Open(order::Open), NoShared, |machine| Order { machine, note: String::new() })
-            }
-            Event::Pack(id) => {
-                out.spawn::<Parcel>(id, parcel::State::Packed(parcel::Packed), NoShared, |machine| Parcel { machine })
-            }
-            // a message to one id says what to do when that id is not there
-            Event::Close(id) => out.send_to::<Order>(
-                id,
-                order::Input::Close(order::Close),
-                Gone::Ignore("the order was removed"),
-            ),
-            // data beside a machine changes only here, at the door, and never touches the machine
-            Event::Note(id, note) => out.edit::<Order>(id, Gone::Ignore("the order was removed"), move |order| {
-                order.note = note
-            }),
-        }
-    }
-}
-
-let mut program = Program::<App>::new();
-let _ = program.send_all([Event::Open(OrderId(1)), Event::Pack(ParcelId(1)), Event::Pack(ParcelId(2))]);
-let report = program.send(Event::Close(OrderId(1)));
-assert_eq!(report.moved::<Order>(), [OrderId(1)]);
-assert_eq!(report.moved::<Parcel>(), [ParcelId(1), ParcelId(2)]);
-let report = program.send(Event::Note(OrderId(1), "left at the door".into()));
-assert_eq!(report.edited::<Order>(), [OrderId(1)]);
-assert!(report.moved::<Order>().is_empty());
-let order = program.app().orders.get(&OrderId(1));
-assert!(order.is_some_and(|order| order.note == "left at the door"));
-let parcel = program.app().parcels.get(&ParcelId(1));
-assert!(parcel.is_some_and(|p| p.machine().get().state() == &parcel::State::Cancelled(parcel::Cancelled)));
-```
-
-## Sending, editing and handing out
-
-All of these are methods of the outbox. An outbox only collects: the round runs what it
-collected, in the order it was pushed, after what is already waiting.
-
-- `out.send::<Every<T>>(input)` sends one input to every machine of type `T`. The machines
-  are picked when the `send` is reached in the queue, not when it is written, so a
-  machine whose start is already waiting gets the message too. The messages it turns into
-  run before anything pushed after it. `Every` cannot be missing, so `send` takes no `Gone`.
-  `send::<T>` with a plain type does not compile: the build says to use `Every<..>`,
-  `SameId<..>`, `Unique<..>` (see "What keeps a machine alive") or `send_to`.
-- `out.send_to::<T>(id, input, gone)` sends to the machine whose id you hold. If it is not
-  there, `gone` says what happens: `Gone::Ignore("why")` is listed in `report.ignored::<T>()`
-  with the reason; `Gone::Report(&code)` is listed in `report.gone::<T>()` with the code
-  itself (a value of your own type that implements `Code`), so a host acts on a value and
-  never on text. There is no default.
-- `out.edit::<T>(id, gone, |t| ..)` changes the data beside a machine, never the machine:
-  the program puts its own machine back after the closure, so a closure cannot swap one in
-  or step it. Only the door's outbox has `edit` and `restore`. A machine whose effect has
-  to change data emits an output, the host answers with a new event at the door, and the
-  door function edits and sends. Edited structs are listed in `report.edited::<T>()`.
-- **Order.** The queue is first in, first out. What a message causes runs after everything
-  that is already waiting, never in the middle of it. If two `A` machines each tell every
-  `B`, the first `A` moves, then the second `A` moves, and only then do the `B` machines
-  move; what the `B` machines cause comes after that.
-- `out.emit(output)` hands a `Door::Out` to the outside; `report.out` has them in the
-  order they were pushed. All three outboxes (the door's, `on_effect`'s and `on_end`'s) can
-  send to an id and emit.
-- A machine that cannot take the input says so itself: the report lists it in
-  `refused::<T>()` with the bare reason (`closed`, not `app.turn.closed`), and nothing
-  changes. Refused starts are in the same list, with `duplicate`, `only_one` or
-  `wrong_start_state`. An input the machine answers with `unchanged` runs no effect and is
-  listed nowhere. A move to the same state (`=> same`) does run its effects, but the machine
-  counts as moved (`report.moved::<T>()`) only if its state or its shared data differs
-  afterwards.
-- The effects of one move are handled in the order the machine's reactions are declared,
-  each with its own outbox.
-- Events, inputs, outputs, ids, states and shared data are all `Debug`, and the report prints
-  some of them: keep secrets out of them.
-- A machine's shared data must not hold a `Cell`, a `RefCell` or a lock. Those change
-  without a step, so the change would not show in the report, and a cloned program would
-  share it.
-- A machine whose `Given` is not `NoGiven` cannot be wired: a step needs the facts and
-  nothing can supply them. The build says so with rustc's own text.
-
-## What keeps a machine alive
-
-A machine lives while what it needs is there and says so. Each `Wired` impl names its needs
-and answers one question:
-
-- `type Needs`: what the machine reads. `Nothing`; `SameId<T>`, the machine of type `T` with
-  the same id (both types must use the same id type); `Unique<T>`, the one machine of type
-  `T` (use it only for something the whole app has one of, such as a turn or a session; for
-  "the one I belong to" use `SameId` or `Parent`, since `Unique<T>` is met by any one `T`, whatever
-  its id. A second one is refused with `only_one`, so the app has one at most, and `Unique<T>` in
-  `send` or `send_maybe` builds only when some machine has `Unique<T>` in its `Needs`); `Every<T>`,
-  all machines of type `T`; `Parent<T>`, the machine of type `T` this one hangs from (see "A
-  machine with a parent"); or two to four of these in a tuple.
-- `fn lives_while(&self, needs) -> bool`: given what it reads, does this machine go on? A
-  machine whose need is missing ends without being asked. A machine's own move counts as a
-  change too: `lives_while` is asked again after it moves, so a machine that reads its own
-  state ends in the round where it enters its last state.
-
-`needs` has the shape of `Needs`:
-
-| `Needs` | `lives_while` gets |
-|---|---|
-| `Nothing` | `()` |
-| `SameId<T>` | `&T` |
-| `Unique<T>` | `&T` |
-| `Every<T>` | `&Machines<T>` (never missing, possibly empty) |
-| `Parent<T>` | `Option<&T>` (`None` when this machine has no parent) |
-| a tuple | a tuple of these in the same order, such as `(&Call, &Turn)` |
-
-`&T` is the struct that holds the machine; `.machine().get()` reads the machine inside.
-
-`lives_while` is asked only at the end of a round, after the queue is empty, and sees the
-state the machines are in then. A state that a machine enters and leaves within one round is
-not seen; if passing through must have a result, give that move an effect.
-
-The program sweeps at that point. A machine is asked again only when one of its
-needs changed, so ending one call among a thousand checks that call's machines and not the
-thousand (`report.life_checks` counts the questions). Machines that end are removed in
-order: the types that need the others go first, a type's higher id before its lower, and a
-type's `on_end` runs after its removal. `report.removed::<T>()` lists them.
-
-- A machine that is ending is already gone for everything that reads it: `Machines<T>` does
-  not show it (`get`, `contains`, `iter`, `len`), so a machine that counts others ends in the
-  same sweep as the last one. A round sweeps, runs what the last words sent, and sweeps
-  again, until the queue is empty after a sweep.
-- `lives_while` may depend only on the machine itself and on what it needs. Nothing asks it
-  again because of a clock or a cell shared outside the app.
-- Checks are not counted by `cap_steps`. One ending that changes something thousands of
-  machines need makes thousands of checks (10,000 endings that each change something
-  10,000 others need took 8.75 s), so keep `lives_while` cheap and `Every` readers few.
-- `on_end(&self, id, out)` can send last messages. They are queued, run in the same round
-  and count against the limits like any message, with the ending machine as the sender.
-  `SameId` does not work there, because the machine is gone; use `Every`, `Unique` or
-  `send_to` with the id you hold.
-- Because the sweep waits for the queue, a message sent to a machine that was ended in the
-  same round still reaches it. An id can be used again once its machine is removed (see
-  "Ids").
-- `send` is for what a machine needs, since that cannot be missing. For anything else use
-  `send_maybe::<S>(input, gone)`, which says what happens when nothing is there. A `send`
-  that finds nothing (a machine started without its need, before the sweep ends it) is
-  listed in `report.broken::<T>()`, never silently dropped. That list also holds a target that
-  started later in the same round.
-- If the needs of the app's machine types go in a circle, the build fails: the order of the
-  sweep would have no start.
-
-Here an approval lives while its call is open, so finishing the call ends the approval
-without any message:
+One kind of machine: a call that runs until it is finished.
 
 ```rust
 use state_graph::NoShared;
@@ -444,691 +25,43 @@ mod call {
         name: Call;
         refusals: "app.call";
         derive: Debug, Clone, PartialEq;
-        states { Open, Done }
-        inputs { Finish }
-        start: Open;
-        final: [Done];
-        transitions {
-            Open + Finish => Done;
-            Done + Finish => unchanged("already done");
-        }
-    }
-}
-
-mod approval {
-    state_graph::machine! {
-        name: Approval;
-        refusals: "app.approval";
-        derive: Debug, Clone, PartialEq;
-        states { Asking, Answered }
-        inputs { Answer }
-        start: Asking;
-        final: [Answered];
-        transitions {
-            Asking + Answer => Answered;
-            Answered + Answer => unchanged("already answered");
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct CallId(u32);
-
-#[derive(Clone, HoldsMachine)]
-#[machine(id = CallId)]
-struct Call {
-    machine: Locked<call::Call>,
-}
-
-#[derive(Clone, HoldsMachine)]
-#[machine(id = CallId)]
-struct Approval {
-    machine: Locked<approval::Approval>,
-}
-
-#[derive(Default, Clone, Wiring)]
-struct App {
-    calls: Machines<Call>,
-    approvals: Machines<Approval>,
-}
-
-impl Wired<App> for Call {
-    type Needs = Nothing;
-    fn lives_while(&self, (): ()) -> bool {
-        true
-    }
-
-    type StartedBy = Outside;
-    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
-    }
-}
-
-impl Wired<App> for Approval {
-    // the same id as the call it belongs to
-    type Needs = SameId<Call>;
-    fn lives_while(&self, call: &Call) -> bool {
-        matches!(call.machine().get().state(), call::State::Open(_))
-    }
-
-    type StartedBy = Outside;
-    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
-    }
-}
-
-enum Event {
-    Start(CallId),
-    Finish(CallId),
-}
-
-impl Door for App {
-    type Event = Event;
-    type Out = ();
-    fn door(out: &mut Outbox<App, Outside>, event: Event) {
-        match event {
-            Event::Start(id) => {
-                out.spawn::<Call>(id, call::State::Open(call::Open), NoShared, |machine| Call { machine });
-                out.spawn::<Approval>(id, approval::State::Asking(approval::Asking), NoShared, |machine| Approval { machine });
-            }
-            Event::Finish(id) => out.send_to::<Call>(
-                id,
-                call::Input::Finish(call::Finish),
-                Gone::Ignore("the call was removed"),
-            ),
-        }
-    }
-}
-
-let mut program = Program::<App>::new();
-let _ = program.send(Event::Start(CallId(1)));
-assert_eq!(program.app().approvals.len(), 1);
-let report = program.send(Event::Finish(CallId(1)));
-// nothing was sent to the approval, and it is gone
-assert!(report.moved::<Approval>().is_empty());
-assert_eq!(report.removed::<Approval>(), [CallId(1)]);
-assert!(program.app().approvals.is_empty());
-```
-
-## A machine with a parent
-
-A machine can hang from a machine of another type that does not share its id. `Parent<T>` in
-`Needs` says so, and `impl HasParent<T> for Child` says which one:
-`fn parent_id(&self) -> Option<T::Id>`.
-
-- `HasParent<T>` does nothing until `Parent<T>` is in the `Needs` of that machine. A `Needs`
-  holds at most one `Parent` of each type; two of the same type fail the build.
-- The program reads `parent_id` once, when the machine is added, and keeps the link. Editing
-  the struct, or a different answer later, moves nothing. After a save and a restore the link
-  is read again from the saved struct, so do not edit the parent field of a saved machine.
-- `None` means the machine has no parent and needs nothing; `lives_while` gets `None` then,
-  and only then. With a parent, `lives_while` gets `Some(&parent)`, and the child ends in the
-  same sweep as its parent, before it.
-- A child started by a machine (`StartedBy = Hall`) must have that machine in its own `Needs`,
-  and it must be the machine that sent the start. Needing something that itself needs the
-  starter does not count, and neither does `Every`. `spawn` refuses a start whose `parent_id`
-  (or, with `SameId<Hall>`, whose id) names another hall than the one that sent it, or none:
-  `not_its_starter`. `restore` and `MAY_OUTLIVE` machines are not asked, and `Unique` is the one
-  there is, so it cannot differ.
-- `spawn` also refuses a named parent that is not there (`parent_missing`). `restore` does not
-  look, because the parent may be restored after its child; the sweep ends a restored child
-  whose parent never came.
-- A child writes to its parent with `send_maybe::<Parent<T>>(input, gone)`: a child with no
-  parent, or whose parent is gone, follows `gone`. It builds only where `Parent<T>` is in the
-  sender's `Needs`; `send` does not build for `Parent`.
-- A parent of the machine's own type is not supported and fails the build,
-  as does a circle of needs through a `Parent`.
-- The impl follows Rust's rule for foreign traits: it goes in the crate that owns the child or
-  the parent. When both types come from another crate, that crate holds the impl.
-
-Here a hall starts a room with its effect, the room names its hall, and the room writes to
-the hall when it finishes:
-
-```rust
-use state_graph::NoShared;
-use state_graph_wiring::*;
-
-mod hall {
-    state_graph::machine! {
-        name: Hall;
-        refusals: "app.hall";
-        derive: Debug, Clone, PartialEq;
-        states { Open, Shut }
-        inputs { Fill { room: u32 }, Close }
-        reactions { start_room -> StartRoom; }
-        start: Open;
-        final: [Shut];
-        transitions {
-            Open + Fill => same;
-            Open + Close => Shut;
-            Shut + Fill => refused(shut);
-            Shut + Close => unchanged("already shut");
-        }
-    }
-    #[derive(Clone, Debug, PartialEq)]
-    pub struct StartRoom(pub u32);
-    fn start_room(change: &Change<'_>) -> Vec<StartRoom> {
-        match change.event {
-            Input::Fill(fill) => vec![StartRoom(fill.room)],
-            Input::Close(_) => vec![],
-        }
-    }
-}
-
-mod room {
-    state_graph::machine! {
-        name: Room;
-        refusals: "app.room";
-        derive: Debug, Clone, PartialEq;
-        states { Quiet, Done }
-        inputs { Finish }
-        reactions { finished -> Finished; }
-        start: Quiet;
-        final: [Done];
-        transitions {
-            Quiet + Finish => Done;
-            Done + Finish => unchanged("already done");
-        }
-    }
-    #[derive(Clone, Debug, PartialEq)]
-    pub struct Finished;
-    fn finished(_: &Change<'_>) -> Vec<Finished> {
-        vec![Finished]
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct HallId(u32);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct RoomId(u32);
-
-#[derive(Clone, HoldsMachine)]
-#[machine(id = HallId)]
-struct Hall {
-    machine: Locked<hall::Hall>,
-}
-
-#[derive(Clone, HoldsMachine)]
-#[machine(id = RoomId)]
-struct Room {
-    machine: Locked<room::Room>,
-    hall: HallId,
-}
-
-#[derive(Default, Clone, Wiring)]
-struct App {
-    halls: Machines<Hall>,
-    rooms: Machines<Room>,
-}
-
-impl HasParent<Hall> for Room {
-    fn parent_id(&self) -> Option<HallId> {
-        Some(self.hall)
-    }
-}
-
-impl Wired<App> for Hall {
-    type Needs = Nothing;
-    fn lives_while(&self, (): ()) -> bool {
-        matches!(self.machine().get().state(), hall::State::Open(_))
-    }
-    type StartedBy = Outside;
-    fn on_effect(&self, id: &HallId, out: &mut Outbox<App, Self>, effect: hall::Effect) {
-        match effect {
-            // allowed because `Room` says `StartedBy = Hall`
-            hall::Effect::StartRoom(hall::StartRoom(room)) => {
-                let hall = *id;
-                out.spawn::<Room>(RoomId(room), room::State::Quiet(room::Quiet), NoShared, move |machine| Room { machine, hall });
-            }
-        }
-    }
-}
-
-impl Wired<App> for Room {
-    // the starter is in `Needs`, as `StartedBy = Hall` requires
-    type Needs = Parent<Hall>;
-    fn lives_while(&self, hall: Option<&Hall>) -> bool {
-        hall.is_some()
-    }
-    type StartedBy = Hall;
-    fn on_effect(&self, _: &RoomId, out: &mut Outbox<App, Self>, effect: room::Effect) {
-        match effect {
-            room::Effect::Finished(_) => out.send_maybe::<Parent<Hall>>(
-                hall::Input::Close(hall::Close),
-                Gone::Ignore("no hall"),
-            ),
-        }
-    }
-}
-
-enum Event {
-    Hall(HallId),
-    Fill(HallId, u32),
-    Finish(RoomId),
-    CloseHall(HallId),
-}
-
-impl Door for App {
-    type Event = Event;
-    type Out = ();
-    fn door(out: &mut Outbox<App, Outside>, event: Event) {
-        match event {
-            Event::Hall(id) => out.spawn::<Hall>(id, hall::State::Open(hall::Open), NoShared, |machine| Hall { machine }),
-            Event::Fill(id, room) => out.send_to::<Hall>(id, hall::Input::Fill(hall::Fill { room }), Gone::Ignore("no such hall")),
-            Event::Finish(id) => out.send_to::<Room>(id, room::Input::Finish(room::Finish), Gone::Ignore("no such room")),
-            Event::CloseHall(id) => out.send_to::<Hall>(id, hall::Input::Close(hall::Close), Gone::Ignore("no such hall")),
-        }
-    }
-}
-
-let mut program = Program::<App>::new();
-let _ = program.send(Event::Hall(HallId(1)));
-let report = program.send(Event::Fill(HallId(1), 10));
-assert_eq!(report.added::<Room>(), [RoomId(10)]);
-
-// the room finishes and tells its hall to close; the hall ends, and the room with it
-let report = program.send(Event::Finish(RoomId(10)));
-assert_eq!(report.moved::<Hall>(), [HallId(1)]);
-assert_eq!(report.removed::<Room>(), [RoomId(10)]);
-assert!(program.app().halls.is_empty());
-
-// closing a hall from outside ends its rooms in the same sweep
-let _ = program.send_all([Event::Hall(HallId(2)), Event::Fill(HallId(2), 20)]);
-let report = program.send(Event::CloseHall(HallId(2)));
-assert_eq!(report.removed::<Room>(), [RoomId(20)]);
-assert!(program.app().rooms.is_empty());
-```
-
-## Work outside the program is a machine of its own
-
-A listener, a download or a timer runs outside the program. Give each such piece of work a
-machine, and let the host (the code that calls `send`) follow the report:
-
-- After each call, for each machine of that type in `report.added::<T>()` that is still in
-  the app, the host starts the work. Restored machines are in `added` too.
-- For each id in `report.removed::<T>()`, the host stops the work.
-- The work answers with `send_to::<T>(id, input, Gone::Ignore(..))` to the id it was started
-  with.
-
-Nothing then runs for a machine that is gone, nobody can forget to stop work (the machine's
-`lives_while` decides, and the sweep ends it), and an answer that comes late finds nobody and
-is listed in `report.ignored::<T>()`. Every attempt is a new machine with a new id, so an
-answer of an old attempt cannot reach a new one. Here a listener is opened, closed and opened
-again; the answer of the first attempt comes after the second one has started:
-
-```rust
-use state_graph::NoShared;
-use state_graph_wiring::*;
-
-mod listener {
-    state_graph::machine! {
-        name: Listener;
-        refusals: "app.listener";
-        derive: Debug, Clone, PartialEq;
-        states { Listening, Heard, Closed }
-        inputs { Hear, Close }
-        start: Listening;
-        final: [Closed];
-        transitions {
-            Listening + Hear => Heard;
-            Listening + Close => Closed;
-            Heard + Hear => unchanged("already heard");
-            Heard + Close => Closed;
-            Closed + [Hear, Close] => refused(closed);
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct ListenerId(u32);
-
-#[derive(Clone, HoldsMachine)]
-#[machine(id = ListenerId)]
-struct Listener {
-    machine: Locked<listener::Listener>,
-}
-
-#[derive(Default, Clone, Wiring)]
-struct App {
-    listeners: Machines<Listener>,
-}
-
-impl Wired<App> for Listener {
-    type Needs = Nothing;
-    fn lives_while(&self, (): ()) -> bool {
-        !matches!(self.machine().get().state(), listener::State::Closed(_))
-    }
-    type StartedBy = Outside;
-    fn on_effect(&self, _: &ListenerId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
-    }
-}
-
-enum Event {
-    Open(ListenerId),
-    Close(ListenerId),
-    // what a listener heard, tagged with the id it was started with
-    Heard(ListenerId),
-}
-
-impl Door for App {
-    type Event = Event;
-    type Out = ();
-    fn door(out: &mut Outbox<App, Outside>, event: Event) {
-        let gone = Gone::Ignore("no such listener");
-        match event {
-            Event::Open(id) => out.spawn::<Listener>(id, listener::State::Listening(listener::Listening), NoShared, |machine| Listener { machine }),
-            Event::Close(id) => out.send_to::<Listener>(id, listener::Input::Close(listener::Close), gone),
-            Event::Heard(id) => out.send_to::<Listener>(id, listener::Input::Hear(listener::Hear), gone),
-        }
-    }
-}
-
-// The host: it keeps the program and the work that runs outside it, and starts and stops that
-// work by what each report says.
-struct Host {
-    program: Program<App>,
-    running: Vec<ListenerId>,
-}
-
-impl Host {
-    fn send(&mut self, event: Event) -> Report<App> {
-        let report = self.program.send(event);
-        for id in report.removed::<Listener>() {
-            self.running.retain(|running| running != id);
-        }
-        for id in report.added::<Listener>() {
-            if self.program.app().listeners.contains(id) {
-                self.running.push(*id);
-            }
-        }
-        report
-    }
-}
-
-let mut host = Host { program: Program::new(), running: Vec::new() };
-let _ = host.send(Event::Open(ListenerId(1)));
-assert_eq!(host.running, [ListenerId(1)]);
-
-let _ = host.send(Event::Close(ListenerId(1)));
-assert!(host.running.is_empty());
-let _ = host.send(Event::Open(ListenerId(2)));
-assert_eq!(host.running, [ListenerId(2)]);
-
-// the first attempt answers late: nobody is there, and the second attempt is untouched
-let report = host.send(Event::Heard(ListenerId(1)));
-assert_eq!(report.ignored::<Listener>(), [(Some(ListenerId(1)), "no such listener")]);
-assert!(report.moved::<Listener>().is_empty());
-
-let report = host.send(Event::Heard(ListenerId(2)));
-assert_eq!(report.moved::<Listener>(), [ListenerId(2)]);
-```
-
-## Values worked out from the machines
-
-A fact about the whole app, such as how many calls are open, is a value. A person writes
-three things: a struct with `impl Compute<App>`, a field `Computed<ThatStruct>` in the app
-struct, and `program.value::<ThatStruct>()` outside.
-
-- `Reads` is what the value looks at: `Every<T>` (all machines of a type, data included),
-  `MayBeMissing<Unique<T>>` (the one `T`, or `None` when there is none), `Computed<Other>`
-  (another value), or two to four of these in a tuple. Nothing else builds, and each other
-  reader says in its error what to write instead. A bare `Unique<T>` has to be wrapped in
-  `MayBeMissing`, `Parent` and `SameId` have no meaning for a value of the whole app, and
-  `Computed` and `MayBeMissing` cannot stand in `Needs`.
-- `compute` receives what `Reads` names and gives `Out`, which is `Clone + PartialEq + Debug +
-  Send + Sync + 'static`. It must depend on nothing but its arguments: not a clock, not a
-  counter, not a file. The program works it out again whenever it likes, and a value that read
-  something else would be right only some of the time.
-- A `Unique<T>` inside a value's `Reads` counts like one in `Needs`: it says someone relies on
-  there being one `T`, so a second `T` is refused.
-- A value that reads another is worked out after it. Values that read each other in a circle
-  do not build. A value with no field in the app struct does not build where it is asked for or
-  read; one that nothing asks for is only never worked out.
-- Only code outside reads a value, with `program.value`. The door, `on_effect`, `on_end` and
-  `lives_while` cannot: what they decide on comes from machines.
-- `PartialEq` of a machine's states and shared data must compare everything in them. A move
-  after which both are equal to what they were counts as no change: no value is worked out and
-  no `lives_while` is asked. The same holds for `Out`: its `PartialEq` must compare
-  everything in it, or a change in a skipped field is reported as no change and nobody is told.
-
-When it is worked out: once when the program is built (`Program::new`), and once at the end
-of each `send`, `send_all` and `restored`, after the last sweep, also when a limit stopped the
-call. A call that added, moved, edited and removed nothing works out nothing. For `send_all`
-the call is the whole list of events, so a value is worked out once however many events it
-holds.
-
-`report.computed_changed` lists, by name (the full path when two values share a name) and in
-the order values are worked out, the values whose output at the end of the call differs from
-the output at its start. A value that changed and changed back is not listed, nor is one that
-was worked out and came out the same.
-
-What it costs: a value is worked out from scratch, so its cost is the cost of its `compute`
-(a value that reads `Every<Call>` goes over every call), once for each call that changed
-anything. Nothing is remembered about what a value read, so there is no way for it to go
-stale. With 1,000 calls, two values that each go over every call (one counts the open ones,
-one sums the length of their texts) added about 10 microseconds to an event that edits a
-call, in a release build (about 12 against about 2.5 for an event that changes nothing); keep
-`compute` small, and make a value read other values rather than all machines where it can.
-A program is cloned with its values, and a clone works on its own.
-
-```rust
-use state_graph::NoShared;
-use state_graph_wiring::*;
-
-mod call {
-    state_graph::machine! {
-        name: Call;
-        refusals: "app.call";
-        derive: Debug, Clone, PartialEq;
-        states { Running, Finished }
+        states { Running, Done }
         inputs { Finish }
         start: Running;
-        final: [Finished];
+        final: [Done];
         transitions {
-            Running + Finish => Finished;
-            Finished + Finish => unchanged("already finished");
+            Running + Finish => Done;
+            Done + Finish => refused(done);
         }
     }
 }
 
+// the id a call is known by
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct CallId(u32);
 
-#[derive(Clone, HoldsMachine)]
-#[machine(id = CallId)]
-struct Call {
-    machine: Locked<call::Call>,
-}
-
-// the app lists the values it holds, in any order
-#[derive(Default, Clone, Wiring)]
-struct App {
-    calls: Machines<Call>,
-    summary: Computed<Summary>,
-    open: Computed<OpenCount>,
-}
-
-struct OpenCount;
-impl Compute<App> for OpenCount {
-    type Reads = Every<Call>;
-    type Out = usize;
-    fn compute(calls: &Machines<Call>) -> usize {
-        calls
-            .iter()
-            .filter(|(_, call)| matches!(call.machine.get().state(), call::State::Running(_)))
-            .count()
-    }
-}
-
-// a value that reads a value is worked out after it
-struct Summary;
-impl Compute<App> for Summary {
-    type Reads = (Computed<OpenCount>, Every<Call>);
-    type Out = String;
-    fn compute((open, calls): (&usize, &Machines<Call>)) -> String {
-        format!("{open} of {} open", calls.len())
-    }
-}
-
-impl Wired<App> for Call {
-    type Needs = Nothing;
-    fn lives_while(&self, (): ()) -> bool {
-        true
-    }
-    type StartedBy = Outside;
-    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
-    }
-}
-
-enum Event {
-    Start(CallId),
-    Finish(CallId),
-}
-
-impl Door for App {
-    type Event = Event;
-    type Out = ();
-    fn door(out: &mut Outbox<App, Outside>, event: Event) {
-        match event {
-            Event::Start(id) => out.spawn::<Call>(
-                id,
-                call::State::Running(call::Running),
-                NoShared,
-                |machine| Call { machine },
-            ),
-            Event::Finish(id) => out.send_to::<Call>(
-                id,
-                call::Input::Finish(call::Finish),
-                Gone::Ignore("no such call"),
-            ),
-        }
-    }
-}
-
-let mut program = Program::<App>::new();
-// right before the first event
-assert_eq!(program.value::<OpenCount>(), &0);
-
-let report = program.send_all([Event::Start(CallId(1)), Event::Start(CallId(2))]);
-assert_eq!(program.value::<Summary>(), "2 of 2 open");
-// in the order they are worked out: a value after the values it reads
-assert_eq!(report.computed_changed, ["OpenCount", "Summary"]);
-
-let report = program.send(Event::Finish(CallId(1)));
-assert_eq!(program.value::<Summary>(), "1 of 2 open");
-assert_eq!(report.computed_changed, ["OpenCount", "Summary"]);
-
-// a call that changes no machine works out no value
-let report = program.send(Event::Finish(CallId(1)));
-assert!(report.computed_changed.is_empty());
-
-// a clone has its own values
-let mut copy = program.clone();
-let _ = copy.send(Event::Finish(CallId(2)));
-assert_eq!(copy.value::<OpenCount>(), &0);
-assert_eq!(program.value::<OpenCount>(), &1);
-```
-
-## A value for each machine
-
-A list on a screen has one row for each call. A value for each machine is that row: one
-`Out` for each machine of one type, kept by the program. A person writes a struct with
-`impl ComputeEach<App>` (`type Of` is the machine type, `Reads`, `Out`, and
-`compute(id, reads)`), a field `ComputedEach<ThatStruct>` in the app struct, and asks
-`program.value_of::<ThatStruct>(&id)` for one row (`None` only when that machine is not
-there) or `program.values_of::<ThatStruct>()` for all rows in id order.
-
-- `Reads` is what the whole-app values may read (`Every<T>`, `MayBeMissing<Unique<T>>`,
-  `Computed<Other>`, tuples), and also `SameId<Of>` bare, since that machine is always there
-  while its row is worked out, and `MayBeMissing<SameId<Other>>` for the machine of another
-  type with the same id. `Parent` does not build, and neither does reading another value for
-  each machine; each error says what to write instead. A whole-app value cannot read
-  `SameId`: it has no id.
-- Rows are worked out like the whole-app values: again in full, never patched, once at the end
-  of each call that added, moved, edited or removed a machine, and once when the program is
-  built, after all whole-app values. A call that changed nothing works out nothing.
-  `compute` must read nothing but its arguments, and its output must be small, since it is
-  kept, compared and cloned.
-- `report.each_changed::<ThatStruct>()` lists the ids of machines that were added in the call,
-  or whose row differs between the start and the end of the call, and that are still there, in
-  id order. A row that changed and changed back is not listed. A machine whose id was used
-  again in the same call has a fresh row and is listed. A machine that went away is in
-  `report.removed::<Of>()` and has no row.
-- The cost is one `compute` for every machine of the type, for every call that changed
-  anything, so a list of a thousand machines works a thousand rows out for each event, even
-  when one row changed. With 1,000 calls, each row holding the call's title and whether its
-  approval is there, a release build took about 0.3 milliseconds per event that edits one
-  title when titles are 8 characters long, and about 0.5 milliseconds when they are 2,000
-  characters long, against 2 microseconds for an event that changes nothing. The work grows
-  with the number of machines and the size of `Out`: keep `Out` small (an id, a flag, a short
-  text), and keep what is large in the machine.
-- Many events at once, such as streamed text that comes in pieces, are best collected and handed
-  over in one `send_all` for each frame that is drawn: the values and the rows are worked out
-  once for the whole list, not once for each event. With 1,000 calls, 100 edits of one title
-  took about 26 milliseconds sent one at a time and about 0.5 milliseconds in one
-  `send_all`, in a release build. The events still run one after the other, each seeing what
-  the one before did; only the values wait.
-
-A screen that draws a list first erases the rows in `removed` and then draws again those in
-`each_changed`. The order matters: an id that was used again in the call is in both lists, and
-its row is there. A screen that starts with a program from `restored` draws `values_of` once.
-
-```rust
-use state_graph::NoShared;
-use state_graph_wiring::*;
-
-mod call {
-    state_graph::machine! {
-        name: Call;
-        refusals: "app.call";
-        derive: Debug, Clone, PartialEq;
-        states { Running, Finished }
-        inputs { Finish }
-        start: Running;
-        final: [Finished];
-        transitions {
-            Running + Finish => Finished;
-            Finished + Finish => unchanged("already finished");
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct CallId(u32);
-
-#[derive(Clone, HoldsMachine)]
+// the struct that holds the machine, and the data beside it
+#[derive(HoldsMachine)]
 #[machine(id = CallId)]
 struct Call {
     machine: Locked<call::Call>,
     title: String,
 }
 
-#[derive(Default, Clone, Wiring)]
+// the app: one field for each kind of machine
+#[derive(Default, Wiring)]
 struct App {
     calls: Machines<Call>,
-    rows: ComputedEach<Row>,
 }
 
-// what one row of the list shows
-struct Row;
-impl ComputeEach<App> for Row {
-    type Of = Call;
-    type Reads = SameId<Call>;
-    type Out = String;
-    fn compute(id: &CallId, call: &Call) -> String {
-        let done = matches!(call.machine.get().state(), call::State::Finished(_));
-        format!("{}: {}{}", id.0, call.title, if done { " (done)" } else { "" })
-    }
-}
-
+// how a call lives in the app
 impl Wired<App> for Call {
-    type Needs = Nothing;
+    type StartedBy = Outside; // an event from outside starts it
+    type Needs = Nothing; // it reads no other machine
     fn lives_while(&self, (): ()) -> bool {
-        true
+        matches!(self.machine().get().state(), call::State::Running(_))
     }
-    type StartedBy = Outside;
+    // this machine has no reactions, so it has no effects
     fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
         match effect {}
     }
@@ -1136,10 +69,10 @@ impl Wired<App> for Call {
 
 enum Event {
     Start(CallId, String),
-    Retitle(CallId, String),
     Finish(CallId),
 }
 
+// the door: every event enters here
 impl Door for App {
     type Event = Event;
     type Out = ();
@@ -1151,160 +84,360 @@ impl Door for App {
                 NoShared,
                 move |machine| Call { machine, title },
             ),
-            Event::Retitle(id, title) => {
-                out.edit::<Call>(id, Gone::Ignore("no such call"), move |call| {
-                    call.title = title
-                })
-            }
             Event::Finish(id) => out.send_to::<Call>(
                 id,
                 call::Input::Finish(call::Finish),
-                Gone::Ignore("no such call"),
+                Gone::Ignore("the call is over"),
             ),
         }
     }
 }
 
-// the screen: the rows it shows, by id
-let mut screen = std::collections::BTreeMap::new();
 let mut program = Program::<App>::new();
+let report = program.send(Event::Start(CallId(1), "one".into()));
+assert_eq!(report.added::<Call>(), [CallId(1)]);
+let call = program.app().calls.get(&CallId(1));
+assert!(call.is_some_and(|call| call.title == "one"));
 
-let mut show = |program: &mut Program<App>, event: Event| -> usize {
-    let report = program.send(event);
-    // first what went away, then what is new or differs: an id used again is in both lists
-    for id in report.removed::<Call>() {
-        screen.remove(id);
-    }
-    let mut drawn = 0;
-    for id in report.each_changed::<Row>() {
-        if let Some(row) = program.value_of::<Row>(id) {
-            screen.insert(*id, row.clone());
-            drawn += 1;
-        }
-    }
-    drawn
-};
+// the call moves to `Done`, `lives_while` says no, and the call is removed
+let report = program.send(Event::Finish(CallId(1)));
+assert_eq!(report.moved::<Call>(), [CallId(1)]);
+assert_eq!(report.removed::<Call>(), [CallId(1)]);
 
-assert_eq!(show(&mut program, Event::Start(CallId(1), "one".into())), 1);
-assert_eq!(show(&mut program, Event::Start(CallId(2), "two".into())), 1);
-// one row changed, so one row is drawn again
-assert_eq!(show(&mut program, Event::Retitle(CallId(2), "second".into())), 1);
-assert_eq!(show(&mut program, Event::Finish(CallId(1))), 1);
-// nothing changed, so nothing is drawn
-assert_eq!(show(&mut program, Event::Finish(CallId(1))), 0);
-assert_eq!(screen[&CallId(1)], "1: one (done)");
-assert_eq!(screen[&CallId(2)], "2: second");
-assert_eq!(program.values_of::<Row>().count(), 2);
+// a late message finds nobody, and the report says so
+let report = program.send(Event::Finish(CallId(1)));
+assert_eq!(report.ignored::<Call>(), [(Some(CallId(1)), "the call is over")]);
 ```
 
-## A picture of the wiring, kept in a file
+## What you write, step by step
 
-`Program::<App>::picture().text()` is a text made from the types alone: for each machine its
-id type, what starts it, its `Needs` as written, and `may outlive: "why"` where it says so,
-then the order the sweep removes machine types in. An app that has values gets a block for
-them too, with what each one reads and the order they are worked out in, and a block for the
-values of each machine with the machine type (`of Call`) and what they read. Nothing runs and nothing is written by the
-crate. A project keeps the text in a committed file with `assert_file_current` from
-`state-graph-diagram` (a dev-dependency): a missing or changed file is rewritten and the test
-fails once, and the next run passes. Commit the file and read its diff, since a forgotten
-`Needs` entry shows as one changed line. Names are short while they are unique among the app's
-machines, and are paths when two share a name.
+[The example, grown](#the-example-grown) has every step in one program. The comments there carry
+the same numbers.
 
-The text ends by saying what it does not show: `lives_while`, what is sent to whom, what a door
-function edits, and the bodies of functions (and, for an app with values, what `compute` works
-out).
+### 1. The dependencies
 
-```rust
-use state_graph_diagram::assert_file_current;
-use state_graph::NoShared;
-use state_graph_wiring::*;
+```toml
+[dependencies]
+state-graph = { git = "https://github.com/systematic-coder/state-graph.git", rev = "<commit>" }
+state-graph-wiring = { git = "https://github.com/systematic-coder/state-graph.git", rev = "<commit>" }
+# `machine!` writes paths into this crate, so it must be a dependency under this name
+coded-error = { git = "https://github.com/systematic-coder/coded-error.git", rev = "ad7215039514a765872e9fa9a98e3c1a29dc1e9e", default-features = false }
 
-mod turn {
-    state_graph::machine! {
-        name: Turn;
-        refusals: "app.turn";
-        derive: Debug, Clone, PartialEq;
-        states { Open, Closed }
-        inputs { Close }
-        start: Open;
-        final: [Closed];
-        transitions {
-            Open + Close => Closed;
-            Closed + Close => unchanged("already closed");
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct TurnId(u32);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct CallId(u32);
-
-#[derive(Clone, HoldsMachine)]
-#[machine(id = TurnId)]
-struct Turn {
-    machine: Locked<turn::Turn>,
-}
-
-#[derive(Clone, HoldsMachine)]
-#[machine(id = CallId)]
-struct Call {
-    machine: Locked<turn::Turn>,
-}
-
-#[derive(Default, Clone, Wiring)]
-struct App {
-    turns: Machines<Turn>,
-    calls: Machines<Call>,
-}
-
-impl Wired<App> for Turn {
-    type Needs = Nothing;
-    fn lives_while(&self, (): ()) -> bool {
-        true
-    }
-    type StartedBy = Outside;
-    fn on_effect(&self, _: &TurnId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
-    }
-}
-
-impl Wired<App> for Call {
-    type Needs = Unique<Turn>;
-    fn lives_while(&self, _turn: &Turn) -> bool {
-        true
-    }
-    type StartedBy = Turn;
-    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
-        match effect {}
-    }
-}
-
-impl Door for App {
-    type Event = ();
-    type Out = ();
-    fn door(_: &mut Outbox<App, Outside>, (): ()) {}
-}
-
-// the test a project writes: it fails once when the file is stale, and then passes
-fn the_picture_is_current() {
-    assert_file_current("tests/wiring.txt", &Program::<App>::picture().text());
-}
-
-let text = Program::<App>::picture().text();
-assert!(text.contains("Call   id CallId   started by Turn      needs Unique<Turn>"));
-assert!(text.contains("removed in this order: Call, Turn"));
+[dev-dependencies]
+# only for a picture of the wiring, see step 9
+state-graph-diagram = { git = "https://github.com/systematic-coder/state-graph.git", rev = "<commit>" }
 ```
 
-## A complete example
+Use the same `<commit>` everywhere, and keep the names: the derives write
+`::state_graph_wiring::..` paths. The crate is `#![no_std]` with `alloc`, and so is what its
+derives write.
 
-Three machines. A turn starts calls and their approvals with an effect (`StartedBy = Turn`); a
-call needs the one turn; an approval needs its call (`SameId`) and the turn, as a tuple. It shows
-`send::<SameId<..>>`, `on_end` with `emit`, and `Gone::Report`.
+### 2. The machines
+
+- Put each `machine!` in a module of its own. It writes `State`, `Input`, `Effect` and more into
+  the module around it, so two in one module clash.
+- Write `derive: Debug, Clone, PartialEq;`. Shared data, if any, needs `PartialEq` too.
+- A machine with a `given` block cannot be wired, because nothing could supply the facts. Let the
+  fact travel in the input.
+- Shared data must not hold a `Cell`, a `RefCell` or a lock. Those change without a step, so the
+  report would not show it, and a cloned program would share it.
+
+### 3. The ids and the structs
+
+- Write one id type for each kind of machine, so that ids cannot be mixed up. It must be
+  `Ord + Clone + Debug + Send + Sync + 'static`. Two kinds of machine share an id type only when
+  equal ids mean that they belong together, as a call and its approval do.
+- The order of the id type is the order of everything: `Machines`, `values_of`, `each_changed`
+  and `send::<Every<T>>` go by id. `#[derive(Ord)]` on `CallId(u32)` gives the order of the
+  numbers; with a random id the order means nothing, so sort by a field of your own when you draw.
+- Write `#[derive(HoldsMachine)]` and `#[machine(id = CallId)]` on a struct with exactly one field
+  `Locked<..>`. Write the name `Locked` itself, not an alias. The struct takes no type parameters.
+- Other fields are the data beside the machine. A row of the machine does not see them.
+- A `Locked` can be read and not stepped: `call.machine().get()` is the `Running` of
+  `state-graph`, with `state()` and `shared()`. `machine()` comes from the trait `HoldsMachine`,
+  so a module that calls it needs `use state_graph_wiring::*;`.
+
+### 4. The app struct
+
+Write `#[derive(Default, Wiring)]` on a struct with one field `Machines<T>` for each kind of
+machine, and one field for each value (step 8). The field is what makes `T` exist in the app. The
+app struct takes no type parameters and holds nothing else. To read a `Machines<T>`, use `get`,
+`contains`, `iter` (pairs of id and struct), `len` and `is_empty`.
+
+`HoldsMachine` and `Wiring` come from their derives only. An impl by hand is not supported: the
+program relies on things that Rust cannot check there.
+
+### 5. `impl Wired<App>` for each struct
+
+**`type StartedBy`** is who creates the machine: `Outside` (the door), or the one machine type
+whose effect does it.
+
+**`type Needs`** is which machines it reads to know whether it goes on: `Nothing`, one word, or
+two to four words in a tuple. [The table of words](#the-words-for-which-machine) lists them. When
+a machine it needs is missing, it ends without being asked. `Every<T>` is never missing.
+
+**`fn lives_while`** gets what `Needs` names and answers whether the machine goes on. It sees its
+own machine through `self`. It does not get the id, so keep the id in the struct when the answer
+depends on it. It may depend on nothing else: no clock and no cell, since nothing would ask it
+again.
+
+**`const MAY_OUTLIVE`** is only for a machine that another machine starts. Such a machine must have
+its starter in `Needs`, as `SameId`, `Unique` or `Parent`, so that it ends with it. `Every` does
+not count, and neither does needing something that itself needs the starter. When it should live
+on, leave the starter out and write
+`const MAY_OUTLIVE: Option<&'static str> = Some("why");`.
+
+**`fn on_effect`** gets each effect of the machine, after it moved, and an outbox. Match every
+effect, with no `_` arm, so that a new effect does not build until you handle it.
+
+**`fn on_end`** is optional. It runs when the machine is already out of the app, and can send last
+messages and emit. It has no `Needs` and starts nothing.
+
+The needs of the machine types must not go in a circle, and a type cannot need its own type.
+
+#### A parent
+
+`Parent<T>` is for a machine that belongs to a machine with another id type, such as a timer to
+its call. Put `Parent<Call>` in `Needs` and write `impl HasParent<Call> for Timer`, whose
+`parent_id` gives the id of the call, or `None` for a timer that has no parent. `HasParent` alone,
+without the word in `Needs`, does nothing.
+
+- `lives_while` gets `Option<&Call>`. `None` means "has no parent", and only that: a timer whose
+  call is gone has already ended.
+- The program asks `parent_id` once, when the machine is added. An edit of the struct moves
+  nothing. A restore asks again, so do not change the field in saved data.
+- A machine has at most one parent of each type, and the parent is of another type.
+
+### 6. `impl Door`
+
+`Event` is what enters the app, `Out` is what the app hands back, and `door` turns one event into
+starts, messages, edits and restores. It sees the event and the outbox, not the machines.
+
+A start, `out.spawn::<T>(id, state, shared, make)`, takes the machine's start state. `make` builds
+the struct around the `Locked` it is given. A start runs no effect. To begin work at once, start
+the machine and send its first input in the same door call: the message runs after the start, and
+the effect of that move runs.
+
+### 7. The program and the report
+
+`Program::<App>::new()` is an empty program. `program.send(event)` runs one event,
+`program.send_all(events)` runs several, each after the one before has ended, and both give one
+`Report`. `program.app()` is for reading. A program can be cloned when the app struct can, and it
+and its reports can move to another thread. The lists of a report are slices:
+
+| list | items | what it says |
+|---|---|---|
+| `added::<T>()` | `T::Id` | started or restored |
+| `restored::<T>()` | `T::Id` | restored (they are in `added` too) |
+| `moved::<T>()` | `T::Id` | state or shared data differs after an input |
+| `edited::<T>()` | `T::Id` | changed by `edit` |
+| `removed::<T>()` | `T::Id` | ended, in the order of removal |
+| `refused::<T>()` | `(T::Id, &str)` | a refused input, with the bare reason (`done`, not `app.call.done`), or a refused start |
+| `ignored::<T>()` | `(Option<T::Id>, &str)` | found nobody, sent with `Gone::Ignore` |
+| `gone::<T>()` | `(Option<T::Id>, &dyn Code)` | found nobody, sent with `Gone::Report` |
+| `broken::<T>()` | `Option<T::Id>` | a `send` that found nobody: the sender was started without what it needs, or the target started later in the same round |
+| `each_changed::<C>()` | the id of `C::Of` | rows to draw again (step 8) |
+
+The id is `None` for a message to `Unique` or `Parent` that found nobody. An input that the machine
+answers with `unchanged` is in no list. A move to the same state runs its effects and is in
+`moved` only when the state or the shared data differs.
+
+A start can be refused with:
+
+| reason | why |
+|---|---|
+| `wrong_start_state` | the state is not the machine's start state |
+| `duplicate` | the id is taken |
+| `only_one` | there is a `T`, and something names `Unique<T>` |
+| `parent_missing` | the parent that `parent_id` names is not there |
+| `not_its_starter` | the `SameId` or `Parent` it needs is of the starter's type, and is not the machine that sent the start |
+
+The fields of a report are `out` (what was emitted, in order), `computed_changed` (step 8),
+`steps` (how many queue items ran), `life_checks` (how often a machine was asked whether it
+lives), and `stopped`, `dropped` and `not_run` (see
+[When a round does not end](#when-a-round-does-not-end)).
+
+**Saved machines** come back with `Program::restored(|out| ..)`, which gives the program and a
+report. Call `out.restore::<T>(id, value)` in it, in any order, with `Locked::at(state, shared)`
+for the machine. A restore takes any state and runs no effect. A taken id or a second `Unique` is
+still refused, and a machine whose need does not come back ends at the end of that call. An event
+at the door may restore too.
+
+**Work outside the program**, such as a download, a listener or a timer, is a machine of its own.
+The library has no clock and runs nothing outside. After each `send` the host, the code that calls
+the program, does three things:
+
+1. It stops the work of each id in `removed`.
+2. It starts the work of each id in `added` whose machine is still in the app.
+3. When the work has something to say, such as "time is up", it sends an event that names the id
+   of that machine.
+
+So nobody forgets to stop work, and a late answer is listed in `ignored`. Give every attempt a new
+id, so that an answer to an old attempt cannot reach a new one.
+
+### 8. Values worked out from the machines
+
+A value is a fact that follows from the machines, such as how many calls are open. The program
+keeps it, and only code outside the program reads it.
+
+| | one value for the app | one value for each machine |
+|---|---|---|
+| use it for | a count, a title | the rows of a list |
+| write | `impl Compute<App>` with `Reads`, `Out`, `compute(reads)` | `impl ComputeEach<App>` with `Of`, `Reads`, `Out`, `compute(id, reads)` |
+| field in the app struct | `Computed<OpenCalls>` | `ComputedEach<Row>` |
+| read it | `program.value::<OpenCalls>()` | `program.value_of::<Row>(&id)`, `None` only when the machine is not there, and `program.values_of::<Row>()` |
+| what changed | `report.computed_changed`, by name | `report.each_changed::<Row>()`, by id |
+
+- `Reads` is one word or two to four in a tuple, see
+  [the table](#the-words-for-which-machine). `Out` must be
+  `Clone + PartialEq + Debug + Send + Sync + 'static`.
+- `compute` may depend on nothing but its arguments: no clock, no counter, no file.
+- Values are worked out when the program is built and once at the end of each `send`, `send_all`
+  or `restored` that added, moved, edited or removed a machine. A value that reads a value comes
+  after it, and the rows come last. Values must not read each other in a circle.
+- `computed_changed` and `each_changed` compare the end of the call with its start, so what
+  changed and changed back is not listed. A machine added in the call is always in
+  `each_changed`, also when its id was used before.
+- Two values with the same short name are listed in `computed_changed` by their full path.
+
+Everything is worked out from scratch each time, so nothing can be stale, and the cost is all rows
+for every call that changes anything. With 1,000 calls in a release build, an event took about
+0.3 ms with small rows and 0.5 ms with rows of 2,000 characters. Keep `Out` small. Collect what
+comes in many small pieces, such as streamed text, and hand it over in one `send_all` for each
+frame: 100 edits took about 26 ms one by one and 0.5 ms in one `send_all`.
+
+### 9. The tests
+
+- Send events and check the report. Check `removed` and `ignored` after every event.
+- Test a view without a program: build the struct with `Locked::at(state, shared)` and call
+  `Row::compute(&id, (&call, None))`. The same works for `call.lives_while(..)`. A `Machines<T>`
+  with something in it comes only from a program, so test what reads `Every<T>` with
+  `Program::restored`.
+- Keep a picture of the wiring in a committed file, with
+  `assert_file_current("tests/wiring.txt", &Program::<App>::picture().text())` from
+  `state-graph-diagram`. It lists, from the types alone, each machine's id type, starter, `Needs`
+  and `MAY_OUTLIVE`, the order of removal, and what each value reads. A changed file is rewritten
+  and the test fails once, so a forgotten need shows as a line in the diff. It does not show what
+  `lives_while` says, who sends what, or what any function does.
+
+### When a struct comes from another crate
+
+| what | in which crate |
+|---|---|
+| `#[derive(HoldsMachine)]` | the crate of the struct |
+| `#[derive(Wiring)]`, `impl Door` | the crate of the app struct |
+| `impl Wired<App> for T` | the crate of the app struct or of `T`; in practice the app's, so that `T` knows no app |
+| `impl HasParent<P> for T` | the crate of `T` or of `P` |
+| `impl Compute<App> for C`, `impl ComputeEach<App> for C` | the crate of the app struct or of `C` |
+
+The fields of such a struct must be `pub`, or it needs a function that builds it, since `make` in
+`spawn` builds it in the app's crate.
+
+## The words for "which machine"
+
+| word | which machine | in `Needs`, and what `lives_while` gets | in `Reads`, and what `compute` gets | in `send` | in `send_maybe` |
+|---|---|---|---|---|---|
+| `SameId<T>` | the `T` with my id; both have one id type | yes, `&T` | only in `ComputeEach`: bare for its own `Of`, `&T`; `MayBeMissing<SameId<T>>` for another type, `Option<&T>` | when it is in my `Needs` | when it is not in my `Needs` |
+| `Unique<T>` | the one `T` of the app; a second is refused | yes, `&T` | `MayBeMissing<Unique<T>>`, `Option<&T>` | when it is in my `Needs` | when it is not in my `Needs`, but in the `Needs` or `Reads` of something |
+| `Parent<T>` | the `T` that my `parent_id` names | yes, `Option<&T>` | no | no | when it is in my `Needs` |
+| `Every<T>` | all `T`, possibly none | yes, `&Machines<T>` | yes, `&Machines<T>` | always | no |
+| `Computed<C>` | no machine: the value `C` | no | yes, `&C::Out` | no | no |
+
+`Nothing` in `Needs` gives `()`, and a tuple gives a tuple in the same order. The door and `on_end`
+are no living machine: there `SameId` and `Parent` do not build, `send` takes only `Every`, and
+`send_maybe` takes only `Unique`.
+
+## The verbs
+
+All are methods of the outbox. An outbox only collects. What it collected runs afterwards, in the
+order you wrote it.
+
+| verb | when to use it | where |
+|---|---|---|
+| `spawn::<T>(id, state, shared, make)` | a machine begins | where `T` says `StartedBy` |
+| `send::<Word<T>>(input)` | the target cannot be missing: `Every<T>`, or what is in my `Needs` | everywhere |
+| `send_maybe::<Word<T>>(input, gone)` | a word fits, and the machine may be missing | everywhere |
+| `send_to::<T>(id, input, gone)` | you hold the id | everywhere |
+| `edit::<T>(id, gone, change)` | the data beside a machine changes; the closure cannot change the machine | the door |
+| `restore::<T>(id, value)` | a saved machine comes back | the door |
+| `emit(out)` | the world outside has to know or do something | everywhere |
+
+`gone` has no default. `Gone::Ignore("why")` is for what may well happen. `Gone::Report(&code)` is
+for what the host has to act on: `code` is a value of your own type that implements `Code`, so
+nobody compares text.
+
+When an effect has to change data beside a machine, emit an output. The host answers with an event,
+and the door edits.
+
+## How a round runs
+
+A round is one event, run to its end:
+
+1. The door fills the queue.
+2. The queue runs, first in, first out. What a message causes goes to the back, after everything
+   that is already waiting. If two machines each tell every `B`, both machines move first, and then
+   the `B`s do. Each effect gets an outbox of its own, in the order of the machine's reactions.
+   A `send` picks its machines when it is reached, not when it is written, so `Every<T>` includes
+   a `T` whose start waited before it. The messages it turns into run next, before anything
+   written after it.
+3. When the queue is empty, the sweep asks `lives_while` of each machine that is new, changed, or
+   has a need that changed. It ends those that say no or miss a need.
+4. The ending machines are removed: first the types that need others, and within a type the higher
+   id first. A child goes before its parent. Each `on_end` runs right after its removal. While the
+   sweep asks, an ending machine is already gone for the others, so what depends on it ends in the
+   same sweep.
+5. When `on_end` sent something, it goes on at 2. Otherwise the round is over.
+
+After the last round of the call, the values are worked out. Asking is not limited by
+`cap_steps`, and a change of something that 10,000 machines need asks all 10,000. Keep
+`lives_while` cheap, and `Every` in `Needs` rare.
+
+## Before you write
+
+These rules are easy to get wrong, and the program builds all the same.
+
+- **`lives_while` is asked only at the end of a round**, and sees the states at that moment. A
+  state that is entered and left within one round goes unseen. If passing through must have a
+  result, give that move an effect. For the same reason a message still reaches a machine that
+  will end in this round.
+- **`true` in `lives_while` means for ever**, or for as long as what it needs is there. A machine
+  does not end because it reached a final state: read the state and say so.
+- **`Unique<T>` is only for what the whole app has one of**, such as a session. It is met by any
+  `T`, whatever its id, and one mention anywhere makes the app refuse a second `T`. For "the one I
+  belong to" use `SameId` or `Parent`.
+- **What a row decides on goes in the state or the shared data.** A row sees neither the data
+  beside its machine nor another machine. A fact from another machine arrives as the data of an
+  input that the other machine's effect sends.
+- **A fact from outside travels in the event.** The door does not see the machines, so the host
+  reads the fact just before `send`, and the door puts it in the input. In one `send_all` all
+  events carry facts from before the first one ran. When an earlier event could change the fact,
+  use one `send` for each.
+- **Work outside the program is a machine of its own**, a timer too: the host starts and stops it
+  by the report, and sends "time is up" to its id.
+- **`PartialEq` must compare everything** in the state, the shared data and a value's `Out`. When
+  two sides count as equal, nothing is reported, no `lives_while` is asked and no value is worked
+  out.
+- **A list erases first and then draws**: first the ids in `removed`, then those in
+  `each_changed`. An id that was used again in the call is in both, and its row is there. After
+  `restored`, draw `values_of` once.
+- **In tests, check `removed` and `ignored` after every event.** A wrong `lives_while` shows only
+  there: a machine that ended too early, and messages that find nobody.
+- **An id is not a ticket.** It is free again once its machine is removed, and a late message
+  reaches whoever has it then. Use ids that never come back, such as a counter.
+- **Keep secrets out** of events, inputs, outputs, ids, states and shared data: a report prints
+  them.
+
+## The example, grown
+
+The call from above, with a turn that starts calls, an approval for each call, a timer, and a
+screen. The numbers are those of the steps.
 
 ```rust
-use state_graph::NoShared;
+use state_graph::{NoEffect, NoShared};
 use state_graph_wiring::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+// ---- 2. the machines ----
 
 mod turn {
     state_graph::machine! {
@@ -1312,23 +445,39 @@ mod turn {
         refusals: "app.turn";
         derive: Debug, Clone, PartialEq;
         states { Working, Closed }
-        inputs { Ask { call: u32 }, Close }
-        reactions { start_call -> StartCall; }
+        inputs { Ask { call: u32, title: String }, AllowAll, Close }
+        reactions {
+            start_call -> StartCall;
+            allow_calls -> AllowCalls;
+        }
         start: Working;
         final: [Closed];
         transitions {
-            Working + Ask => same;
+            Working + [Ask, AllowAll] => same;
             Working + Close => Closed;
-            Closed + Ask => refused(closed);
+            Closed + [Ask, AllowAll] => refused(closed);
             Closed + Close => unchanged("already closed");
         }
     }
+
     #[derive(Clone, Debug, PartialEq)]
-    pub struct StartCall(pub u32);
+    pub struct StartCall {
+        pub call: u32,
+        pub title: String,
+    }
     fn start_call(change: &Change<'_>) -> Vec<StartCall> {
         match change.event {
-            Input::Ask(ask) => vec![StartCall(ask.call)],
-            Input::Close(_) => vec![],
+            Input::Ask(ask) => vec![StartCall { call: ask.call, title: ask.title.clone() }],
+            Input::AllowAll(_) | Input::Close(_) => vec![],
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct AllowCalls;
+    fn allow_calls(change: &Change<'_>) -> Vec<AllowCalls> {
+        match change.event {
+            Input::AllowAll(_) => vec![AllowCalls],
+            Input::Ask(_) | Input::Close(_) => vec![],
         }
     }
 }
@@ -1339,7 +488,7 @@ mod call {
         refusals: "app.call";
         derive: Debug, Clone, PartialEq;
         states { Asking, Running, Done }
-        inputs { Allow, Finish }
+        inputs { Allow, Finish, TimeUp }
         start: Asking;
         final: [Done];
         transitions {
@@ -1347,7 +496,8 @@ mod call {
             Asking + Finish => refused(not_allowed);
             Running + Allow => unchanged("already allowed");
             Running + Finish => Done;
-            Done + [Allow, Finish] => refused(done);
+            [Asking, Running] + TimeUp => Done;
+            Done + [Allow, Finish, TimeUp] => refused(done);
         }
     }
 }
@@ -1367,6 +517,7 @@ mod approval {
             Answered + Yes => unchanged("already answered");
         }
     }
+
     #[derive(Clone, Debug, PartialEq)]
     pub struct AllowCall;
     fn allow(_: &Change<'_>) -> Vec<AllowCall> {
@@ -1374,56 +525,104 @@ mod approval {
     }
 }
 
+mod timer {
+    state_graph::machine! {
+        name: Timer;
+        refusals: "app.timer";
+        derive: Debug, Clone, PartialEq;
+        states { Waiting, Over }
+        inputs { TimeIsUp }
+        reactions { ring -> Ring; }
+        start: Waiting;
+        final: [Over];
+        transitions {
+            Waiting + TimeIsUp => Over;
+            Over + TimeIsUp => unchanged("already over");
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Ring;
+    fn ring(_: &Change<'_>) -> Vec<Ring> {
+        vec![Ring]
+    }
+}
+
+// ---- 3. the ids and the structs ----
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct TurnId(u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct CallId(u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct TimerId(u32);
 
 #[derive(HoldsMachine)]
 #[machine(id = TurnId)]
 struct Turn {
     machine: Locked<turn::Turn>,
 }
+
 #[derive(HoldsMachine)]
 #[machine(id = CallId)]
 struct Call {
     machine: Locked<call::Call>,
+    title: String,
 }
-// The same id type as `Call`, so `SameId<Call>` is the call this approval is for.
+
+// the id type of `Call`, because an approval belongs to the call with the same id
 #[derive(HoldsMachine)]
 #[machine(id = CallId)]
 struct Approval {
     machine: Locked<approval::Approval>,
 }
 
+// work outside the program: the host runs a clock for each timer that lives
+#[derive(HoldsMachine)]
+#[machine(id = TimerId)]
+struct Timer {
+    machine: Locked<timer::Timer>,
+    call: CallId,
+}
+
+// ---- 4. the app struct ----
+
 #[derive(Default, Wiring)]
 struct App {
     turns: Machines<Turn>,
     calls: Machines<Call>,
     approvals: Machines<Approval>,
+    timers: Machines<Timer>,
+    open: Computed<OpenCalls>,
+    headline: Computed<Headline>,
+    rows: ComputedEach<Row>,
 }
 
-/// A code of your own for a message whose target is gone.
-#[derive(Debug)]
-struct NoSuchCall;
-impl Code for NoSuchCall {
-    fn code(&self) -> &'static str {
-        "app.no_such_call"
-    }
-}
+// ---- 5. how each machine lives in the app ----
 
 impl Wired<App> for Turn {
     type StartedBy = Outside;
     type Needs = Nothing;
     fn lives_while(&self, (): ()) -> bool {
-        matches!(self.machine.get().state(), turn::State::Working(_))
+        matches!(self.machine().get().state(), turn::State::Working(_))
     }
     fn on_effect(&self, _: &TurnId, out: &mut Outbox<App, Self>, effect: turn::Effect) {
         match effect {
-            // allowed because `Call` and `Approval` say `StartedBy = Turn`
-            turn::Effect::StartCall(turn::StartCall(id)) => {
-                out.spawn::<Call>(CallId(id), call::State::Asking(call::Asking), NoShared, |machine| Call { machine });
-                out.spawn::<Approval>(CallId(id), approval::State::Waiting(approval::Waiting), NoShared, |machine| Approval { machine });
+            // allowed here because `Call` and `Approval` say `StartedBy = Turn`
+            turn::Effect::StartCall(turn::StartCall { call, title }) => {
+                let id = CallId(call);
+                out.spawn::<Call>(id, call::State::Asking(call::Asking), NoShared, move |machine| {
+                    Call { machine, title }
+                });
+                out.spawn::<Approval>(
+                    id,
+                    approval::State::Waiting(approval::Waiting),
+                    NoShared,
+                    |machine| Approval { machine },
+                );
+            }
+            turn::Effect::AllowCalls(_) => {
+                out.send::<Every<Call>>(call::Input::Allow(call::Allow));
             }
         }
     }
@@ -1431,16 +630,17 @@ impl Wired<App> for Turn {
 
 impl Wired<App> for Call {
     type StartedBy = Turn;
-    type Needs = Unique<Turn>; // no second turn can start, and no call outlives the turn
+    // the starter: a call ends with its turn, and a second turn is refused
+    type Needs = Unique<Turn>;
     fn lives_while(&self, _turn: &Turn) -> bool {
-        !matches!(self.machine.get().state(), call::State::Done(_))
+        !matches!(self.machine().get().state(), call::State::Done(_))
     }
-    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: NoEffect) {
         match effect {}
     }
     fn on_end(&self, id: &CallId, out: &mut Outbox<App, Nothing>) {
-        let finished = matches!(self.machine.get().state(), call::State::Done(_));
-        out.emit(if finished { Out::Finished(*id) } else { Out::Cancelled(*id) });
+        let done = matches!(self.machine().get().state(), call::State::Done(_));
+        out.emit(if done { Out::Done(*id) } else { Out::Cancelled(*id) });
     }
 }
 
@@ -1452,23 +652,63 @@ impl Wired<App> for Approval {
     }
     fn on_effect(&self, _: &CallId, out: &mut Outbox<App, Self>, effect: approval::Effect) {
         match effect {
-            // `SameId<Call>` is in `Needs`, so `send` and not `send_maybe`
-            approval::Effect::AllowCall(_) => out.send::<SameId<Call>>(call::Input::Allow(call::Allow)),
+            // `SameId<Call>` is in `Needs`, so `send`
+            approval::Effect::AllowCall(_) => {
+                out.send::<SameId<Call>>(call::Input::Allow(call::Allow));
+            }
         }
     }
 }
 
+impl HasParent<Call> for Timer {
+    fn parent_id(&self) -> Option<CallId> {
+        Some(self.call)
+    }
+}
+
+impl Wired<App> for Timer {
+    type StartedBy = Outside;
+    type Needs = Parent<Call>;
+    fn lives_while(&self, call: Option<&Call>) -> bool {
+        call.is_some() && matches!(self.machine().get().state(), timer::State::Waiting(_))
+    }
+    fn on_effect(&self, _: &TimerId, out: &mut Outbox<App, Self>, effect: timer::Effect) {
+        match effect {
+            timer::Effect::Ring(_) => out.send_maybe::<Parent<Call>>(
+                call::Input::TimeUp(call::TimeUp),
+                Gone::Ignore("the call is over"),
+            ),
+        }
+    }
+}
+
+// ---- 6. the door ----
+
 enum Event {
     Open(TurnId),
-    Ask(TurnId, u32),
+    Ask(TurnId, u32, String),
+    AllowAll(TurnId),
     Yes(CallId),
+    Rename(CallId, String),
     Finish(CallId),
+    Watch(TimerId, CallId),
+    TimeIsUp(TimerId),
     Close(TurnId),
 }
+
 #[derive(Debug, PartialEq)]
 enum Out {
-    Finished(CallId),
+    Done(CallId),
     Cancelled(CallId),
+}
+
+// a value the host acts on when a message finds nobody
+#[derive(Debug)]
+struct NoSuchCall;
+impl Code for NoSuchCall {
+    fn code(&self) -> &'static str {
+        "app.no_such_call"
+    }
 }
 
 impl Door for App {
@@ -1477,106 +717,287 @@ impl Door for App {
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
         let no_turn = Gone::Ignore("the turn is over");
         match event {
-            Event::Open(id) => out.spawn::<Turn>(id, turn::State::Working(turn::Working), NoShared, |machine| Turn { machine }),
-            Event::Ask(id, call) => out.send_to::<Turn>(id, turn::Input::Ask(turn::Ask { call }), no_turn),
-            Event::Yes(id) => out.send_to::<Approval>(id, approval::Input::Yes(approval::Yes), Gone::Report(&NoSuchCall)),
-            Event::Finish(id) => out.send_to::<Call>(id, call::Input::Finish(call::Finish), Gone::Report(&NoSuchCall)),
-            Event::Close(id) => out.send_to::<Turn>(id, turn::Input::Close(turn::Close), no_turn),
+            Event::Open(id) => out.spawn::<Turn>(
+                id,
+                turn::State::Working(turn::Working),
+                NoShared,
+                |machine| Turn { machine },
+            ),
+            Event::Ask(id, call, title) => {
+                out.send_to::<Turn>(id, turn::Input::Ask(turn::Ask { call, title }), no_turn);
+            }
+            Event::AllowAll(id) => {
+                out.send_to::<Turn>(id, turn::Input::AllowAll(turn::AllowAll), no_turn);
+            }
+            Event::Yes(id) => out.send_to::<Approval>(
+                id,
+                approval::Input::Yes(approval::Yes),
+                Gone::Ignore("nothing to approve"),
+            ),
+            Event::Rename(id, title) => {
+                out.edit::<Call>(id, Gone::Report(&NoSuchCall), move |call| call.title = title);
+            }
+            Event::Finish(id) => out.send_to::<Call>(
+                id,
+                call::Input::Finish(call::Finish),
+                Gone::Report(&NoSuchCall),
+            ),
+            Event::Watch(id, call) => out.spawn::<Timer>(
+                id,
+                timer::State::Waiting(timer::Waiting),
+                NoShared,
+                move |machine| Timer { machine, call },
+            ),
+            Event::TimeIsUp(id) => out.send_to::<Timer>(
+                id,
+                timer::Input::TimeIsUp(timer::TimeIsUp),
+                Gone::Ignore("the timer was stopped"),
+            ),
+            Event::Close(id) => {
+                out.send_to::<Turn>(id, turn::Input::Close(turn::Close), no_turn);
+            }
         }
     }
 }
 
-let mut program = Program::<App>::new();
-let report = program.send_all([Event::Open(TurnId(1)), Event::Ask(TurnId(1), 7), Event::Ask(TurnId(1), 8)]);
-assert_eq!(report.added::<Approval>(), [CallId(7), CallId(8)]);
-// a move to the same state is not listed as moved, but its effect ran and started the calls
-assert!(report.moved::<Turn>().is_empty());
+// ---- 7. the host: it runs the clocks and draws the screen, by what each report says ----
 
-// a second turn is refused, because `Unique<Turn>` is needed
-let report = program.send(Event::Open(TurnId(2)));
-assert_eq!(report.refused::<Turn>(), [(TurnId(2), "only_one")]);
+#[derive(Default)]
+struct Host {
+    program: Program<App>,
+    clocks: BTreeSet<TimerId>,
+    screen: BTreeMap<CallId, String>,
+}
 
-// the answer moves the call, and the approval ends because its call no longer asks
-let report = program.send(Event::Yes(CallId(7)));
-assert_eq!(report.moved::<Call>(), [CallId(7)]);
-assert_eq!(report.removed::<Approval>(), [CallId(7)]);
+impl Host {
+    fn send(&mut self, event: Event) -> Report<App> {
+        let report = self.program.send(event);
+        for id in report.removed::<Timer>() {
+            self.clocks.remove(id); // a real host stops the clock here
+        }
+        for id in report.added::<Timer>() {
+            if self.program.app().timers.contains(id) {
+                self.clocks.insert(*id); // a real host starts the clock here
+            }
+        }
+        // erase first, then draw
+        for id in report.removed::<Call>() {
+            self.screen.remove(id);
+        }
+        for id in report.each_changed::<Row>() {
+            if let Some(row) = self.program.value_of::<Row>(id) {
+                self.screen.insert(*id, row.clone());
+            }
+        }
+        report
+    }
+}
 
-let report = program.send(Event::Finish(CallId(7)));
-assert_eq!(report.out, [Out::Finished(CallId(7))]);
-let report = program.send(Event::Finish(CallId(7)));
-assert_eq!(report.gone::<Call>()[0].1.code(), "app.no_such_call");
-let report = program.send(Event::Finish(CallId(8)));
-// an input a machine refuses is listed with the bare reason
-assert_eq!(report.refused::<Call>(), [(CallId(8), "not_allowed")]);
+// ---- 8. the values ----
 
-// closing the turn ends what needs it: approval 8, then call 8, then the turn
-let report = program.send(Event::Close(TurnId(1)));
-assert_eq!(report.out, [Out::Cancelled(CallId(8))]);
-assert_eq!(report.removed::<Turn>(), [TurnId(1)]);
-assert!(program.app().calls.is_empty());
+struct OpenCalls;
+impl Compute<App> for OpenCalls {
+    type Reads = Every<Call>;
+    type Out = usize;
+    fn compute(calls: &Machines<Call>) -> usize {
+        calls.len()
+    }
+}
+
+struct Headline;
+impl Compute<App> for Headline {
+    type Reads = (Computed<OpenCalls>, MayBeMissing<Unique<Turn>>);
+    type Out = String;
+    fn compute((open, turn): (&usize, Option<&Turn>)) -> String {
+        match turn {
+            Some(_) => format!("{open} open"),
+            None => "no turn".into(),
+        }
+    }
+}
+
+struct Row;
+impl ComputeEach<App> for Row {
+    type Of = Call;
+    type Reads = (SameId<Call>, MayBeMissing<SameId<Approval>>);
+    type Out = String;
+    fn compute(id: &CallId, (call, approval): (&Call, Option<&Approval>)) -> String {
+        let asks = if approval.is_some() { " (approve?)" } else { "" };
+        format!("{} {}{asks}", id.0, call.title)
+    }
+}
+
+// ---- 9. the tests; in a project each of these is a `#[test]` ----
+
+fn a_yes_lets_the_call_run_and_ends_the_approval() {
+    let mut host = Host::default();
+    let _ = host.send(Event::Open(TurnId(1)));
+    let report = host.send(Event::Ask(TurnId(1), 7, "seven".into()));
+    assert_eq!(report.added::<Approval>(), [CallId(7)]);
+    assert!(report.removed::<Approval>().is_empty());
+    // the turn moved to the same state: its effect ran, and it is not in `moved`
+    assert!(report.moved::<Turn>().is_empty());
+    assert_eq!(report.computed_changed, ["OpenCalls", "Headline"]);
+    assert_eq!(host.program.value::<Headline>(), "1 open");
+    assert_eq!(host.screen[&CallId(7)], "7 seven (approve?)");
+
+    let report = host.send(Event::Yes(CallId(7)));
+    assert_eq!(report.moved::<Call>(), [CallId(7)]);
+    assert_eq!(report.removed::<Approval>(), [CallId(7)]);
+    assert_eq!(host.screen[&CallId(7)], "7 seven");
+
+    let report = host.send(Event::Finish(CallId(7)));
+    assert_eq!(report.removed::<Call>(), [CallId(7)]);
+    assert_eq!(report.out, [Out::Done(CallId(7))]);
+    assert!(host.screen.is_empty());
+
+    let report = host.send(Event::Finish(CallId(7)));
+    assert_eq!(report.gone::<Call>()[0].1.code(), "app.no_such_call");
+}
+
+fn the_end_of_the_turn_ends_everything_that_needs_it() {
+    let mut host = Host::default();
+    let _ = host.send(Event::Open(TurnId(1)));
+    let _ = host.send(Event::Ask(TurnId(1), 7, "seven".into()));
+    let _ = host.send(Event::Watch(TimerId(1), CallId(7)));
+    assert!(host.clocks.contains(&TimerId(1)));
+
+    // a second turn is refused, because `Unique<Turn>` is needed
+    let report = host.send(Event::Open(TurnId(2)));
+    assert_eq!(report.refused::<Turn>(), [(TurnId(2), "only_one")]);
+
+    let report = host.send(Event::Close(TurnId(1)));
+    assert_eq!(report.removed::<Timer>(), [TimerId(1)]);
+    assert_eq!(report.removed::<Approval>(), [CallId(7)]);
+    assert_eq!(report.removed::<Call>(), [CallId(7)]);
+    assert_eq!(report.out, [Out::Cancelled(CallId(7))]);
+    assert!(host.clocks.is_empty());
+
+    // a clock that rings late finds nobody
+    let report = host.send(Event::TimeIsUp(TimerId(1)));
+    assert_eq!(report.ignored::<Timer>(), [(Some(TimerId(1)), "the timer was stopped")]);
+}
+
+fn a_timer_ends_its_call_and_no_other() {
+    // saved machines, in any state
+    let (mut program, report) = Program::<App>::restored(|out| {
+        let working = Locked::at(turn::State::Working(turn::Working), NoShared);
+        out.restore::<Turn>(TurnId(1), Turn { machine: working });
+        for id in [7, 8] {
+            let running = Locked::at(call::State::Running(call::Running), NoShared);
+            out.restore::<Call>(CallId(id), Call { machine: running, title: "saved".into() });
+        }
+    });
+    assert_eq!(report.restored::<Call>(), [CallId(7), CallId(8)]);
+    assert!(report.removed::<Call>().is_empty());
+    assert_eq!(program.value::<OpenCalls>(), &2);
+
+    let report = program.send_all([
+        Event::Rename(CallId(8), "eight".into()),
+        Event::AllowAll(TurnId(1)), // both calls answer `unchanged`
+        Event::Watch(TimerId(1), CallId(7)),
+        Event::TimeIsUp(TimerId(1)),
+    ]);
+    assert_eq!(report.edited::<Call>(), [CallId(8)]);
+    assert_eq!(report.removed::<Call>(), [CallId(7)]);
+    assert_eq!(report.removed::<Timer>(), [TimerId(1)]);
+    assert_eq!(report.each_changed::<Row>(), [CallId(8)]);
+}
+
+fn a_row_without_a_program() {
+    let asking = Locked::at(call::State::Asking(call::Asking), NoShared);
+    let call = Call { machine: asking, title: "seven".into() };
+    assert_eq!(Row::compute(&CallId(7), (&call, None)), "7 seven");
+}
+
+fn the_picture_is_current() {
+    let text = Program::<App>::picture().text();
+    // with `state-graph-diagram`: assert_file_current("tests/wiring.txt", &text);
+    assert!(text.contains("Approval"));
+}
+
+a_yes_lets_the_call_run_and_ends_the_approval();
+the_end_of_the_turn_ends_everything_that_needs_it();
+a_timer_ends_its_call_and_no_other();
+a_row_without_a_program();
+the_picture_is_current();
 ```
 
 ## When a round does not end
 
-Machines that answer each other can send forever, and machine types that start each other
-can too. Three limits end such a round. All count from the start of the round, and all can
-be set on the `Program`.
+Machines that answer each other, or types that start each other, can go on for ever. Three limits
+stop such a round. Each is a method of the program, holds for all later rounds, and counts from
+the start of a round.
 
-Each limit is a setter on the program, such as `program.cap_steps(n)`, and holds for every
-later round.
+| limit | default | counts |
+|---|---|---|
+| `cap_repeats(n)` | 1,000 | how often one machine sends one input, by its name and not its data, to one machine; the door is not counted |
+| `cap_spawns(n)` | 10,000 | how many machines of one type are started; restores are not counted |
+| `cap_steps(n)` | 1,000,000 | how many items machines add to the queue, with each message a `send` turns into; what the door adds is not counted |
 
-- `cap_repeats(n)`, default 1,000: how often one machine may send one kind of input to
-  one machine. The key is the sender, the target machine and id, and the input's name,
-  never its data, so `Count(1)`, `Count(2)`, ... is one key. Events from the door are not
-  counted. A real load that sends one machine more than that many inputs of one kind from
-  the same sender in one round is stopped too: raise the limit for it.
-- `cap_spawns(n)`, default 10,000: how many machines of one type a round may start. Restored
-  machines do not count.
-- `cap_steps(n)`, default 1,000,000: how many items machines' handlers may add to the
-  queue in one round: each message and start they push, and each message a
-  `send` turns into. What the door pushes, and what the door's `send` turns into, does not
-  count. It is counted when it is added, before any memory is taken for it, so it bounds
-  time and memory.
+A small loop meets one of the first two, and a crowd in which all tell all meets `cap_steps`. The
+report then has:
 
-A small loop (two machines poking each other, a start that starts itself) is stopped by
-the first two limits, and their sentences name what loops. A crowd of machines that all
-tell all the others reaches a million steps long before any one key reaches 1,000, so
-`cap_steps` is the one a person sees there.
+- `stopped`: one sentence that names the limit and who hit it, such as
+  `cap_repeats: Latch LatchId(2) got Poke 1000 times from Latch LatchId(1)`.
+- `dropped`: how many waiting items were thrown away.
+- `not_run`: the events of a `send_all` after the one that stopped, in order.
 
-At a stop the call ends. The report has `stopped`, one sentence that names the limit and what
-hit it (`cap_repeats: Latch LatchId(2) got Poke 1000 times from Latch LatchId(1)`, or
-`cap_steps: one event caused 1000000 steps; the last was Ring RingId(1) sending Poke to every
-Ring, before it was turned into messages`); `dropped`, the number of items that were waiting
-in the queue and were thrown away (items a limit refused to add were never queued, so they
-are not in it); and, for `send_all`, `not_run`, the events after the one that stopped, in
-order. The event that stopped is not in `not_run` and its work is partly done: it is the
-event just before the first one in `not_run`. A stop shows in the report's `Debug` text.
-Nothing is rolled back: machines stay as the steps before the stop left them, the item that
-hit the limit did not happen, and the program is usable; the next call starts with fresh
-counters. A stop is a bug in the wiring: find the machines in the sentence and break the
-loop. After the fix, `send_all(report.not_run)` runs the rest, and the stopped event needs a
-look of its own. Raise a limit only when the load is real.
+Nothing is rolled back. The item that hit the limit did not happen, one last sweep removes what no
+longer lives, the values are worked out, and the program can be used. The event that stopped is
+partly done and is not in `not_run`, so it needs a look of its own. A stop is nearly always a
+mistake in the wiring: break the loop that the sentence names, and then
+`send_all(report.not_run)` runs the rest. Raise a limit only when the load is real.
 
 ## After a panic
 
-A panic inside a call (in a `compute`, a handler or the door) that is caught by the caller
-leaves the program half-done: machines changed by the steps before it stay changed, the
-values are not worked out again, and the rest of the round never ran. Throw the program away
-and build a new one, with `Program::restored` from what was saved.
+A panic in your own code inside a call, when the caller catches it, leaves the program half-done.
+Throw that program away and build one with `Program::restored` from what was saved.
 
-## Ids
+## All public names
 
-An id can be used again once its machine is removed, and the new machine starts fresh. An
-id is not a ticket: a late message to it reaches whatever machine holds it now, and the
-library cannot tell the old holder from the new one, so an id should not be reused for a
-different thing. Ids that are never reused (a counter, a uuid) remove the problem.
+| name | what it is |
+|---|---|
+| `HoldsMachine` | derive, and trait, of a struct that holds a machine; gives `machine()` |
+| `Locked` | the machine in such a struct; `get` reads it, `Locked::at` builds one |
+| `HasParent` | trait that says which machine is the parent |
+| `Wiring` | derive of the app struct |
+| `Machines` | field of the app struct: all machines of one type |
+| `Wired` | trait that says how a machine lives in the app |
+| `Outside` | "the door", as `StartedBy` and as the sender in the door's outbox |
+| `Nothing` | "needs nothing", and the sender in the outbox of `on_end` |
+| `SameId` | word: the machine with my id |
+| `Unique` | word: the one machine of its type |
+| `Parent` | word: the machine I belong to |
+| `Every` | word: all machines of a type |
+| `Door` | trait of the app struct: how events enter, and what leaves |
+| `Outbox` | what the verbs are called on |
+| `Gone` | what happens when a message finds nobody |
+| `Code` | trait of a value for `Gone::Report` |
+| `Program` | the running app; a clone goes on by itself, with its own values |
+| `Report` | what one call did |
+| `Compute` | trait of a value for the whole app |
+| `Computed` | its field in the app struct, and the word to read it |
+| `ComputeEach` | trait of a value for each machine of a type |
+| `ComputedEach` | its field in the app struct |
+| `MayBeMissing` | written around a word in `Reads` that may find no machine |
+| `picture` | module of the type that `Program::picture()` gives |
 
-## Limits
+## When the error is rustc's own
 
-- The derives write `::state_graph_wiring::...` paths, so the dependency must keep its
-  name. A struct from another crate works: `#[derive(HoldsMachine)]` runs in that
-  struct's own crate, and `impl Wired<App>` for it is written where the app is.
-- The crate is `#![no_std]` plus `alloc`, and so is what its derives write. A `#![no_std]`
-  library with a machine, both derives, `Wired` and `Door` is built for
-  `thumbv7em-none-eabihf` by the tests (`tests/no_std_consumer`).
-- The app struct takes no type parameters. A struct that holds a machine takes none either.
+Read the first error first; the others often follow from it.
+
+| what rustc says | what went wrong | what to write |
+|---|---|---|
+| ``cannot find type `CallId` `` at `#[machine(id = CallId)]` | the id type does not exist; do not take the struct that rustc suggests | `struct CallId(u32);` with the derives from step 3 |
+| `` the trait bound `CallId: Ord` is not satisfied `` | the id type lacks a derive | `#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]` |
+| `` `new` exists for struct `Program<App>`, but its trait bounds were not satisfied `` | the app struct has no `Default` | `#[derive(Default, Wiring)]` |
+| ``can't compare `Books` with `Books` `` at `Locked<..>` | shared data has no `PartialEq` | `#[derive(Clone, Debug, PartialEq)]` on it |
+| `` `State` `` or `` `Input` `` has no `Clone`, `Debug` or `PartialEq` | the machine has no derives | `derive: Debug, Clone, PartialEq;` in `machine!` |
+| ``type mismatch resolving `<.. as Machine>::Given == NoGiven` `` | the machine has a `given` block | take it out, and let the fact travel in the input |
+| `` non-exhaustive patterns: `Effect::..` not covered `` | `on_effect` forgets an effect | an arm for it, and no `_` arm |
+| ``expected `call::Input`, found `turn::Input` `` | the input is for another machine | an input from the module of the machine you send to |
+| ``expected `Input`, found `Close` `` | the input struct without its enum | `call::Input::Finish(call::Finish)` |
+| ``no method named `apply` found for struct `Locked` ``, or `cannot borrow data in a & reference as mutable` | code outside the program steps a machine | an event at the door, and `send_to` there |
+| ``no method named `machine` found`` | the trait is not in scope | `use state_graph_wiring::*;` |
+| ``expected `Computed<..>`, found a different `Computed<..>` `` | the field has a type of your own with that name | the `Computed` of this crate |
