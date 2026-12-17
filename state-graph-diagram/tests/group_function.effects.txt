@@ -1,0 +1,8 @@
+Idle + Pick -> Idle: (moved, no effects)
+Idle + Pick -> Busy: Told
+Busy + Pick -> Idle: Told
+Busy + Pick -> Busy: Told
+Idle + Ask -> Idle: (moved, no effects) no_effects("asking changes nothing that is reported")
+Idle + Ask -> unchanged: idle_1 + ask, idle_3 + ask
+Busy + Ask -> Busy: (moved, no effects) no_effects("asking changes nothing that is reported")
+Busy + Ask -> unchanged: busy_1 + ask, busy_3 + ask

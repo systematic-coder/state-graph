@@ -89,12 +89,11 @@ Closed + [LoadSent, Ready] => refused(closed);
 
 A group stands for one row per pair of names, so the first line above is the two
 rows `Idle + Pause` and `Done + Pause`. Every name is written out: there is no
-"all" and no "rest". A grouped row has no `by` function and exactly one result,
-either `refused(reason)` or one target. The one exception is the `same` group
-below. A `by` function or several results gives
-a build error that tells you to write those rows one by one. A target that holds
-data needs a function, so a group that names one gets the usual
-"row needs a function" error.
+"all" and no "rest". A grouped row without `by` has exactly one result, either
+`refused(reason)` or one unit target. Several results or a target that holds data
+need a function, and a group may name one (see "Group functions" below). A group
+that names a target with data and no function gets the usual "row needs a function"
+error.
 
 The groups are expanded before any check runs. A pair you leave out is still a
 `missing row` error, a pair written twice (inside a group, or also as its own
@@ -188,32 +187,177 @@ match gate.apply(&Input::Push(Push { force: 1 })) {
 assert!(matches!(gate.apply(&Input::Lock(Lock)), Applied::Moved { .. }));
 ```
 
-### Same-state group functions
+### Group functions
 
-When several states take one input, stay where they are and only change shared
-data, one function can serve them all:
+A group may name one function with `by f`. Use a group function when the answer does
+not depend on which state the machine is in, and a row of its own when it does.
 
 ```ignore
+[Choosing, Passphrase] + UseKey => Choosing | Passphrase | refused(not_offered) by use_key;
+[Showing, Hidden] + Refresh => same | unchanged by refresh;
 [Idle, Busy] + Queue => same | refused(queue_full) by queue_up;
-
-fn queue_up(i: &Queue, books: &mut Books) -> Result<(), QueueUpRefusal> { .. }
 ```
 
-- `same` is a target that names the state the machine is in. It is a move, so
-  reactions run, even though the state did not change. Use `unchanged` when
-  nothing should run. `A + Ping => same;` (no function) also stays and moves.
-- The function takes the input and the shared data, never the state, and answers
-  `Ok(())` to stay or one of its own refusals. Its refusal enum is named after the
-  function (`QueueUpRefusal`) and has one variant per `refused(..)` code of the
-  group. With no `refused(..)` in the row (`[A, B] + Note => same by bump;`) it is still
-  `Result<(), BumpRefusal>`, and the refusal type has no variants. A function taking the
-  state is one type error at its name.
-- A unit state is rebuilt; a state that carries data is cloned, so it must be
-  `Clone` (a build error from rustc at the group otherwise).
-- One input per group, and a function belongs to one group or row. The machine
-  must declare `shared`, since changing it is the function's only job. A group
-  that lists a state in `except` is the usual "a row leaves ..." error.
-  `same | unchanged` is not supported.
+- The function takes the input, then the shared data when the machine declares
+  any, then `&Given` when it declares any. It never sees the state, so a function
+  that takes the state is one type error at its name. A row that needs its state is
+  written on its own.
+- A group lists one or more targets, or `same`, and any `refused(..)` and
+  `unchanged` with them. `same` with another target is a build error: list the
+  states instead.
+- The types are named after the function: `UseKeyResult` has one variant per target,
+  plus `Same` and `Unchanged` when the group lists them, and `UseKeyRefusal` has
+  one variant per `refused(..)` code. When `same` is the only answer besides
+  refusals the function returns `Result<(), QueueUpRefusal>` and has no result
+  type.
+- `same` names the state the machine is in. It is a move, so reactions run, even
+  though the state did not change. A unit state is rebuilt; a state that carries
+  data is cloned, so it must be `Clone`. `unchanged` is not a move: nothing runs
+  and the function's changes to shared data are dropped. `A + Ping => same;` (no
+  function) also stays and moves. `A + Ping => same | unchanged by f;` works for a
+  single state with the same function form.
+- A target may be one of the group's own states. Whatever the function builds
+  replaces the state, so a target with data takes the data from the function.
+- Shared data is `&mut` as for a row function, or `&` when every target is listed
+  in `except`. A group that lists a state in `except` is the usual "a row leaves
+  ..." error. The machine must declare `shared` only when `same` is the only answer
+  besides refusals, since changing shared data is then the function's only job.
+- One input per group, and a function belongs to one group or row. Generated
+  names that clash with a state, an input or another generated name are a
+  "generated name clash" error at the function's name.
+- A group is still one row per pair for every check, `GRAPH`, the diagrams and the
+  effects file.
+
+A group with targets:
+
+```rust
+mod door {
+    use state_graph::machine;
+
+    machine! {
+        name: Door;
+        refusals: "app.door";
+        derive: Debug, Clone, PartialEq;
+
+        states { Shut, Ajar, Open }
+        inputs { Push, Slam }
+
+        start: Shut;
+        final: [];
+
+        transitions {
+            [Shut, Ajar] + Push => Ajar | Open | refused(locked) by push;
+            Open + Push => refused(already_open);
+            [Shut, Ajar, Open] + Slam => Shut;
+        }
+    }
+
+    fn push(_i: &Push) -> Result<PushResult, PushRefusal> {
+        Ok(PushResult::Open(Open))
+    }
+}
+
+use state_graph::{Machine, Step};
+let step = door::Door::transition(
+    &door::State::Shut(door::Shut),
+    &door::Input::Push(door::Push),
+);
+assert_eq!(step, Step::Moved(door::State::Open(door::Open)));
+```
+
+`same` or `unchanged`, chosen at run time:
+
+```rust
+mod page {
+    use state_graph::machine;
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Views {
+        pub stale: bool,
+    }
+
+    machine! {
+        name: Page;
+        refusals: "app.page";
+        derive: Debug, Clone, PartialEq;
+
+        states { Showing, Hidden }
+        inputs { Refresh, Toggle }
+        shared: Views;
+
+        start: Showing;
+        final: [];
+
+        transitions {
+            [Showing, Hidden] + Refresh => same | unchanged by refresh;
+            Showing + Toggle => Hidden;
+            Hidden + Toggle => Showing;
+        }
+    }
+
+    fn refresh(_i: &Refresh, views: &mut Views) -> Result<RefreshResult, RefreshRefusal> {
+        if views.stale {
+            views.stale = false;
+            Ok(RefreshResult::Same)
+        } else {
+            Ok(RefreshResult::Unchanged)
+        }
+    }
+}
+
+use state_graph::{Applied, Running};
+let mut run = Running::<page::Page>::new(
+    page::State::Hidden(page::Hidden),
+    page::Views { stale: true },
+);
+assert!(matches!(run.apply(&page::Input::Refresh(page::Refresh)), Applied::Moved { .. }));
+assert!(matches!(run.apply(&page::Input::Refresh(page::Refresh)), Applied::Unchanged));
+```
+
+`same` as the only answer besides refusals, to change shared data:
+
+```rust
+mod desk {
+    use state_graph::machine;
+
+    #[derive(Clone, Debug, PartialEq, Default)]
+    pub struct Books {
+        pub queued: u32,
+    }
+
+    machine! {
+        name: Desk;
+        refusals: "app.desk";
+        derive: Debug, Clone, PartialEq;
+
+        states { Idle, Busy }
+        inputs { Queue, Switch }
+        shared: Books;
+
+        start: Idle;
+        final: [];
+
+        transitions {
+            [Idle, Busy] + Queue => same | refused(queue_full) by queue_up;
+            Idle + Switch => Busy;
+            Busy + Switch => Idle;
+        }
+    }
+
+    fn queue_up(_i: &Queue, books: &mut Books) -> Result<(), QueueUpRefusal> {
+        books.queued += 1;
+        if books.queued > 2 {
+            return Err(QueueUpRefusal::QueueFull);
+        }
+        Ok(())
+    }
+}
+
+use state_graph::{Applied, Running};
+let mut run = Running::<desk::Desk>::new(desk::State::Busy(desk::Busy), desk::Books::default());
+assert!(matches!(run.apply(&desk::Input::Queue(desk::Queue)), Applied::Moved { .. }));
+assert_eq!(run.shared().queued, 1);
+```
 
 ### Shared data
 
@@ -271,8 +415,8 @@ Showing + Refresh => Showing | unchanged by update;
   then `by f`. The row's result type gets an `Unchanged` variant only when the
   row lists it (`ShowingRefresh::Unchanged`). A row with no target may do this too
   (`Gone + Refresh => refused(gone) | unchanged by late`).
-- Bare `unchanged` alone, or without `by f`, is a build error; `same | unchanged`
-  is not supported.
+- Bare `unchanged` alone, or without `by f`, is a build error. `same | unchanged by f`
+  is the form for a row that stays or changes nothing (see "Group functions").
 - Like a refusal, `unchanged` changes neither state nor shared data. A function
   that answers `Unchanged` after changing the shared data loses those changes, so
   decide first, then change.
@@ -290,7 +434,7 @@ Showing + Refresh => Showing | unchanged by update;
   `"app.toggle"`. It needs two or more dot-separated segments of
   `[a-z][a-z0-9_]*`. Each reason adds one more segment.
 - Do not name a state or input `State`, `Input`, `Effect`, `Change`, `Shared`,
-  `Given`, `Refusal`, `Step`, `Machine`, `Unchanged`, `same` or `unchanged`.
+  `Given`, `Refusal`, `Step`, `Machine`, `Unchanged`, `Same`, `same` or `unchanged`.
 - The `GRAPH` constant keeps field and function text as the raw tokens you wrote.
   `Vec<u8>` appears as `Vec < u8 >`, and `a::b` as `a :: b`.
 
@@ -448,7 +592,7 @@ the caller keeps, say.
   change), plus whatever `derive:` lists. A field whose type lacks `Clone` or
   `PartialEq` is a type error.
 - Row functions take `&Given` as their last parameter, after the shared data when
-  there is any: `fn(&State, &Input, &mut Shared, &Given)`. A `same` group function is
+  there is any: `fn(&State, &Input, &mut Shared, &Given)`. A group function is
   `fn(&Input, &mut Shared, &Given)`. Rows without a function do not see it. A wrong
   number of parameters is one type error at the function name.
 - Reactions read it as `change.given`. The snapshot rule: the caller builds one
@@ -580,7 +724,7 @@ not only an empty one).
 
 A reaction that looks only at the event and the old state must therefore check what
 changed: the state, the shared data, or both. Checking the state alone would miss a
-move that changes only shared data (a `same` group function). With shared data and no
+move that changes only shared data (a group function that answers `same`). With shared data and no
 `except` states, `new_shared` is a `&Shared`:
 
 ```ignore

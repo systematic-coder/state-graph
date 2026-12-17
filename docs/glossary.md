@@ -14,8 +14,8 @@ Words used in the code, the README and the diagrams.
   exactly one row, and every pair must have one.
 - **Grouped row**: one written line that stands for several rows, such as
   `[Idle, Done] + Pause => refused(not_uploading);`. It lists every state or
-  input by name and expands to one row per pair before any check runs. It has
-  no row function and one plain result.
+  input by name and expands to one row per pair before any check runs. Without
+  `by` it has one plain result; with `by` it has a group function.
 - **Target**: a state a row may move to, such as `Answered` in
   `Sending + Answer => Answered | refused(stale_answer)`. A row declares its
   targets; its row function must return one of them.
@@ -64,9 +64,12 @@ Words used in the code, the README and the diagrams.
   reaction produces an effect for it. Reactions still run; the mark is checked
   by the effects test.
 - **Same**: the target of a row that stays in the state it is in. It names the
-  state, so it is a move and reactions run. With `by f`, the function sees the
-  input and the shared data, never the state (`[Idle, Busy] + Queue => same |
-  refused(full) by queue_up`).
+  state, so it is a move and reactions run. `same | unchanged by f` lets a function
+  choose between staying and changing nothing.
+- **Group function**: the function a grouped row names with `by f` (also `same ... by f`
+  on one state). It sees the input, the shared data and the given facts, never the
+  state, and chooses between the group's targets, `same` and `unchanged`. Its types
+  are named after it: `UseKeyResult` and `UseKeyRefusal`.
 - **Shared data**: data declared once with `shared:` that lives beside the state.
   A row function changes a working copy that is kept only when the row moves.
   `except [..]` lists final states that have none. A row that can only enter such
