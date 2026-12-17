@@ -12,7 +12,9 @@ pub use state_graph_wiring_macros::Wiring;
 pub trait Wiring: Sized + 'static {
     /// What the struct holds. Written by the derive only; not part of the API.
     #[doc(hidden)]
-    fn __derive_only_plan() -> crate::__private::Plan;
+    fn __derive_only_plan() -> crate::__private::Plan<Self>
+    where
+        Self: Door;
 }
 
 /// "Started by an event from outside"; also the sender type of the door's outbox.
@@ -46,8 +48,9 @@ pub trait Wired<A: Door>: HoldsMachine {
         effect: <Self::Machine as Machine>::Effect,
     );
 
-    /// What to do when the machine ends. The program does not call this, because nothing
-    /// ends a machine. The id is a parameter because the outbox of an ending
-    /// machine names no machine, so it cannot know the type of the id.
+    /// What to do when the machine ends: it is already out of the app. Its messages are queued
+    /// and run in the same round, and count against the limits with this machine as the sender.
+    /// The id is a parameter because the outbox of an ending machine names no machine, so it
+    /// cannot know the type of the id.
     fn on_end(&self, _id: &Self::Id, _out: &mut Outbox<A, Nothing>) {}
 }

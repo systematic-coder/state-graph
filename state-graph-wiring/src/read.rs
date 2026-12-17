@@ -3,6 +3,7 @@
 use crate::private::Store;
 use crate::which::Who;
 use crate::{Every, HoldsMachine, Nothing, SameId, Unique};
+use alloc::collections::BTreeSet;
 
 /// What kind of reader a dependency is.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -12,10 +13,10 @@ pub enum Kind {
     Every,
 }
 
-/// One thing a reader reads: the full name of a machine type, and how.
+/// One thing a reader reads: the position of a machine type in the app, and how.
 #[derive(Clone, Copy)]
 pub struct Dep {
-    pub name: &'static str,
+    pub at: usize,
     pub kind: Kind,
 }
 
@@ -50,6 +51,22 @@ pub struct Ctx<'a, A> {
     pub(crate) app: &'a A,
 }
 
+/// Which machines have to be asked again because something they read was touched.
+pub struct Wake<I> {
+    /// Every machine of the type has to be asked.
+    pub(crate) all: bool,
+    pub(crate) ids: BTreeSet<I>,
+}
+
+impl<I: Ord> Wake<I> {
+    pub(crate) fn none() -> Self {
+        Self {
+            all: false,
+            ids: BTreeSet::new(),
+        }
+    }
+}
+
 /// Something a machine reads. `Me` is who owns the read.
 pub trait Read<A, Me: Who> {
     /// What it reads, as numbers for the build.
@@ -59,6 +76,14 @@ pub trait Read<A, Me: Who> {
         A: 'a;
     /// The item, or `None` when something it reads is missing.
     fn fetch<'a>(ctx: &Ctx<'a, A>, id: &Me::MyId, me: &Me) -> Option<Self::Item<'a>>;
+    /// Adds the machines that have to be asked again because of what the current sweep pass
+    /// saw touched.
+    fn wake(_ctx: &Ctx<'_, A>, _wake: &mut Wake<Me::MyId>) {}
+}
+
+/// Whether anything of type `T` was touched in the current sweep pass.
+fn touched<A: Store<T>, T: HoldsMachine>(ctx: &Ctx<'_, A>) -> bool {
+    !<A as Store<T>>::store(ctx.app).window().is_empty()
 }
 
 /// Which readers may stand in `Needs`.
@@ -104,7 +129,7 @@ where
 {
     const DEPS: Deps = [
         Some(Dep {
-            name: T::__DERIVE_ONLY_NAME,
+            at: <A as Store<T>>::AT,
             kind: Kind::SameId,
         }),
         None,
@@ -116,14 +141,19 @@ where
     where
         A: 'a;
     fn fetch<'a>(ctx: &Ctx<'a, A>, id: &Me::Id, _: &Me) -> Option<&'a T> {
-        ctx.app.store().get(SameIdType::from_mine(id))
+        <A as Store<T>>::store(ctx.app).live(SameIdType::from_mine(id))
+    }
+    fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::Id>) {
+        for (id, _) in <A as Store<T>>::store(ctx.app).window() {
+            wake.ids.insert(id.to_mine());
+        }
     }
 }
 
 impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
     const DEPS: Deps = [
         Some(Dep {
-            name: T::__DERIVE_ONLY_NAME,
+            at: <A as Store<T>>::AT,
             kind: Kind::Unique,
         }),
         None,
@@ -135,14 +165,17 @@ impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
     where
         A: 'a;
     fn fetch<'a>(ctx: &Ctx<'a, A>, _: &Me::MyId, _: &Me) -> Option<&'a T> {
-        ctx.app.store().iter().next().map(|(_, value)| value)
+        <A as Store<T>>::store(ctx.app).first_live()
+    }
+    fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::MyId>) {
+        wake.all |= touched::<A, T>(ctx);
     }
 }
 
 impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Every<T> {
     const DEPS: Deps = [
         Some(Dep {
-            name: T::__DERIVE_ONLY_NAME,
+            at: <A as Store<T>>::AT,
             kind: Kind::Every,
         }),
         None,
@@ -154,7 +187,10 @@ impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Every<T> {
     where
         A: 'a;
     fn fetch<'a>(ctx: &Ctx<'a, A>, _: &Me::MyId, _: &Me) -> Option<&'a crate::Machines<T>> {
-        Some(ctx.app.store())
+        Some(<A as Store<T>>::store(ctx.app))
+    }
+    fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::MyId>) {
+        wake.all |= touched::<A, T>(ctx);
     }
 }
 
@@ -165,6 +201,9 @@ macro_rules! tuples {
             type Item<'a> = ($($x::Item<'a>,)+) where A: 'a;
             fn fetch<'a>(ctx: &Ctx<'a, A>, id: &Me::MyId, me: &Me) -> Option<Self::Item<'a>> {
                 Some(($($x::fetch(ctx, id, me)?,)+))
+            }
+            fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::MyId>) {
+                $($x::wake(ctx, wake);)+
             }
         }
         impl<$($x: Needable),+> Needable for ($($x,)+) {}

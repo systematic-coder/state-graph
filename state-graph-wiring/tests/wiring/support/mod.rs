@@ -17,6 +17,9 @@ pub mod turn {
     pub struct EndedNote;
 
     #[derive(Clone, Debug, PartialEq)]
+    pub struct Noted;
+
+    #[derive(Clone, Debug, PartialEq)]
     pub struct Admit {
         pub id: CallId,
         pub title: String,
@@ -29,8 +32,8 @@ pub mod turn {
         derive: Debug, Clone, PartialEq;
 
         states { Open, Ending, Closed }
-        inputs { End, Close, Request { id: CallId, title: String, parent: Option<CallId> } }
-        reactions { turn_ended -> TurnEnded; ended_note -> EndedNote; admit -> Admit; }
+        inputs { End, Close, Note, Request { id: CallId, title: String, parent: Option<CallId> } }
+        reactions { turn_ended -> TurnEnded; ended_note -> EndedNote; admit -> Admit; noted -> Noted; }
 
         start: Open;
         final: [Closed];
@@ -39,10 +42,12 @@ pub mod turn {
             Open + End => Ending;
             Open + Close => refused(not_ending);
             Open + Request => Open;
+            Open + Note => Open;
+            Ending + Note => Ending;
             Ending + End => unchanged("already ending");
             Ending + Close => Closed;
             Ending + Request => refused(turn_ending);
-            Closed + [End, Close, Request] => refused(turn_closed);
+            Closed + [End, Close, Note, Request] => refused(turn_closed);
         }
     }
 
@@ -56,6 +61,13 @@ pub mod turn {
     fn ended_note(change: &Change<'_>) -> Vec<EndedNote> {
         match (change.old, change.new) {
             (State::Open(_), State::Ending(_)) => vec![EndedNote],
+            _ => vec![],
+        }
+    }
+
+    fn noted(change: &Change<'_>) -> Vec<Noted> {
+        match change.event {
+            Input::Note(_) => vec![Noted],
             _ => vec![],
         }
     }
@@ -281,6 +293,7 @@ impl Wired<App> for Ledger {
 #[machine(id = TurnId)]
 pub struct Turn {
     pub machine: Locked<turn::Turn>,
+    pub name: String,
 }
 
 impl Wired<App> for Turn {
@@ -297,6 +310,7 @@ impl Wired<App> for Turn {
                 out.emit(Output::Ended);
             }
             turn::Effect::EndedNote(_) => out.emit(Output::Note(7)),
+            turn::Effect::Noted(_) => out.emit(Output::Noted),
             turn::Effect::Admit(admit) => {
                 out.spawn::<Call>(
                     admit.id,
@@ -316,6 +330,10 @@ impl Wired<App> for Turn {
                 );
             }
         }
+    }
+
+    fn on_end(&self, id: &TurnId, out: &mut Outbox<App, Nothing>) {
+        out.emit(Output::Left("Turn", id.0));
     }
 }
 
@@ -339,7 +357,7 @@ impl Call {
 impl Wired<App> for Call {
     type Needs = Unique<Turn>;
     fn lives_while(&self, turn: &Turn) -> bool {
-        !matches!(turn.machine.get().state(), turn::State::Closed(_)) && self.is_open()
+        !matches!(turn.machine.get().state(), turn::State::Closed(_))
     }
 
     type StartedBy = Turn;
@@ -352,6 +370,10 @@ impl Wired<App> for Call {
                 |machine| Approval { machine },
             ),
         }
+    }
+
+    fn on_end(&self, id: &CallId, out: &mut Outbox<App, Nothing>) {
+        out.emit(Output::Left("Call", id.0));
     }
 }
 
@@ -378,6 +400,32 @@ impl Wired<App> for Approval {
             }
         }
     }
+
+    fn on_end(&self, id: &CallId, out: &mut Outbox<App, Nothing>) {
+        out.emit(Output::Left("Approval", id.0));
+        if matches!(self.machine.get().state(), approval::State::Asking(_)) {
+            // nobody answered: its call went away
+            out.emit(Output::Withdrawn(*id));
+            out.send_maybe::<Unique<Turn>>(turn::Input::Note(turn::Note), Gone::Ignore("no turn"));
+            // its own last word finds nobody: it is out of the app when this runs
+            out.send_to::<Approval>(
+                *id,
+                approval::Input::No(approval::No),
+                Gone::Ignore("the approval was already out of the app"),
+            );
+            // its call may have ended in the same sweep
+            out.send_to::<Call>(
+                *id,
+                call::Input::Finish(call::Finish),
+                Gone::Report(&Missing::Call),
+            );
+        }
+    }
+}
+
+thread_local! {
+    /// How many times a lease was asked whether it lives, in this test's thread.
+    pub static LEASE_ASKED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 #[derive(Clone, HoldsMachine)]
@@ -389,12 +437,17 @@ pub struct Lease {
 impl Wired<App> for Lease {
     type Needs = (SameId<Call>, Unique<Turn>);
     fn lives_while(&self, (call, turn): (&Call, &Turn)) -> bool {
+        LEASE_ASKED.with(|asked| asked.set(asked.get() + 1));
         call.is_open() && !matches!(turn.machine.get().state(), turn::State::Closed(_))
     }
 
     type StartedBy = Turn;
     fn on_effect(&self, _id: &CallId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
         match effect {}
+    }
+
+    fn on_end(&self, id: &CallId, out: &mut Outbox<App, Nothing>) {
+        out.emit(Output::Left("Lease", id.0));
     }
 }
 
@@ -423,6 +476,12 @@ impl Wired<App> for Job {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Output {
     Ended,
+    /// A turn was told a last word by something that ended.
+    Noted,
+    /// An approval was still asking when its call went away.
+    Withdrawn(CallId),
+    /// A machine of this type ended; written by every `on_end` of the test app.
+    Left(&'static str, u32),
     Note(u32),
     Start(JobId),
 }
@@ -456,6 +515,8 @@ pub enum Event {
     FinishOrReport(CallId),
     Grant(CallId),
     Ask(CallId),
+    CloseTurn(TurnId),
+    Rename(TurnId, String),
     Answer(CallId, bool),
     Cancel(CallId),
     CancelAllThenFinish(CallId),
@@ -505,6 +566,16 @@ impl Door for App {
                 call::Input::Finish(call::Finish),
                 Gone::Report(&Missing::Call),
             ),
+            Event::CloseTurn(id) => out.send_to::<Turn>(
+                id,
+                turn::Input::Close(turn::Close),
+                Gone::Ignore("no such turn"),
+            ),
+            Event::Rename(id, name) => {
+                out.edit::<Turn>(id, Gone::Ignore("no such turn"), move |turn| {
+                    turn.name = name
+                })
+            }
             Event::Ask(id) => out.send_to::<Call>(
                 id,
                 call::Input::NeedApproval(call::NeedApproval),
@@ -591,15 +662,20 @@ impl Door for App {
             }
             Event::Begin(id) => {
                 out.spawn::<Turn>(id, turn::State::Open(turn::Open), NoShared, |machine| {
-                    Turn { machine }
+                    Turn {
+                        machine,
+                        name: String::new(),
+                    }
                 })
             }
-            Event::BeginIn(id, state) => {
-                out.spawn::<Turn>(id, state, NoShared, |machine| Turn { machine })
-            }
+            Event::BeginIn(id, state) => out.spawn::<Turn>(id, state, NoShared, |machine| Turn {
+                machine,
+                name: String::new(),
+            }),
             Event::BeginSwapped(id) => {
                 out.spawn::<Turn>(id, turn::State::Open(turn::Open), NoShared, |_| Turn {
                     machine: Locked::at(turn::State::Closed(turn::Closed), NoShared),
+                    name: String::new(),
                 })
             }
             Event::OpenLedger(id, books) => {
@@ -614,6 +690,7 @@ impl Door for App {
                 id,
                 Turn {
                     machine: Locked::at(state, NoShared),
+                    name: String::new(),
                 },
             ),
         }

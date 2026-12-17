@@ -1,13 +1,17 @@
 use crate::limits::Caps;
 use crate::round::run;
+use crate::sweep::Plan;
 use crate::versions::Versions;
 use crate::{Door, Outbox, Outside, Report};
+use alloc::string::String;
+use alloc::sync::Arc;
 
 /// The running app: it owns the app struct, runs its rounds and gives read-only access.
 pub struct Program<A: Door> {
     app: A,
     versions: Versions,
     caps: Caps,
+    plan: Arc<Plan<A>>,
 }
 
 impl<A: Door + Default> Program<A> {
@@ -17,6 +21,7 @@ impl<A: Door + Default> Program<A> {
             app: A::default(),
             versions: Versions::default(),
             caps: Caps::default(),
+            plan: Arc::new(A::__derive_only_plan()),
         }
     }
 
@@ -27,6 +32,7 @@ impl<A: Door + Default> Program<A> {
         let mut program = Self::new();
         let mut report = Report::new();
         run(
+            &program.plan.clone(),
             &mut program.app,
             &mut program.versions,
             &mut report,
@@ -55,6 +61,7 @@ impl<A: Door> Program<A> {
         let mut events = events.into_iter();
         while let Some(event) = events.next() {
             run(
+                &self.plan.clone(),
                 &mut self.app,
                 &mut self.versions,
                 &mut report,
@@ -93,6 +100,14 @@ impl<A: Door> Program<A> {
     pub fn app(&self) -> &A {
         &self.app
     }
+
+    /// Checks the whole app from scratch, without the sweep's log or marks: every machine has
+    /// what it needs and says it lives, and no machine is marked to end. `Err` says which
+    /// machine breaks it. For tests; not part of the API.
+    #[doc(hidden)]
+    pub fn audit(&self) -> Result<(), String> {
+        self.plan.audit(&self.app)
+    }
 }
 
 impl<A: Door + Clone> Clone for Program<A> {
@@ -101,6 +116,7 @@ impl<A: Door + Clone> Clone for Program<A> {
             app: self.app.clone(),
             versions: self.versions.clone(),
             caps: self.caps,
+            plan: self.plan.clone(),
         }
     }
 }

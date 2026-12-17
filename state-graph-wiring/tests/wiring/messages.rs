@@ -314,7 +314,11 @@ fn restoring_a_machine_runs_no_effect() {
     let mut program = turn_with_calls(&[1]);
     let report = program.send(Event::End(TurnId(1)));
     assert_eq!(report.moved::<Call>(), [CallId(1)]);
-    assert_eq!(report.out, [Output::Ended, Output::Note(7)]);
+    // the call is cancelled, so the lease that needs it open ends after it
+    assert_eq!(
+        report.out,
+        [Output::Ended, Output::Note(7), Output::Left("Lease", 1)]
+    );
 }
 
 #[test]

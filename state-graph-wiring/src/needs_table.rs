@@ -1,5 +1,5 @@
 //! What the `Needs` of every machine type in the app say, worked out once at build time as
-//! numbers. Names are looked up once, here; from then on types are positions in a list.
+//! numbers. Types are positions in the app's list, so nothing here compares text.
 use crate::read::{Dep, Deps, Kind};
 use crate::which::Who;
 
@@ -9,67 +9,28 @@ pub struct Node {
     pub needs: Deps,
 }
 
-const fn same_text(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    if a.len() != b.len() {
-        return false;
-    }
+/// 1 when one of these reads says `kind` of the type at position `at`.
+const fn reads(deps: &Deps, at: usize, kind: Kind) -> u8 {
     let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-/// The position of the node with this name, or `N` when there is none.
-const fn position<const N: usize>(nodes: &[Node; N], name: &str) -> usize {
-    let mut i = 0;
-    while i < N {
-        if same_text(nodes[i].name, name) {
-            return i;
-        }
-        i += 1;
-    }
-    N
-}
-
-/// What the needs of one type (the row) say about another (the column).
-#[derive(Clone, Copy)]
-pub struct Pair {
-    /// 1 when `SameId` of the column type is in the row type's needs.
-    pub same_id: u8,
-    /// 1 when `Unique` of the column type is in the row type's needs.
-    pub unique: u8,
-}
-
-/// The square table of pairs: `table[me][t]`.
-pub const fn pairs<const N: usize>(nodes: &[Node; N]) -> [[Pair; N]; N] {
-    let mut table = [[Pair {
-        same_id: 0,
-        unique: 0,
-    }; N]; N];
-    let mut me = 0;
-    while me < N {
-        let mut i = 0;
-        while i < 4 {
-            if let Some(Dep { name, kind }) = nodes[me].needs[i] {
-                let t = position(nodes, name);
-                if t < N {
-                    match kind {
-                        Kind::SameId => table[me][t].same_id = 1,
-                        Kind::Unique => table[me][t].unique = 1,
-                        Kind::Every => {}
-                    }
-                }
+    while i < 4 {
+        if let Some(dep) = deps[i] {
+            if dep.at == at && dep.kind as u8 == kind as u8 {
+                return 1;
             }
-            i += 1;
         }
-        me += 1;
+        i += 1;
     }
-    table
+    0
+}
+
+/// 1 when `SameId` of the type at `at` is among these reads.
+pub const fn same_id_in(deps: &Deps, at: usize) -> u8 {
+    reads(deps, at, Kind::SameId)
+}
+
+/// 1 when `Unique` of the type at `at` is among these reads.
+pub const fn unique_in(deps: &Deps, at: usize) -> u8 {
+    reads(deps, at, Kind::Unique)
 }
 
 /// Which types are named by a `Unique` anywhere in the needs: a second machine of such a type
@@ -81,11 +42,11 @@ pub const fn only_one<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
         let mut i = 0;
         while i < 4 {
             if let Some(Dep {
-                name,
+                at,
                 kind: Kind::Unique,
             }) = nodes[me].needs[i]
             {
-                let t = position(nodes, name);
+                let t = at;
                 if t < N {
                     ones[t] = true;
                 }
@@ -111,8 +72,8 @@ pub const fn levels<const N: usize>(nodes: &[Node; N]) -> [u8; N] {
         while me < N {
             let mut i = 0;
             while i < 4 {
-                if let Some(Dep { name, .. }) = nodes[me].needs[i] {
-                    let t = position(nodes, name);
+                if let Some(Dep { at, .. }) = nodes[me].needs[i] {
+                    let t = at;
                     if t < N && level[me] < level[t] + 1 {
                         level[me] = level[t] + 1;
                         again = true;

@@ -273,8 +273,8 @@ collected, in the order it was pushed, after what is already waiting.
   are picked when the `send` is reached in the queue, not when it is written, so a
   machine whose start is already waiting gets the message too. The messages it turns into
   run before anything pushed after it. `Every` cannot be missing, so `send` takes no `Gone`.
-  `send::<T>` with a plain type does not compile: the build says to use `Every<..>` or
-  `send_to`.
+  `send::<T>` with a plain type does not compile: the build says to use `Every<..>`,
+  `SameId<..>`, `Unique<..>` or `send_to`.
 - `out.send_to::<T>(id, input, gone)` sends to the machine whose id you hold. If it is not
   there, `gone` says what happens: `Gone::Ignore("why")` is listed in `report.ignored::<T>()`
   with the reason; `Gone::Report(&code)` is listed in `report.gone::<T>()` with the code
@@ -300,12 +300,163 @@ collected, in the order it was pushed, after what is already waiting.
   (`report.moved::<T>()`) only if its state or its shared data differs afterwards.
 - The effects of one move are handled in the order the machine's reactions are declared,
   each with its own outbox.
-- `on_end` is never called: nothing ends a machine. It has a default that does nothing.
+- `on_end` runs once for each machine that ends (see "What keeps a machine alive"). It has a default that does nothing.
 - A machine's shared data must not hold a `Cell`, a `RefCell` or a lock. Those change
   without a step, so the change would not show in the report, and a cloned program would
   share it.
 - A machine whose `Given` is not `NoGiven` cannot be wired: a step needs the facts and
   nothing can supply them. The build says so with rustc's own text.
+
+## What keeps a machine alive
+
+A machine lives while what it needs is there and says so. Each `Wired` impl names its needs
+and answers one question:
+
+- `type Needs`: what the machine reads. `Nothing`; `SameId<T>`, the machine of type `T` with
+  the same id (both types must use the same id type); `Unique<T>`, the one machine of type
+  `T` (a second one is refused with `duplicate`, so the app has one at most); `Every<T>`,
+  all machines of type `T`; or two to four of these in a tuple.
+- `fn lives_while(&self, needs) -> bool`: given what it reads, does this machine go on? A
+  machine whose need is missing ends without being asked.
+
+After the queue is empty the program sweeps. A machine is asked again only when one of its
+needs changed, so ending one call among a thousand checks that call's machines and not the
+thousand (`report.life_checks` counts the questions). Machines that end are removed in
+order: the types that need the others go first, a type's higher id before its lower, and a
+type's `on_end` runs after its removal. `report.removed::<T>()` lists them.
+
+- `on_end(&self, id, out)` can send last messages. They are queued, run in the same round
+  and count against the limits like any message, with the ending machine as the sender.
+  `SameId` does not work there, because the machine is gone; use `Every`, `Unique` or
+  `send_to` with the id you hold.
+- Because the sweep waits for the queue, a message sent to a machine that was ended in the
+  same round still reaches it. An id can be used again once its machine is removed. The new
+  machine starts fresh, and a late message to that id reaches the new one: an id is not a
+  ticket.
+- `send` is for what a machine needs, since that cannot be missing. For anything else use
+  `send_maybe::<S>(input, gone)`, which says what happens when nothing is there. A `send`
+  that finds nothing (a machine started without its need, before the sweep ends it) is
+  listed in `report.broken::<T>()`, never silently dropped.
+- If the needs of the app's machine types go in a circle, the build fails: the order of the
+  sweep would have no start.
+
+Here an approval lives while its call is open, so finishing the call ends the approval
+without any message:
+
+```rust
+use state_graph::NoShared;
+use state_graph_wiring::*;
+
+mod call {
+    state_graph::machine! {
+        name: Call;
+        refusals: "app.call";
+        derive: Debug, Clone, PartialEq;
+        states { Open, Done }
+        inputs { Finish }
+        start: Open;
+        final: [Done];
+        transitions {
+            Open + Finish => Done;
+            Done + Finish => unchanged("already done");
+        }
+    }
+}
+
+mod approval {
+    state_graph::machine! {
+        name: Approval;
+        refusals: "app.approval";
+        derive: Debug, Clone, PartialEq;
+        states { Asking, Answered }
+        inputs { Answer }
+        start: Asking;
+        final: [Answered];
+        transitions {
+            Asking + Answer => Answered;
+            Answered + Answer => unchanged("already answered");
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct CallId(u32);
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = CallId)]
+struct Call {
+    machine: Locked<call::Call>,
+}
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = CallId)]
+struct Approval {
+    machine: Locked<approval::Approval>,
+}
+
+#[derive(Default, Clone, Wiring)]
+struct App {
+    calls: Machines<Call>,
+    approvals: Machines<Approval>,
+}
+
+impl Wired<App> for Call {
+    type Needs = Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        true
+    }
+
+    type StartedBy = Outside;
+    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+impl Wired<App> for Approval {
+    // the same id as the call it belongs to
+    type Needs = SameId<Call>;
+    fn lives_while(&self, call: &Call) -> bool {
+        matches!(call.machine().get().state(), call::State::Open(_))
+    }
+
+    type StartedBy = Outside;
+    fn on_effect(&self, _: &CallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+enum Event {
+    Start(CallId),
+    Finish(CallId),
+}
+
+impl Door for App {
+    type Event = Event;
+    type Out = ();
+    fn door(out: &mut Outbox<App, Outside>, event: Event) {
+        match event {
+            Event::Start(id) => {
+                out.spawn::<Call>(id, call::State::Open(call::Open), NoShared, |machine| Call { machine });
+                out.spawn::<Approval>(id, approval::State::Asking(approval::Asking), NoShared, |machine| Approval { machine });
+            }
+            Event::Finish(id) => out.send_to::<Call>(
+                id,
+                call::Input::Finish(call::Finish),
+                Gone::Ignore("the call was removed"),
+            ),
+        }
+    }
+}
+
+let mut program = Program::<App>::new();
+let _ = program.send(Event::Start(CallId(1)));
+assert_eq!(program.app().approvals.len(), 1);
+let report = program.send(Event::Finish(CallId(1)));
+// nothing was sent to the approval, and it is gone
+assert!(report.moved::<Approval>().is_empty());
+assert_eq!(report.removed::<Approval>(), [CallId(1)]);
+assert!(program.app().approvals.is_empty());
+```
 
 ## Rounds and reports
 
@@ -314,7 +465,7 @@ A round is one event run until nothing is left to do. `send(event)` runs one rou
 the first one caused. To put several things in one round, handle them in one door call.
 Each call returns one `Report` that holds the typed lists of what happened (`added::<T>()`,
 `restored::<T>()`, `refused::<T>()`, `moved::<T>()`, `edited::<T>()`, `ignored::<T>()`,
-`gone::<T>()`), the outputs in `out`, `steps`, the number of queue items that ran, and
+`gone::<T>()`, `removed::<T>()`, `broken::<T>()`), the outputs in `out`, `steps`, the number of queue items that ran, and
 `stopped`, `dropped` and `not_run` (see "When a round does not end"). A
 `Program` and a `Report` can move to another thread. A program can be cloned when the app
 can; stepping one copy leaves the other as it was.

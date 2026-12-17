@@ -21,6 +21,10 @@ pub struct Report<A: Door> {
     /// How many items were waiting in the queue and were thrown away at the stop. Items a limit
     /// refused to add are not in it: they were never queued.
     pub dropped: usize,
+    /// How many times a machine was asked whether it still lives (`lives_while`, or a need that
+    /// was missing) during the call, all sweeps together. It shows how much work a change cost:
+    /// a change asks only the machines that read what changed.
+    pub life_checks: usize,
     /// The events of a `send_all` that were not run because of a stop, in order. The event
     /// whose round stopped is not among them, and its work is partly done: it is the event
     /// just before the first one in `not_run`. Send these again after fixing the cause.
@@ -38,6 +42,7 @@ pub(crate) struct Lists<T: HoldsMachine> {
     pub(crate) moved: Vec<T::Id>,
     pub(crate) edited: Vec<T::Id>,
     pub(crate) broken: Vec<Option<T::Id>>,
+    pub(crate) removed: Vec<T::Id>,
 }
 
 /// A type's lists with the type erased, so one report can hold the lists of every type.
@@ -57,6 +62,7 @@ impl<T: HoldsMachine> Default for Lists<T> {
             moved: Vec::new(),
             edited: Vec::new(),
             broken: Vec::new(),
+            removed: Vec::new(),
         }
     }
 }
@@ -88,6 +94,9 @@ impl<T: HoldsMachine> fmt::Debug for Lists<T> {
         if !self.broken.is_empty() {
             map.entry(&format_args!("broken"), &self.broken);
         }
+        if !self.removed.is_empty() {
+            map.entry(&format_args!("removed"), &self.removed);
+        }
         map.finish()
     }
 }
@@ -106,6 +115,7 @@ impl<T: HoldsMachine> List for Lists<T> {
             && self.moved.is_empty()
             && self.edited.is_empty()
             && self.broken.is_empty()
+            && self.removed.is_empty()
     }
 }
 
@@ -116,6 +126,7 @@ impl<A: Door> Report<A> {
             steps: 0,
             stopped: None,
             dropped: 0,
+            life_checks: 0,
             not_run: Vec::new(),
             lists: Vec::new(),
         }
@@ -162,6 +173,12 @@ impl<A: Door> Report<A> {
     /// report. If every machine that could have sent it lives on, it is a bug here.
     pub fn broken<T: Wired<A>>(&self) -> &[Option<T::Id>] {
         self.lists::<T>().map_or(&[], |lists| &lists.broken)
+    }
+
+    /// The ids of machines of type `T` that ended in this call, in the order they were removed:
+    /// the machine was out of the app before its `on_end` ran.
+    pub fn removed<T: Wired<A>>(&self) -> &[T::Id] {
+        self.lists::<T>().map_or(&[], |lists| &lists.removed)
     }
 
     /// The ids of machines of type `T` that went in (started or restored), in order.

@@ -3,8 +3,12 @@ use crate::needs_table::{Facts, InNeeds, NotInNeeds, UniqueFact};
 use crate::private::{IdKind, Store};
 use crate::read::SameIdType;
 use crate::{Door, HoldsMachine, Nothing, Outside, Wired};
+use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::any::{Any, TypeId};
+use core::cmp::Ordering;
+use core::fmt;
 use core::marker::PhantomData;
 
 /// Who sends or reads: a machine type, with its own id, or `Outside` with none, or `Nothing`,
@@ -27,7 +31,71 @@ impl Who for Outside {
     const COUNTS: bool = false;
 }
 impl Who for Nothing {
-    type MyId = ();
+    type MyId = Ender;
+    fn name(id: &Ender) -> &'static str {
+        id.name
+    }
+}
+
+/// The machine that is ending, as the sender of the messages its `on_end` pushes: its type and
+/// its id, with the id's type erased.
+#[derive(Clone)]
+pub struct Ender {
+    ty: TypeId,
+    name: &'static str,
+    id: Arc<dyn Any + Send + Sync>,
+    order: fn(&dyn Any, &dyn Any) -> Ordering,
+    show: fn(&dyn Any, &mut fmt::Formatter<'_>) -> fmt::Result,
+}
+
+fn order<I: IdKind>(a: &dyn Any, b: &dyn Any) -> Ordering {
+    match (a.downcast_ref::<I>(), b.downcast_ref::<I>()) {
+        (Some(a), Some(b)) => a.cmp(b),
+        _ => Ordering::Equal,
+    }
+}
+
+fn show<I: IdKind>(id: &dyn Any, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match id.downcast_ref::<I>() {
+        Some(id) => fmt::Debug::fmt(id, f),
+        None => Ok(()),
+    }
+}
+
+impl Ender {
+    pub(crate) fn of<T: HoldsMachine>(id: T::Id) -> Self {
+        Self {
+            ty: TypeId::of::<T>(),
+            name: short_name::<T>(),
+            id: Arc::new(id),
+            order: order::<T::Id>,
+            show: show::<T::Id>,
+        }
+    }
+}
+
+impl PartialEq for Ender {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+impl Eq for Ender {}
+impl PartialOrd for Ender {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Ender {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.ty
+            .cmp(&other.ty)
+            .then_with(|| (self.order)(&*self.id, &*other.id))
+    }
+}
+impl fmt::Debug for Ender {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        (self.show)(&*self.id, f)
+    }
 }
 
 /// The door's outbox, the only one with `edit` and `restore`.

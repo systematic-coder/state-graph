@@ -166,6 +166,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 stores.push(quote! {
                     impl ::state_graph_wiring::__private::Store<#machine> for #app {
                         const ONLY_ONE: bool = <#app>::__DERIVE_ONLY_ONE[#index];
+                        const AT: usize = #index;
                         fn store(&self) -> &::state_graph_wiring::Machines<#machine> {
                             &self.#member
                         }
@@ -201,20 +202,21 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     }
 
     let count = machine_types.len();
+    let level_indexes: Vec<usize> = (0..count).collect();
     let mut facts = Vec::new();
-    for (me_index, me) in machine_types.iter().enumerate() {
+    for me in machine_types.iter() {
         for (t_index, t) in machine_types.iter().enumerate() {
             facts.push(quote! {
                 impl ::state_graph_wiring::__private::Facts<#app, #t> for #me {
                     type Me = #me;
                     type SameIdNeeded =
-                        ::state_graph_wiring::__private::Is<{ <#app>::__DERIVE_ONLY_PAIRS[#me_index][#t_index].same_id }>;
+                        ::state_graph_wiring::__private::Is<{ ::state_graph_wiring::__private::same_id_in(&<<#me as ::state_graph_wiring::Wired<#app>>::Needs as ::state_graph_wiring::__private::Read<#app, #me>>::DEPS, #t_index) }>;
                     fn id(id: &<#me as ::state_graph_wiring::HoldsMachine>::Id)
                         -> &<#me as ::state_graph_wiring::HoldsMachine>::Id { id }
                 }
                 impl ::state_graph_wiring::__private::UniqueFact<#app, #t> for #me {
                     type Needed =
-                        ::state_graph_wiring::__private::Is<{ <#app>::__DERIVE_ONLY_PAIRS[#me_index][#t_index].unique }>;
+                        ::state_graph_wiring::__private::Is<{ ::state_graph_wiring::__private::unique_in(&<<#me as ::state_graph_wiring::Wired<#app>>::Needs as ::state_graph_wiring::__private::Read<#app, #me>>::DEPS, #t_index) }>;
                 }
             });
         }
@@ -239,17 +241,22 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 }),*
             ];
             #[doc(hidden)]
-            const __DERIVE_ONLY_PAIRS: [[::state_graph_wiring::__private::Pair; #count]; #count] =
-                ::state_graph_wiring::__private::pairs(&Self::__DERIVE_ONLY_NODES);
+            const __DERIVE_ONLY_LEVELS: [u8; #count] =
+                ::state_graph_wiring::__private::levels(&Self::__DERIVE_ONLY_NODES);
             #[doc(hidden)]
             const __DERIVE_ONLY_ONE: [bool; #count] =
                 ::state_graph_wiring::__private::only_one(&Self::__DERIVE_ONLY_NODES);
         }
+        // evaluated by every build, so a circle of needs fails even under `cargo check`
+        const _: [u8; #count] = <#app>::__DERIVE_ONLY_LEVELS;
         #(#facts)*
         impl ::state_graph_wiring::Wiring for #app {
-            fn __derive_only_plan() -> ::state_graph_wiring::__private::Plan {
+            fn __derive_only_plan() -> ::state_graph_wiring::__private::Plan<Self>
+            where
+                Self: ::state_graph_wiring::Door,
+            {
                 ::state_graph_wiring::__private::Plan::new()
-                    #(.machine::<#machine_types>())*
+                    #(.machine::<#machine_types>(<#app>::__DERIVE_ONLY_LEVELS[#level_indexes]))*
             }
         }
         #(#stores)*

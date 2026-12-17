@@ -93,8 +93,18 @@ Words used in the code, the README and the diagrams.
 - **Machines**: the app struct's field type `Machines<T>`: every wired struct of
   type `T`, by id. Having the field is what makes `T` exist in the app.
 - **Wired**: the trait one machine struct implements to say what starts it
-  (`StartedBy`) and what it does on its effects (`on_effect`) and on ending
-  (`on_end`).
+  (`StartedBy`), what it needs (`Needs`) and whether it goes on (`lives_while`),
+  what it does on its effects (`on_effect`) and on ending (`on_end`).
+- **Needs**: the machines a machine reads to decide whether it lives: `Nothing`,
+  `SameId<T>`, `Unique<T>`, `Every<T>`, or two to four of them in a tuple. A machine
+  whose need is missing ends without being asked.
+- **SameId**: the machine of type `T` with the same id as this one.
+- **Unique**: the one machine of type `T`; the app refuses a second.
+- **Sweep**: the check after the queue is empty. It asks each machine whose need
+  changed whether it lives, marks the ones that do not, and removes them: the types
+  that need others first, a type's higher id before its lower.
+- **Broken send**: a `send` to a need that was not there, because the machine was
+  started without it. Listed in `report.broken::<T>()`.
 - **Door**: the trait of the app that turns each event from outside into starts,
   restores, messages and edits, and names what the app hands back (`Out`).
 - **Outside**: the marker for "started by an event from outside"; also the sender
@@ -105,7 +115,7 @@ Words used in the code, the README and the diagrams.
 - **Restore**: putting a saved machine back in any state, skipping the start rules
   and running no effect. Only the door's outbox can do it.
 - **Message**: one input for one machine, made from an effect (or from the door) with
-  `send` or `send_to`. It runs when the round reaches it in the queue.
+  `send`, `send_maybe` or `send_to`. It runs when the round reaches it in the queue.
 - **Every**: the word for "every machine of this type", as in `send::<Every<Call>>(input)`.
   The machines are picked when the `send` is reached in the queue, so a machine whose
   start is already waiting gets the message too.

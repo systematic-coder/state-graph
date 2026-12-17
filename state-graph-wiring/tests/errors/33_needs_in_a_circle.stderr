@@ -1,0 +1,23 @@
+error[E0080]: evaluation panicked: the needs of these machines go in a circle
+  --> tests/errors/33_needs_in_a_circle.rs:67:19
+   |
+67 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ evaluation of `App::__DERIVE_ONLY_LEVELS` failed inside this call
+   |
+note: inside `state_graph_wiring::__private::levels::<2>`
+  --> $RUST/core/src/panic.rs
+   |
+   = note: the failure occurred here
+   |
+  ::: src/needs_table.rs
+   |
+   |         assert!(fuel > 0, "the needs of these machines go in a circle");
+   |         --------------------------------------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+  --> tests/errors/33_needs_in_a_circle.rs:67:19
+   |
+67 | #[derive(Default, Wiring)]
+   |                   ^^^^^^
+   |
+   = note: this note originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)

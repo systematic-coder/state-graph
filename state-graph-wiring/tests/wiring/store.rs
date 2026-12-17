@@ -52,6 +52,7 @@ fn restored_builds_a_program_from_saved_machines() {
             TurnId(1),
             Turn {
                 machine: Locked::at(turn::State::Ending(turn::Ending), NoShared),
+                name: String::new(),
             },
         );
         out.restore::<Call>(
@@ -85,6 +86,7 @@ fn restoring_an_id_twice_is_refused() {
                 TurnId(1),
                 Turn {
                     machine: Locked::at(state, NoShared),
+                    name: String::new(),
                 },
             );
         }
@@ -174,6 +176,7 @@ fn a_program_can_be_cloned_and_the_clone_runs_alone() {
 fn holds_machine_gives_the_machine() {
     let turn = Turn {
         machine: Locked::at(turn::State::Open(turn::Open), NoShared),
+        name: String::new(),
     };
     assert_eq!(turn.machine().get().state(), &turn::State::Open(turn::Open));
 }

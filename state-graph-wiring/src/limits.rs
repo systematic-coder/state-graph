@@ -91,7 +91,7 @@ impl Limits {
                 target,
                 input,
                 self.caps.repeats,
-                short_name::<S>(),
+                S::name(sender),
                 sender
             ));
         }

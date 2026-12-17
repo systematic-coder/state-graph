@@ -1,6 +1,4 @@
 use crate::{HoldsMachine, Machines, Outside};
-use alloc::vec::Vec;
-use core::any::TypeId;
 use core::fmt::Debug;
 use state_graph::{Machine, NoGiven, Running};
 
@@ -43,6 +41,8 @@ where
 pub trait Store<T: HoldsMachine>: Sized {
     /// Whether some `Unique<T>` names this type, so that a second machine of it is refused.
     const ONLY_ONE: bool;
+    /// Where `T` stands in the app's list of machine types: the number the needs table uses.
+    const AT: usize;
     fn store(&self) -> &Machines<T>;
     fn store_mut(&mut self) -> &mut Machines<T>;
 }
@@ -58,31 +58,3 @@ impl<A: Store<T>, T: HoldsMachine> Starter<A> for T {}
 )]
 pub trait MayStart<Me> {}
 impl<T> MayStart<T> for T {}
-
-/// What the app struct holds, as the derive reads it.
-#[derive(Clone, Debug, Default)]
-pub struct Plan {
-    pub machines: Vec<MachineInfo>,
-}
-
-/// One `Machines<T>` field of the app.
-#[derive(Clone, Debug)]
-pub struct MachineInfo {
-    pub name: &'static str,
-    pub id: TypeId,
-}
-
-impl Plan {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    #[must_use]
-    pub fn machine<T: HoldsMachine>(mut self) -> Self {
-        self.machines.push(MachineInfo {
-            name: core::any::type_name::<T>(),
-            id: TypeId::of::<T>(),
-        });
-        self
-    }
-}

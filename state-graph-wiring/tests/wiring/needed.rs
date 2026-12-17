@@ -134,6 +134,7 @@ impl Code for NoChief {
 
 #[derive(Clone, Debug)]
 enum Event {
+    Batch(Vec<Event>),
     Hall(u32),
     Chief(u32),
     RestoreChief(u32),
@@ -154,6 +155,11 @@ impl Door for Needed {
     type Out = ();
     fn door(out: &mut Outbox<Needed, Outside>, event: Event) {
         match event {
+            Event::Batch(events) => {
+                for event in events {
+                    Needed::door(out, event);
+                }
+            }
             Event::Hall(id) => {
                 out.spawn::<Hall>(PlaceId(id), off(), NoShared, |machine| Hall { machine })
             }
@@ -249,11 +255,19 @@ fn send_maybe_follows_its_gone_when_it_is_not() {
 #[test]
 fn a_send_to_what_is_not_there_is_broken_not_ignored() {
     let mut program = Program::<Needed>::new();
-    // a room whose hall was never started, and a guest with no chief: each needs what is not there
-    let _ = program.send_all([Event::Room(9), Event::Guest(2)]);
-    let report = program.send_all([Event::FlipRoom(9), Event::FlipGuest(2)]);
+    // a room whose hall was never started, and a guest with no chief: each needs what is not
+    // there, and each is told something before the sweep at the end of the round ends it
+    let report = program.send(Event::Batch(vec![
+        Event::Room(9),
+        Event::Guest(2),
+        Event::FlipRoom(9),
+        Event::FlipGuest(2),
+    ]));
     assert_eq!(report.broken::<Hall>(), [Some(PlaceId(9))]);
     assert_eq!(report.broken::<Chief>(), [None]);
+    assert_eq!(report.removed::<Room>(), [PlaceId(9)]);
+    assert_eq!(report.removed::<Guest>(), [2]);
+    assert!(program.app().rooms.is_empty());
     assert!(report.ignored::<Hall>().is_empty());
     assert!(report.gone::<Chief>().is_empty());
 }

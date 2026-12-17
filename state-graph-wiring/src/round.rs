@@ -1,8 +1,9 @@
 use crate::limits::{Caps, Limits};
 use crate::outbox::Item;
+use crate::sweep::Plan;
 use crate::versions::Versions;
 use crate::which::Who;
-use crate::{Door, Outbox, Outside, Report};
+use crate::{Door, Nothing, Outbox, Outside, Report};
 use alloc::collections::VecDeque;
 use alloc::string::String;
 
@@ -41,10 +42,25 @@ impl<A: Door> Core<'_, A> {
         self.report.stopped = Some(why);
     }
 
-    /// What a stop leaves behind: everything still waiting in the queue is counted as dropped.
-    /// The queue itself goes away with the round.
+    /// What a stop leaves behind: everything still waiting in the queue is counted as dropped
+    /// and thrown away.
     fn end_after_stop(&mut self) {
         self.report.dropped += self.queue.len();
+        self.queue.clear();
+    }
+
+    /// Takes over what an ending machine's `on_end` pushed. Its messages count against the
+    /// limits like any other, with the ending machine as the sender, so machines that end and
+    /// start each other forever are stopped. After a stop they are thrown away and counted
+    /// as dropped; its outputs are kept.
+    pub(crate) fn take_ending(&mut self, outbox: Outbox<A, Nothing>) {
+        if self.report.stopped.is_some() {
+            let (items, out) = outbox.into_parts();
+            self.report.dropped += items.len();
+            self.report.out.extend(out);
+        } else {
+            self.take(outbox);
+        }
     }
 
     /// Puts the messages that a `send` turned into at the front, in the order given, so that
@@ -69,9 +85,13 @@ impl<A: Door> Core<'_, A> {
     }
 }
 
-/// One round: the door runs, then the queue runs until it is empty. The order is: door, queue to
-/// empty (ending early at a stop), report. Only this function decides order.
+/// One round: the door runs; then the queue runs to empty and the sweep ends the machines that
+/// no longer live, over and over until a sweep removes nothing and the queue is empty; then the
+/// report. After a stop the queue is thrown away and the sweep still runs until it removes
+/// nothing: it cannot go on for ever, because nothing new is started once the queue is gone.
+/// Only this function decides the order.
 pub(crate) fn run<A: Door>(
+    plan: &Plan<A>,
     app: &mut A,
     versions: &mut Versions,
     report: &mut Report<A>,
@@ -87,12 +107,25 @@ pub(crate) fn run<A: Door>(
         limits: Limits::new(caps),
     };
     core.take(outbox);
-    while let Some(item) = core.queue.pop_front() {
-        core.report.steps += 1;
-        item.run(app, &mut core);
+    loop {
+        while let Some(item) = core.queue.pop_front() {
+            core.report.steps += 1;
+            item.run(app, &mut core);
+            if core.report.stopped.is_some() {
+                break;
+            }
+        }
         if core.report.stopped.is_some() {
             core.end_after_stop();
+            // last messages are thrown away after a stop, so one sweep ends everything
+            plan.sweep(app, &mut core);
+            break;
+        }
+        // a sweep repeats until nothing more is marked; only last messages can need another
+        plan.sweep(app, &mut core);
+        if core.queue.is_empty() {
             break;
         }
     }
+    plan.clear_logs(app);
 }
