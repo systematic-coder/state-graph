@@ -37,9 +37,9 @@ pub use wired::{Nothing, Outside, Wired, Wiring};
 #[doc(hidden)]
 pub mod __private {
     pub use crate::needs_table::{
-        in_a_circle, levels, names_clash, only_one, reads_itself, same_id_grid, start_faults,
+        in_a_circle, levels, only_one, reads_itself, same_id_grid, start_faults,
         unique_and_parent_grid, Facts, InNeeds, Is, Node, NotInNeeds, OneIsKept, ParentIsNeeded,
-        UniqueFact,
+        UniqueParentFact,
     };
     pub use crate::private::{CanWire, IdKind, MayStart, Starter, Store};
     pub use crate::program::Moment;

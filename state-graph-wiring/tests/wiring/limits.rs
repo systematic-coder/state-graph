@@ -472,6 +472,7 @@ enum Event {
     PokeRing,
     GoA(AId),
     NoteAll,
+    RestoreNestWithEggs(u32),
 }
 
 impl Door for Limits {
@@ -519,6 +520,22 @@ impl Door for Limits {
             ),
             Event::GoA(id) => {
                 out.send_to::<Aa>(id, a_side::Input::Go(a_side::Go), Gone::Ignore("no a"))
+            }
+            Event::RestoreNestWithEggs(count) => {
+                out.restore::<Nest>(
+                    NestId(1),
+                    Nest {
+                        machine: Locked::at(nest::State::Open(nest::Open), NoShared),
+                    },
+                );
+                for id in 1..=count {
+                    out.restore::<Egg>(
+                        EggId(id),
+                        Egg {
+                            machine: Locked::at(egg::State::Whole(egg::Whole), NoShared),
+                        },
+                    );
+                }
             }
             Event::NoteAll => out.send::<Every<Sink>>(sink::Input::Note(sink::Note)),
             Event::PokeRing => out.send::<Every<Ring>>(ring::Input::Poke(ring::Poke)),
@@ -753,24 +770,14 @@ fn the_report_shows_a_stop() {
 fn a_restore_does_not_count_toward_the_spawn_limit() {
     let mut program = Program::<Limits>::new();
     program.cap_spawns(1);
-    let (restored, report) = Program::<Limits>::restored(|out| {
-        out.restore::<Nest>(
-            NestId(1),
-            Nest {
-                machine: Locked::at(nest::State::Open(nest::Open), NoShared),
-            },
-        );
-        for id in 1..=5 {
-            out.restore::<Egg>(
-                EggId(id),
-                Egg {
-                    machine: Locked::at(egg::State::Whole(egg::Whole), NoShared),
-                },
-            );
-        }
-    });
+    // five restores in a program that stops after one start
+    let report = program.send(Event::RestoreNestWithEggs(5));
     assert!(report.stopped.is_none());
-    assert_eq!(restored.app().eggs.len(), 5);
+    assert_eq!(report.restored::<Egg>().len(), 5);
+    assert_eq!(program.app().eggs.len(), 5);
+    // the same cap does stop starts
+    let report = program.send(Event::Batch(vec![Event::Hatch]));
+    assert!(report.stopped.is_some());
 }
 
 #[test]

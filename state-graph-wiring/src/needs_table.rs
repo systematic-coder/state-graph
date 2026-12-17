@@ -162,7 +162,8 @@ const fn needs_to_live(nodes_needs: &Deps, at: usize) -> bool {
 /// What is wrong with how each type is started, as a number the derive turns into a sentence:
 /// 0 nothing; 1 its parent is of its own type; 2 a machine starts it and it neither needs that
 /// machine nor says why not; 3 it says it may outlive a starter it needs; 4 it says it may
-/// outlive a starter and is started from outside; 5 its full name is another type's.
+/// outlive a starter and is started from outside; 5 its full name is another type's;
+/// 6 it names two parents of one type, though `HasParent` can answer with one only.
 pub const fn start_faults<const N: usize>(nodes: &[Node; N]) -> [u8; N] {
     let own_parent = reads_itself_as(nodes, true);
     let clash = names_clash(nodes);
@@ -173,6 +174,8 @@ pub const fn start_faults<const N: usize>(nodes: &[Node; N]) -> [u8; N] {
             1
         } else if clash[me] {
             5
+        } else if two_parents_of_one_type(&nodes[me].needs) {
+            6
         } else {
             match nodes[me].starter {
                 Some(starter) => {
@@ -199,8 +202,36 @@ pub const fn start_faults<const N: usize>(nodes: &[Node; N]) -> [u8; N] {
     out
 }
 
+/// Whether `Parent` of one type stands twice among these reads.
+const fn two_parents_of_one_type(deps: &Deps) -> bool {
+    let mut i = 0;
+    while i < 4 {
+        if let Some(Dep {
+            at,
+            kind: Kind::Parent,
+        }) = deps[i]
+        {
+            let mut j = i + 1;
+            while j < 4 {
+                if let Some(Dep {
+                    at: other,
+                    kind: Kind::Parent,
+                }) = deps[j]
+                {
+                    if other == at {
+                        return true;
+                    }
+                }
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 /// Which types share their full name with another type of the app.
-pub const fn names_clash<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
+const fn names_clash<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
     let mut out = [false; N];
     let mut a = 0;
     while a < N {
@@ -322,7 +353,7 @@ pub trait Facts<A, T>: Who {
 /// Whether `Unique<T>` and `Parent<T>` are in the needs: `Is<0>` neither, `Is<1>` `Unique`,
 /// `Is<2>` `Parent`, `Is<3>` both. The door and an ending machine have it too: for them neither
 /// is ever needed.
-pub trait UniqueFact<A, T>: Who {
+pub trait UniqueParentFact<A, T>: Who {
     type Needed;
 }
 

@@ -1,6 +1,6 @@
 use crate::deliver::message;
 use crate::limits::short_name;
-use crate::machines::add;
+use crate::machines::{add, Start};
 use crate::private::{MayStart, Store};
 use crate::round::Core;
 use crate::which::{AtTheDoor, CanBeGone, NeverMissing, Which, Who};
@@ -166,8 +166,11 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
 
     /// Starts a machine of type `T`. Allowed only where `Me` is what `T` is `StartedBy`. The
     /// state must be the machine's start state, and the id must be free: otherwise the start is
-    /// refused and the report says `wrong_start_state`, `duplicate`, `only_one` or `parent_missing`. `make` builds the struct
-    /// around the `Locked` it is given; the program keeps a `Locked` of its own making.
+    /// refused and the report says `wrong_start_state`, `duplicate`, `only_one`, `parent_missing` or
+    /// `not_its_starter` (the machine it needs of the starter's type, as `SameId` or `Parent`, is
+    /// not the one that sends this start; it does not apply with `MAY_OUTLIVE`). `make` builds
+    /// the struct around the `Locked` it is given; the program keeps a `Locked` of its own
+    /// making.
     pub fn spawn<T>(
         &mut self,
         id: T::Id,
@@ -179,6 +182,7 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         A: Store<T>,
         T::StartedBy: MayStart<Me>,
     {
+        let starter = Me::machine(&self.me);
         self.items.push(plain(
             || text::<T>("a start of"),
             move |app, core| {
@@ -198,7 +202,7 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
                 let mine = Locked::at(state, shared);
                 let mut value = make(mine.clone());
                 *value.__derive_only_locked_mut() = mine;
-                add(app, core, id, value, true);
+                add(app, core, id, value, Start::By(starter.as_ref()));
             },
         ));
     }
@@ -233,7 +237,7 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         self.items.push(plain(
             || text::<T>("a restore of"),
             move |app, core| {
-                if add(app, core, id.clone(), value, false) {
+                if add(app, core, id.clone(), value, Start::Restore) {
                     core.report.lists_mut::<T>().restored.push(id);
                 }
             },

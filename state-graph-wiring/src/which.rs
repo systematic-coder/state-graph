@@ -1,5 +1,5 @@
 use crate::limits::short_name;
-use crate::needs_table::{Facts, InNeeds, NotInNeeds, OneIsKept, ParentIsNeeded, UniqueFact};
+use crate::needs_table::{Facts, InNeeds, NotInNeeds, OneIsKept, ParentIsNeeded, UniqueParentFact};
 use crate::private::{IdKind, Store};
 use crate::read::SameIdType;
 use crate::{Door, HasParent, HoldsMachine, Nothing, Outside, Wired};
@@ -22,18 +22,29 @@ pub trait Who: 'static {
     fn name(_id: &Self::MyId) -> &'static str {
         short_name::<Self>()
     }
+    /// The sender as a machine of some type with an id, or `None` when it is no machine.
+    fn machine(id: &Self::MyId) -> Option<Ender>;
 }
 impl<T: HoldsMachine> Who for T {
     type MyId = T::Id;
+    fn machine(id: &T::Id) -> Option<Ender> {
+        Some(Ender::of::<T>(id.clone()))
+    }
 }
 impl Who for Outside {
     type MyId = ();
     const COUNTS: bool = false;
+    fn machine(_: &()) -> Option<Ender> {
+        None
+    }
 }
 impl Who for Nothing {
     type MyId = Ender;
     fn name(id: &Ender) -> &'static str {
         id.name
+    }
+    fn machine(id: &Ender) -> Option<Ender> {
+        Some(id.clone())
     }
 }
 
@@ -197,20 +208,21 @@ where
             .collect()
     }
 }
-impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> NeverMissing<A, Me> for Unique<T>
+impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueParentFact<A, T>> NeverMissing<A, Me> for Unique<T>
 where
     Me::Needed: InNeeds<Unique<T>, Me>,
     <A as Store<T>>::OnlyOne: OneIsKept<T>,
 {
 }
-impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> CanBeGone<A, Me> for Unique<T>
+impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueParentFact<A, T>> CanBeGone<A, Me> for Unique<T>
 where
     Me::Needed: NotInNeeds<Unique<T>, Me>,
     <A as Store<T>>::OnlyOne: OneIsKept<T>,
 {
 }
 
-impl<A: Door + Store<P>, P: Wired<A>, Me: Facts<A, P> + UniqueFact<A, P>> Which<A, Me> for Parent<P>
+impl<A: Door + Store<P>, P: Wired<A>, Me: Facts<A, P> + UniqueParentFact<A, P>> Which<A, Me>
+    for Parent<P>
 where
     A: Store<Me::Me>,
     Me::Me: HasParent<P>,
@@ -225,11 +237,11 @@ where
             .collect()
     }
 }
-impl<A: Door + Store<P>, P: Wired<A>, Me: Facts<A, P> + UniqueFact<A, P>> CanBeGone<A, Me>
+impl<A: Door + Store<P>, P: Wired<A>, Me: Facts<A, P> + UniqueParentFact<A, P>> CanBeGone<A, Me>
     for Parent<P>
 where
     A: Store<Me::Me>,
     Me::Me: HasParent<P>,
-    <Me as UniqueFact<A, P>>::Needed: ParentIsNeeded<P, Me>,
+    <Me as UniqueParentFact<A, P>>::Needed: ParentIsNeeded<P, Me>,
 {
 }

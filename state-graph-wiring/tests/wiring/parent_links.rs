@@ -5,7 +5,7 @@
 use state_graph::NoShared;
 use state_graph_wiring::__private::Moment;
 use state_graph_wiring::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod gate {
@@ -93,7 +93,14 @@ struct Room {
 #[machine(id = ShelfId)]
 struct Shelf {
     machine: Locked<gate::Gate>,
-    room: RoomId,
+    room: Option<RoomId>,
+}
+
+/// Needs the room with its own id.
+#[derive(Clone, HoldsMachine)]
+#[machine(id = RoomId)]
+struct Nook {
+    machine: Locked<gate::Gate>,
 }
 
 #[derive(Clone, HoldsMachine)]
@@ -107,6 +114,7 @@ struct Gift {
 #[derive(Default, Clone, Wiring)]
 struct App {
     gifts: Machines<Gift>,
+    nooks: Machines<Nook>,
     shelves: Machines<Shelf>,
     rooms: Machines<Room>,
     halls: Machines<Hall>,
@@ -114,17 +122,30 @@ struct App {
 
 impl HasParent<Hall> for Room {
     fn parent_id(&self) -> Option<HallId> {
+        ASKS.with(|asks| asks.set(asks.get() + 1));
         self.hall
     }
 }
 
 impl HasParent<Room> for Shelf {
     fn parent_id(&self) -> Option<RoomId> {
-        Some(self.room)
+        self.room
     }
 }
 
+/// What the next stacked room gets wrong when it starts its shelf and nook: 0 nothing, 1 names
+/// the next room, 2 names no parent.
+#[derive(Clone, Copy, PartialEq)]
+enum Mistake {
+    None,
+    NextRoom,
+    NoParent,
+}
+
 thread_local! {
+    /// How often `parent_id` of a room was asked.
+    static ASKS: Cell<u32> = const { Cell::new(0) };
+    static MISTAKE: Cell<Mistake> = const { Cell::new(Mistake::None) };
     /// For each time a room was asked: its id, and whether it had a hall to look at.
     static ASKED: RefCell<Vec<(u32, bool)>> = const { RefCell::new(Vec::new()) };
 }
@@ -161,13 +182,28 @@ impl Wired<App> for Room {
                 Gone::Ignore("no hall"),
             ),
             room::Effect::Stacked(_) => {
-                let room = *id;
+                let mistake = MISTAKE.with(Cell::get);
+                let other = RoomId(id.0 + 1);
+                let (room, nook) = match mistake {
+                    Mistake::None => (Some(*id), *id),
+                    Mistake::NextRoom => (Some(other), other),
+                    Mistake::NoParent => (None, *id),
+                };
                 out.spawn::<Shelf>(
-                    ShelfId(room.0),
+                    ShelfId(id.0),
                     gate::State::Open(gate::Open),
                     NoShared,
                     move |machine| Shelf { machine, room },
-                )
+                );
+                out.spawn::<Nook>(nook, gate::State::Open(gate::Open), NoShared, |machine| {
+                    Nook { machine }
+                });
+                out.spawn::<Gift>(
+                    GiftId(id.0),
+                    gate::State::Open(gate::Open),
+                    NoShared,
+                    |machine| Gift { machine },
+                );
             }
         }
     }
@@ -187,6 +223,17 @@ impl Wired<App> for Shelf {
     }
     fn on_end(&self, id: &ShelfId, out: &mut Outbox<App, Nothing>) {
         out.emit(Output::Left("Shelf", id.0));
+    }
+}
+
+impl Wired<App> for Nook {
+    type Needs = SameId<Room>;
+    fn lives_while(&self, _: &Room) -> bool {
+        true
+    }
+    type StartedBy = Room;
+    fn on_effect(&self, _: &RoomId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
     }
 }
 
@@ -290,6 +337,24 @@ fn halls_and_rooms() -> Program<App> {
         Event::Room(RoomId(4), None),
     ]));
     program
+}
+
+#[test]
+fn parent_id_is_asked_once_for_a_start_and_once_for_a_restore() {
+    let mut program = Program::<App>::new();
+    let _ = program.send(Event::Hall(HallId(1)));
+    ASKS.with(|asks| asks.set(0));
+    let report = program.send(Event::Room(RoomId(1), Some(HallId(1))));
+    assert_eq!(report.added::<Room>(), [RoomId(1)]);
+    assert_eq!(ASKS.with(Cell::get), 1);
+    // a refused start is asked once too, and nothing later asks again
+    ASKS.with(|asks| asks.set(0));
+    let _ = program.send(Event::Room(RoomId(2), Some(HallId(9))));
+    let _ = program.send(Event::CloseHall(HallId(1)));
+    assert_eq!(ASKS.with(Cell::get), 1);
+    ASKS.with(|asks| asks.set(0));
+    let _ = program.send(Event::RestoreRoom(RoomId(3), None));
+    assert_eq!(ASKS.with(Cell::get), 1);
 }
 
 #[test]
@@ -432,10 +497,11 @@ fn an_edit_cannot_move_a_child_to_another_parent() {
         Event::MoveRoom(RoomId(4), Some(HallId(1))),
     ]));
     assert_eq!(report.edited::<Room>(), [RoomId(1), RoomId(4)]);
-    let report = program.send(Event::CloseHall(HallId(2)));
-    assert_eq!(report.removed::<Room>(), [RoomId(3)]);
+    // hall 1 goes first, while the hall that room 1 names now is still there
     let report = program.send(Event::CloseHall(HallId(1)));
     assert_eq!(report.removed::<Room>(), [RoomId(2), RoomId(1)]);
+    let report = program.send(Event::CloseHall(HallId(2)));
+    assert_eq!(report.removed::<Room>(), [RoomId(3)]);
     assert!(program.app().rooms.contains(&RoomId(4)));
 }
 
@@ -504,15 +570,64 @@ fn ending_one_parent_asks_only_its_own_children() {
 }
 
 #[test]
-fn a_machine_that_may_outlive_its_starter_needs_nothing() {
+fn a_machine_that_may_outlive_its_starter_stays_when_it_goes() {
     let mut program = halls_and_rooms();
-    let _ = program.send(Event::Hall(HallId(3)));
-    // a gift is started by a room's effect in a bigger domain; here it is only built and restored
-    let _ = Gift {
-        machine: Locked::at(gate::State::Open(gate::Open), NoShared),
-    };
-    assert!(<Gift as Wired<App>>::MAY_OUTLIVE.is_some());
-    assert!(<Room as Wired<App>>::MAY_OUTLIVE.is_none());
+    let report = program.send(Event::Stack(RoomId(1)));
+    assert_eq!(report.added::<Gift>(), [GiftId(1)]);
+    let report = program.send(Event::CloseHall(HallId(1)));
+    assert_eq!(report.removed::<Room>(), [RoomId(2), RoomId(1)]);
+    assert!(program.app().gifts.contains(&GiftId(1)));
+    assert!(program.app().nooks.is_empty());
+    assert!(program.audit().is_ok());
+}
+
+#[test]
+fn a_start_with_the_right_parent_and_the_right_id_goes_in() {
+    let mut program = halls_and_rooms();
+    let report = program.send(Event::Stack(RoomId(1)));
+    assert_eq!(report.added::<Shelf>(), [ShelfId(1)]);
+    assert_eq!(report.added::<Nook>(), [RoomId(1)]);
+    assert!(report.refused::<Shelf>().is_empty());
+}
+
+#[test]
+fn a_start_that_names_another_parent_than_its_starter_is_refused() {
+    let mut program = halls_and_rooms();
+    MISTAKE.with(|mistake| mistake.set(Mistake::NextRoom));
+    let report = program.send(Event::Stack(RoomId(1)));
+    assert_eq!(report.refused::<Shelf>(), [(ShelfId(1), "not_its_starter")]);
+    assert!(program.app().shelves.is_empty());
+    MISTAKE.with(|mistake| mistake.set(Mistake::None));
+}
+
+#[test]
+fn a_start_that_names_no_parent_is_refused() {
+    let mut program = halls_and_rooms();
+    MISTAKE.with(|mistake| mistake.set(Mistake::NoParent));
+    let report = program.send(Event::Stack(RoomId(1)));
+    assert_eq!(report.refused::<Shelf>(), [(ShelfId(1), "not_its_starter")]);
+    MISTAKE.with(|mistake| mistake.set(Mistake::None));
+}
+
+#[test]
+fn a_start_with_another_id_than_its_starter_is_refused_for_same_id() {
+    let mut program = halls_and_rooms();
+    MISTAKE.with(|mistake| mistake.set(Mistake::NextRoom));
+    let report = program.send(Event::Stack(RoomId(1)));
+    assert_eq!(report.refused::<Nook>(), [(RoomId(2), "not_its_starter")]);
+    assert!(program.app().nooks.is_empty());
+    // a machine that may outlive its starter is not asked
+    assert_eq!(report.added::<Gift>(), [GiftId(1)]);
+    MISTAKE.with(|mistake| mistake.set(Mistake::None));
+}
+
+#[test]
+fn a_restore_is_not_asked_who_started_it() {
+    let (program, report) = Program::<App>::restored(|out| {
+        App::door(out, Event::RestoreRoom(RoomId(1), None));
+    });
+    assert!(report.refused::<Room>().is_empty());
+    assert!(program.app().rooms.contains(&RoomId(1)));
 }
 
 // Random events over halls, rooms and shelves, restores included. The model here knows only the
@@ -729,22 +844,4 @@ fn random_events_with_parents_leave_exactly_the_machines_the_rules_say() {
         })
         .collect();
     assert!(failing.is_empty(), "failing seeds:\n{}", failing.join("\n"));
-}
-
-#[test]
-fn two_types_with_one_full_name_are_found() {
-    use state_graph_wiring::__private::{names_clash, Node};
-    let node = |name| Node {
-        name,
-        needs: [None; 4],
-        starter: None,
-        outlives: false,
-    };
-    let nodes = [
-        node("shop::Room"),
-        node("shop::Roof"),
-        node("shop::Room"),
-        node("shop::Ro"),
-    ];
-    assert_eq!(names_clash(&nodes), [true, false, true, false]);
 }

@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: `Room` has `Parent` of the same type twice in its `Needs`: a machine has at most one parent of each type, so take one out
+  --> tests/errors/55_two_parents_of_one_type.rs:67:19
+   |
+67 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ evaluation of `_` failed here

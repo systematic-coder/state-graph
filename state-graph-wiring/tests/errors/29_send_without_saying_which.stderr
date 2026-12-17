@@ -25,7 +25,8 @@ help: the following other types implement trait `state_graph_wiring::__private::
    | |     <A as Store<T>>::OnlyOne: OneIsKept<T>,
    | |___________________________________________^ `Unique<T>`
 ...
-   | / impl<A: Door + Store<P>, P: Wired<A>, Me: Facts<A, P> + UniqueFact<A, P>> Which<A, Me> for Parent<P>
+   | / impl<A: Door + Store<P>, P: Wired<A>, Me: Facts<A, P> + UniqueParentFact<A, P>> Which<A, Me>
+   | |     for Parent<P>
    | | where
    | |     A: Store<Me::Me>,
    | |     Me::Me: HasParent<P>,
@@ -56,7 +57,7 @@ help: the following other types implement trait `state_graph_wiring::__private::
    | |     Me::SameIdNeeded: InNeeds<SameId<T>, Me>,
    | |_____________________________________________^ `SameId<T>`
 ...
-   | / impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> NeverMissing<A, Me> for Unique<T>
+   | / impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueParentFact<A, T>> NeverMissing<A, Me> for Unique<T>
    | | where
    | |     Me::Needed: InNeeds<Unique<T>, Me>,
    | |     <A as Store<T>>::OnlyOne: OneIsKept<T>,

@@ -181,6 +181,7 @@ impl<T: HoldsMachine> Machines<T> {
         let linked: usize = self.entries.values().map(|entry| entry.parents.len()).sum();
         let indexed: usize = self.children.values().map(BTreeSet::len).sum();
         linked == indexed
+            && self.children.values().all(|ids| !ids.is_empty())
             && self.entries.iter().all(|(id, entry)| {
                 entry.parents.iter().all(|parent| {
                     self.children
@@ -265,6 +266,14 @@ impl<T: HoldsMachine> Machines<T> {
     }
 }
 
+/// How a machine comes in.
+pub(crate) enum Start<'a> {
+    /// A start, by the machine that sends it, or by none when an event from outside does.
+    By(Option<&'a Ender>),
+    /// A restore: nothing is asked of who sent it or whether its parent is there.
+    Restore,
+}
+
 /// The one way a machine gets into the store, for `spawn` and for `restore`. A taken id is
 /// refused and reported, and the machine already there is left alone. A start whose named
 /// parent is not there is refused as `parent_missing`; a restore does not look, because the
@@ -275,7 +284,7 @@ pub(crate) fn add<A, T>(
     core: &mut Core<'_, A>,
     id: T::Id,
     value: T,
-    is_start: bool,
+    start: Start<'_>,
 ) -> bool
 where
     A: Door + Store<T>,
@@ -290,15 +299,28 @@ where
         core.report.lists_mut::<T>().refused.push((id, "only_one"));
         return false;
     }
-    if is_start && <T::Needs as Read<A, T>>::missing_parent(app, &value) {
-        core.report
-            .lists_mut::<T>()
-            .refused
-            .push((id, "parent_missing"));
-        return false;
-    }
     let mut parents = Vec::new();
     <T::Needs as Read<A, T>>::links(&value, &mut parents);
+    if let Start::By(starter) = start {
+        if T::MAY_OUTLIVE.is_none()
+            && starter.is_some_and(|starter| {
+                <T::Needs as Read<A, T>>::is_its_starter(&id, &parents, starter) == Some(false)
+            })
+        {
+            core.report
+                .lists_mut::<T>()
+                .refused
+                .push((id, "not_its_starter"));
+            return false;
+        }
+        if <T::Needs as Read<A, T>>::missing_parent(app, &parents) {
+            core.report
+                .lists_mut::<T>()
+                .refused
+                .push((id, "parent_missing"));
+            return false;
+        }
+    }
     app.store_mut()
         .insert(core.versions, id.clone(), value, parents);
     core.report.lists_mut::<T>().added.push(id);

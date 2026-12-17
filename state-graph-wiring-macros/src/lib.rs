@@ -228,7 +228,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|name| {
             format!(
-                "`{name}` is started by a machine, and does not need it: put `SameId`, `Unique` or `Parent` of that machine in its `Needs`, so it ends with it, or set `MAY_OUTLIVE = Some(\"why\")` to say why it may live on"
+                "`{name}` is started by a machine, and does not need it: put `SameId`, `Unique` or `Parent` of the machine in its `StartedBy` into its `Needs` (`Every` does not count), so it ends with it, or set `MAY_OUTLIVE = Some(\"why\")` to say why it may live on"
             )
         })
         .collect();
@@ -256,6 +256,14 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             )
         })
         .collect();
+    let two_parents_sentences: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` has `Parent` of the same type twice in its `Needs`: a machine has at most one parent of each type, so take one out"
+            )
+        })
+        .collect();
     let circle_sentences: Vec<String> = names
         .iter()
         .map(|name| {
@@ -275,17 +283,17 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     fn id(id: &<#me as ::state_graph_wiring::HoldsMachine>::Id)
                         -> &<#me as ::state_graph_wiring::HoldsMachine>::Id { id }
                 }
-                impl ::state_graph_wiring::__private::UniqueFact<#app, #t> for #me {
+                impl ::state_graph_wiring::__private::UniqueParentFact<#app, #t> for #me {
                     type Needed =
                         ::state_graph_wiring::__private::Is<{ <#app>::__DERIVE_ONLY_OTHER_GRID[#me_index][#t_index] }>;
                 }
             });
         }
         facts.push(quote! {
-            impl ::state_graph_wiring::__private::UniqueFact<#app, #me> for ::state_graph_wiring::Outside {
+            impl ::state_graph_wiring::__private::UniqueParentFact<#app, #me> for ::state_graph_wiring::Outside {
                 type Needed = ::state_graph_wiring::__private::Is<0>;
             }
-            impl ::state_graph_wiring::__private::UniqueFact<#app, #me> for ::state_graph_wiring::Nothing {
+            impl ::state_graph_wiring::__private::UniqueParentFact<#app, #me> for ::state_graph_wiring::Nothing {
                 type Needed = ::state_graph_wiring::__private::Is<0>;
             }
         });
@@ -339,6 +347,7 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 2 => panic!(#starter_sentences),
                 3 => panic!(#pointless_sentences),
                 4 => panic!(#outside_sentences),
+                6 => panic!(#two_parents_sentences),
                 _ => panic!(#clash_sentences),
             };
             const _: () = assert!(

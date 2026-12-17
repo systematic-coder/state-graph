@@ -102,13 +102,19 @@ pub trait Read<A, Me: Who> {
     /// Adds the machines that have to be asked again because of what was touched since the
     /// reader last looked.
     fn wake(_ctx: &Ctx<'_, A>, _wake: &mut Wake<Me::MyId>) {}
-    /// Adds the parents this machine names. The program reads them once, when it adds the
-    /// machine.
+    /// Adds the parents this machine names. The program asks once, when it adds the machine,
+    /// and keeps and checks what it got.
     fn links(_me: &Me, _out: &mut Vec<Ender>) {}
-    /// Whether the machine names a parent that is not in the app. Asked when a machine is
-    /// started.
-    fn missing_parent(_app: &A, _me: &Me) -> bool {
+    /// Whether one of these parents is not in the app. Asked when a machine is started.
+    fn missing_parent(_app: &A, _parents: &[Ender]) -> bool {
         false
+    }
+    /// Whether what the machine needs is the machine that started it: `Some(true)` when a need
+    /// is the starter, `Some(false)` when a need is of the starter's type and is another
+    /// machine, `None` when no need is of the starter's type. `Unique` is the one machine there
+    /// is, so it is the starter whenever the types agree.
+    fn is_its_starter(_id: &Me::MyId, _parents: &[Ender], _starter: &Ender) -> Option<bool> {
+        None
     }
 }
 
@@ -181,6 +187,10 @@ where
             wake.ids.insert(id.to_mine());
         }
     }
+    fn is_its_starter(id: &Me::Id, _: &[Ender], starter: &Ender) -> Option<bool> {
+        let starter = starter.id_of::<T>()?;
+        Some(starter.to_mine() == *id)
+    }
 }
 
 impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
@@ -205,6 +215,9 @@ impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
     }
     fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::MyId>) {
         wake.all |= touched::<A, T>(ctx);
+    }
+    fn is_its_starter(_: &Me::MyId, _: &[Ender], starter: &Ender) -> Option<bool> {
+        starter.id_of::<T>().map(|_| true)
     }
 }
 
@@ -266,9 +279,19 @@ impl<A: Store<P> + Store<Me>, P: HoldsMachine, Me: HasParent<P>> Read<A, Me> for
             out.push(Ender::of::<P>(parent));
         }
     }
-    fn missing_parent(app: &A, me: &Me) -> bool {
-        me.parent_id()
-            .is_some_and(|parent| <A as Store<P>>::store(app).get(&parent).is_none())
+    fn missing_parent(app: &A, parents: &[Ender]) -> bool {
+        parents
+            .iter()
+            .find_map(|parent| parent.id_of::<P>())
+            .is_some_and(|parent| <A as Store<P>>::store(app).get(parent).is_none())
+    }
+    fn is_its_starter(_: &Me::Id, parents: &[Ender], starter: &Ender) -> Option<bool> {
+        let starter = starter.id_of::<P>()?;
+        Some(
+            parents
+                .iter()
+                .any(|parent| parent.id_of::<P>() == Some(starter)),
+        )
     }
 }
 
@@ -286,8 +309,17 @@ macro_rules! tuples {
             fn links(me: &Me, out: &mut Vec<Ender>) {
                 $($x::links(me, out);)+
             }
-            fn missing_parent(app: &A, me: &Me) -> bool {
-                false $(|| $x::missing_parent(app, me))+
+            fn missing_parent(app: &A, parents: &[Ender]) -> bool {
+                false $(|| $x::missing_parent(app, parents))+
+            }
+            fn is_its_starter(id: &Me::MyId, parents: &[Ender], starter: &Ender) -> Option<bool> {
+                [$($x::is_its_starter(id, parents, starter)),+]
+                    .into_iter()
+                    .fold(None, |all, one| match (all, one) {
+                        (Some(a), Some(b)) => Some(a || b),
+                        (a, None) => a,
+                        (None, b) => b,
+                    })
             }
         }
         impl<$($x: Needable),+> Needable for ($($x,)+) {}
