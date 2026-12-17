@@ -1231,11 +1231,11 @@ mod tests {
         );
         fails_with(
             &rows("A + X => B; B + X => refused(r) | unchanged(\"quiet\");"),
-            "a row that says `unchanged(\"why\")` has no target and no function",
+            "`unchanged(\"why\")` is a whole row, with no other answer and no function",
         );
         fails_with(
             &rows("A + X => unchanged(\"quiet\") by f; B + X => refused(r);"),
-            "a row that says `unchanged(\"why\")` has no target and no function",
+            "`unchanged(\"why\")` is a whole row, with no other answer and no function",
         );
     }
 
