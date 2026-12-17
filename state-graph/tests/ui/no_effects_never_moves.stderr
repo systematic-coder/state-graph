@@ -1,0 +1,5 @@
+error: row `Open + Refresh` never moves (it is refused or unchanged), so it cannot cause effects: delete `no_effects`
+  --> tests/ui/no_effects_never_moves.rs:19:9
+   |
+19 |         Open + Refresh => refused(gone) | unchanged by late no_effects("never");
+   |         ^^^^

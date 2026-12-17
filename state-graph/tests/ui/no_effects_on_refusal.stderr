@@ -1,0 +1,5 @@
+error: row `Open + Lock` is a refusal, which causes nothing and runs no reaction: delete `no_effects`
+  --> tests/ui/no_effects_on_refusal.rs:19:9
+   |
+19 |         Open + Lock => refused(locked) no_effects("nothing happens");
+   |         ^^^^

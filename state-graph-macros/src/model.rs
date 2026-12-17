@@ -63,6 +63,8 @@ pub struct RowDecl {
     pub refusals: Vec<Ident>,
     pub function: Option<Path>,
     pub unchanged: Unchanged,
+    /// `no_effects("why")`: the promise that this row's move causes nothing.
+    pub no_effects: Option<String>,
     /// Written `same`: the target is the state itself (already in `targets`), and with a
     /// function the function sees the input and shared data but never the state.
     pub same: bool,

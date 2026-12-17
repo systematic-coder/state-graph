@@ -1,0 +1,5 @@
+error: `no_effects` needs a reason: write `no_effects("why this row causes nothing")`
+  --> tests/ui/no_effects_empty_reason.rs:19:40
+   |
+19 |         Open + Note => Open no_effects("");
+   |                                        ^^

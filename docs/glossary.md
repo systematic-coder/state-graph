@@ -48,6 +48,9 @@ Words used in the code, the README and the diagrams.
   `Applied::Unchanged`. A row says it with `unchanged("why")` (always) or
   `| unchanged by f` (the row function decides at run time). It is not a move, so
   no reaction runs, and it is not a target in the graph.
+- **no_effects**: a mark on a row that moves, `no_effects("why")`, promising that no
+  reaction produces an effect for it. Reactions still run; the mark is checked
+  by the effects test.
 - **Same**: the target of a row that stays in the state it is in. It names the
   state, so it is a move and reactions run. With `by f`, the function sees the
   input and the shared data, never the state (`[Idle, Busy] + Queue => same |

@@ -1,0 +1,5 @@
+error: row `Open + Note` is marked `no_effects` but machine Gate lists no reactions: delete the mark
+  --> tests/ui/no_effects_without_reactions.rs:18:9
+   |
+18 |         Open + Note => Open no_effects("a note only notes");
+   |         ^^^^

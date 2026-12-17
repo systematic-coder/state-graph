@@ -1,0 +1,5 @@
+error: row `Open + Reopen` says `unchanged`, which already causes nothing: delete `no_effects`
+  --> tests/ui/no_effects_on_unchanged.rs:19:9
+   |
+19 |         Open + Reopen => unchanged("already open") no_effects("nothing happens");
+   |         ^^^^

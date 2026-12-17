@@ -284,6 +284,20 @@ fn parse_rows(input: ParseStream, written: usize) -> Result<Vec<RowDecl>> {
         expect_word(input, "by")?;
         function = Some(input.parse::<Path>()?);
     }
+    let mut no_effects = None;
+    if at_word(input, "no_effects") {
+        expect_word(input, "no_effects")?;
+        let reason;
+        parenthesized!(reason in input);
+        let reason = reason.parse::<LitStr>()?;
+        if reason.value().trim().is_empty() {
+            return Err(Error::new(
+                reason.span(),
+                "`no_effects` needs a reason: write `no_effects(\"why this row causes nothing\")`",
+            ));
+        }
+        no_effects = Some(reason.value());
+    }
     input.parse::<Token![;]>()?;
 
     let grouped = states.grouped || inputs.grouped;
@@ -391,6 +405,7 @@ fn parse_rows(input: ParseStream, written: usize) -> Result<Vec<RowDecl>> {
                 refusals: refusals.clone(),
                 function: function.clone(),
                 unchanged: unchanged.clone(),
+                no_effects: no_effects.clone(),
                 same: same.is_some(),
                 written,
                 span: row_span,

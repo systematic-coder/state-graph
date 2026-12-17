@@ -82,6 +82,10 @@ fn row(row: &RowDecl) -> TokenStream {
         Unchanged::Always(reason) => quote! { ::state_graph::RowUnchanged::Always(#reason) },
         Unchanged::Decided => quote! { ::state_graph::RowUnchanged::Decided },
     };
+    let no_effects = match &row.no_effects {
+        Some(reason) => quote! { ::core::option::Option::Some(#reason) },
+        None => quote! { ::core::option::Option::None },
+    };
     quote! {
         ::state_graph::Row {
             state: #state,
@@ -90,7 +94,7 @@ fn row(row: &RowDecl) -> TokenStream {
             refusals: &[#(#refusals),*],
             function: #function,
             unchanged: #unchanged,
-            no_effects: ::core::option::Option::None,
+            no_effects: #no_effects,
         },
     }
 }

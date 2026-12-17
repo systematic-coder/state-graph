@@ -364,6 +364,22 @@ fn close_items(change: &Change<'_>) -> Vec<CloseItems> { .. }
   in that order. A function and an effect type each appear on one line only.
   `Graph.reactions` and `Graph.effects` list the names in the same order.
 - No `reactions` block means no effects.
+
+### no_effects
+
+A row that moves but should cause nothing can say so, after any `by f`:
+
+```ignore
+[Open, Shut] + Note => same by bump no_effects("a note only bumps the counter");
+Open + Toggle => Shut no_effects("closing is silent");
+```
+
+- It marks every target of the row; a group marks one row per pair; `Row.no_effects`
+  carries the reason. Reactions still run on a marked row: the mark is a promise
+  the effects test checks.
+- The reason must not be empty. It is a build error on a row that says
+  `unchanged`, on a refusal-only row, on a row that never moves, and in a machine
+  with no `reactions`.
 - A reaction sees the whole change: `event`, `old`, `new`, `old_shared`,
   `new_shared`. For a move into an `except` state `new_shared` is `None` and
   `old_shared` is the value before the row.

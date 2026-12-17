@@ -33,6 +33,7 @@ pub fn check(table: &Table) -> Result<(), syn::Error> {
     check_rows(table, &mut errors);
     check_same_functions(table, &mut errors);
     check_reactions(table, &mut errors);
+    check_no_effects(table, &mut errors);
     check_shared(table, &mut errors);
     check_start_and_finals(table, &mut errors);
     check_graph(table, &mut errors);
@@ -212,6 +213,28 @@ fn check_names(table: &Table, errors: &mut Errors) {
                 }
             }
         }
+    }
+}
+
+/// `no_effects` marks a row that moves, in a machine that has reactions.
+fn check_no_effects(table: &Table, errors: &mut Errors) {
+    for row in table.rows.iter().filter(|row| row.no_effects.is_some()) {
+        let (state, input) = (&row.state, &row.input);
+        let message = if matches!(row.unchanged, Unchanged::Always(_)) {
+            format!("row `{state} + {input}` says `unchanged`, which already causes nothing: delete `no_effects`")
+        } else if row.targets.is_empty() && matches!(row.unchanged, Unchanged::Decided) {
+            format!("row `{state} + {input}` never moves (it is refused or unchanged), so it cannot cause effects: delete `no_effects`")
+        } else if row.targets.is_empty() {
+            format!("row `{state} + {input}` is a refusal, which causes nothing and runs no reaction: delete `no_effects`")
+        } else if table.reactions.is_empty() {
+            format!(
+                "row `{state} + {input}` is marked `no_effects` but machine {} lists no reactions: delete the mark",
+                table.name
+            )
+        } else {
+            continue;
+        };
+        errors.push(row.span, message);
     }
 }
 
