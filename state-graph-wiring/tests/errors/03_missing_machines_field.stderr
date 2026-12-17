@@ -1,0 +1,22 @@
+error[E0277]: the app struct `App` has no `Machines<Job>`: add a field for it
+  --> tests/errors/03_missing_machines_field.rs:43:22
+   |
+43 |     type StartedBy = Job;
+   |                      ^^^ unsatisfied trait bound
+   |
+help: the trait `Store<Job>` is not implemented for `App`
+      but trait `Store<Room>` is implemented for it
+  --> tests/errors/03_missing_machines_field.rs:31:19
+   |
+31 | #[derive(Default, Wiring)]
+   |                   ^^^^^^
+   = help: for that trait implementation, expected `Room`, found `Job`
+   = note: required for `Job` to implement `state_graph_wiring::__private::Starter<App>`
+note: required by a bound in `state_graph_wiring::Wired::StartedBy`
+  --> src/wired.rs
+   |
+   | pub trait Wired<A: Door>: HoldsMachine {
+   |     /// Who creates it, as history: `Outside`, or the machine type whose effect starts it.
+   |     type StartedBy: Starter<A>;
+   |                     ^^^^^^^^^^ required by this bound in `Wired::StartedBy`
+   = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)

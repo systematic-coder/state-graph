@@ -1,0 +1,5 @@
+error[E0596]: cannot borrow data in a `&` reference as mutable
+  --> tests/errors/01_step_a_read_only_machine.rs:30:13
+   |
+30 |     let _ = room.machine().get().apply(&Input::Flip(Flip));
+   |             ^^^^^^^^^^^^^^^^^^^^ cannot borrow as mutable

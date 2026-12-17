@@ -1,0 +1,49 @@
+use state_graph_wiring::*;
+
+state_graph::machine! {
+    name: Lamp;
+    refusals: "errors.lamp";
+    derive: Debug, Clone, PartialEq;
+
+    states { Off, On }
+    inputs { Flip }
+    start: Off;
+    final: [On];
+
+    transitions {
+        Off + Flip => On;
+        On + Flip => unchanged("already on");
+    }
+}
+
+#[derive(HoldsMachine)]
+#[machine(id = u32)]
+struct Room {
+    machine: Locked<Lamp>,
+}
+
+#[derive(HoldsMachine)]
+#[machine(id = u32)]
+struct Job {
+    machine: Locked<Lamp>,
+}
+
+#[derive(Default, Wiring)]
+struct App {
+    rooms: Machines<Room>,
+}
+
+impl Door for App {
+    type Event = ();
+    type Out = ();
+    fn door(_out: &mut Outbox<App, Outside>, (): ()) {}
+}
+
+impl Wired<App> for Room {
+    type StartedBy = Job;
+    fn on_effect(&self, _id: &u32, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+fn main() {}

@@ -1,0 +1,5 @@
+error: HoldsMachine: say which id `Room` is known by: add `#[machine(id = RoomId)]`
+  --> tests/errors/23_no_id_line.rs:20:8
+   |
+20 | struct Room {
+   |        ^^^^

@@ -1,0 +1,5 @@
+error: the app struct may only hold Machines<..>, Computed<..>, ComputedEach<..> and When<..> fields; field `x` is a `String`
+ --> tests/errors/02_app_field.rs:5:8
+  |
+5 |     x: String,
+  |        ^^^^^^
