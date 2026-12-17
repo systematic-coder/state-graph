@@ -1,0 +1,5 @@
+error: machine Gate: `Busy` is not final, so it cannot be listed in `except`: only a final state may have no shared data
+  --> tests/ui/except_live_state.rs:14:27
+   |
+14 |     shared: Books except [Busy];
+   |                           ^^^^

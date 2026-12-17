@@ -10,11 +10,20 @@ pub struct Table {
     pub derives: Vec<Path>,
     pub states: Vec<Kind>,
     pub inputs: Vec<Kind>,
+    pub shared: Option<Shared>,
     pub start: Ident,
     pub finals: Vec<Ident>,
     pub acyclic: bool,
     pub reach_final: bool,
     pub rows: Vec<RowDecl>,
+}
+
+/// `shared: Books;` or `shared: Books except [Closed];`.
+#[derive(Debug, Clone)]
+pub struct Shared {
+    pub ty: Type,
+    /// Final states that have no shared data. Empty when no `except` is written.
+    pub except: Vec<Ident>,
 }
 
 /// A state or input kind. Empty `fields` means a unit kind.

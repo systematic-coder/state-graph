@@ -3,6 +3,7 @@
 //! row types, `Refusal`, and the `Machine` impl with `transition` and the graph.
 
 mod graph;
+mod shared;
 mod transition;
 mod types;
 
@@ -18,6 +19,10 @@ pub fn expand(table: &Table) -> TokenStream {
     let graph = graph::graph(table);
     let transition = transition::body(table);
     let names = types::name_fns(table);
+    let shared_type = shared::assoc_type(table);
+    let shared_now_type = shared::assoc_now_type(table);
+    let shared_now_fn = shared::now_fn(table);
+    let shared_param = shared::param(table);
     let machine = &table.name;
     quote! {
         #items
@@ -29,26 +34,18 @@ pub fn expand(table: &Table) -> TokenStream {
         impl ::state_graph::Machine for #machine {
             type State = State;
             type Input = Input;
-            type Shared = ::state_graph::NoShared;
+            #shared_type
             type Given = ::state_graph::NoGiven;
             type Effect = ::state_graph::NoEffect;
-            type SharedNow<'a> = &'a ::state_graph::NoShared;
+            #shared_now_type
             type Refusal = Refusal;
             const GRAPH: &'static ::state_graph::Graph = #graph;
 
-            fn shared_now<'a>(
-                _state: &State,
-                shared: &'a ::state_graph::NoShared,
-            ) -> &'a ::state_graph::NoShared
-            where
-                Self: 'a,
-            {
-                shared
-            }
+            #shared_now_fn
 
             fn transition_with(
                 state: &State,
-                _shared: &mut ::state_graph::NoShared,
+                #shared_param,
                 input: &Input,
                 _given: &::state_graph::NoGiven,
             ) -> ::state_graph::Step<State, Refusal> {

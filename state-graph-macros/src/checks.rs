@@ -29,6 +29,7 @@ pub fn check(table: &Table) -> Result<(), syn::Error> {
     check_names(table, &mut errors);
     check_refusals(table, &mut errors);
     check_rows(table, &mut errors);
+    check_shared(table, &mut errors);
     check_start_and_finals(table, &mut errors);
     check_graph(table, &mut errors);
     errors.finish()
@@ -294,6 +295,48 @@ fn is_plain(row: &RowDecl, states: &[Kind]) -> bool {
     }
 }
 
+/// The final states listed in `except` have no shared data: each must be declared and
+/// final, and no row may leave one.
+fn check_shared(table: &Table, errors: &mut Errors) {
+    let Some(shared) = &table.shared else {
+        return;
+    };
+    let machine = &table.name;
+    for name in &shared.except {
+        if !declared(&table.states, name) {
+            errors.push(
+                name.span(),
+                format!("unknown state: `{name}` in `except` is not declared"),
+            );
+        } else if !table.finals.contains(name) {
+            errors.push(
+                name.span(),
+                format!(
+                    "machine {machine}: `{name}` is not final, so it cannot be listed in `except`: only a final state may have no shared data"
+                ),
+            );
+        }
+    }
+    for name in repeats(&shared.except) {
+        errors.push(
+            table.name.span(),
+            format!("duplicate state: `{name}` appears twice in `except`"),
+        );
+    }
+    for row in &table.rows {
+        let has_no_data = shared.except.contains(&row.state) && table.finals.contains(&row.state);
+        if has_no_data && !row.targets.is_empty() {
+            errors.push(
+                row.span,
+                format!(
+                    "machine {machine}: a row leaves `{}`, which has no shared data: delete the row or take `{}` out of `except`",
+                    row.state, row.state
+                ),
+            );
+        }
+    }
+}
+
 fn check_start_and_finals(table: &Table, errors: &mut Errors) {
     if !declared(&table.states, &table.start) {
         errors.push(
@@ -435,7 +478,12 @@ fn check_graph(table: &Table, errors: &mut Errors) {
     }
 
     for row in &table.rows {
-        if is_final(&row.state) && !row.targets.is_empty() {
+        // A row leaving an `except` state is reported by `check_shared`, with its own advice.
+        let except = table
+            .shared
+            .as_ref()
+            .is_some_and(|shared| shared.except.contains(&row.state));
+        if is_final(&row.state) && !row.targets.is_empty() && !except {
             errors.push(
                 row.span,
                 format!(

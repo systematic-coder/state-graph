@@ -1,0 +1,179 @@
+//! Shared data: declared once, changed only by a move, and absent in `except` states.
+
+use state_graph::{machine, Applied, Machine, NoGiven, Running, Step};
+
+mod counter {
+    use super::*;
+
+    #[derive(Clone, Debug, PartialEq, Default)]
+    pub struct Counter {
+        pub moves: u32,
+        pub note: &'static str,
+    }
+
+    machine! {
+        name: Tally;
+        refusals: "app.tally";
+        derive: Debug, Clone, PartialEq;
+
+        states { Idle, Busy }
+        inputs { Go, Stop, Poke }
+        shared: Counter;
+
+        start: Idle;
+        final: [];
+
+        transitions {
+            Idle + Go   => Busy by start;
+            Idle + Stop => refused(not_busy) by refuse_stop;
+            Idle + Poke => refused(nothing);
+            Busy + Go   => Busy by again;
+            Busy + Stop => Idle;
+            Busy + Poke => refused(nothing);
+        }
+    }
+
+    fn start(_s: &Idle, _i: &Go, shared: &mut Counter) -> Result<IdleGo, IdleGoRefusal> {
+        shared.moves += 1;
+        Ok(IdleGo::Busy(Busy))
+    }
+
+    // Changes the shared data, then refuses: the change must not survive.
+    fn refuse_stop(
+        _s: &Idle,
+        _i: &Stop,
+        shared: &mut Counter,
+    ) -> Result<IdleStop, IdleStopRefusal> {
+        shared.moves += 100;
+        shared.note = "changed before refusing";
+        Err(IdleStopRefusal::NotBusy)
+    }
+
+    fn again(_s: &Busy, _i: &Go, shared: &mut Counter) -> Result<BusyGo, BusyGoRefusal> {
+        shared.moves += 1;
+        Ok(BusyGo::Busy(Busy))
+    }
+
+    #[test]
+    fn rows_that_count_change_the_shared_data_on_a_move() {
+        let mut run = Running::<Tally>::new(State::Idle(Idle), Counter::default());
+        assert!(matches!(run.apply(&Input::Go(Go)), Applied::Moved { .. }));
+        assert!(matches!(run.apply(&Input::Go(Go)), Applied::Moved { .. }));
+        assert_eq!(run.state(), &State::Busy(Busy));
+        assert_eq!(run.shared().moves, 2);
+    }
+
+    #[test]
+    fn refusal_leaves_shared_data() {
+        let before = Counter {
+            moves: 5,
+            note: "kept",
+        };
+        let mut run = Running::<Tally>::new(State::Idle(Idle), before.clone());
+        let applied = run.apply(&Input::Stop(Stop));
+        assert!(matches!(
+            applied,
+            Applied::Refused {
+                reason: Refusal::NotBusy
+            }
+        ));
+        assert_eq!(run.shared(), &before);
+        assert_eq!(run.state(), &State::Idle(Idle));
+    }
+
+    #[test]
+    fn row_without_function_keeps_shared() {
+        let start = Counter {
+            moves: 3,
+            note: "kept",
+        };
+        let mut run = Running::<Tally>::new(State::Busy(Busy), start.clone());
+        assert!(matches!(
+            run.apply(&Input::Stop(Stop)),
+            Applied::Moved { .. }
+        ));
+        assert_eq!(run.state(), &State::Idle(Idle));
+        assert_eq!(run.shared(), &start);
+        assert!(matches!(
+            run.apply(&Input::Poke(Poke)),
+            Applied::Refused { .. }
+        ));
+        assert_eq!(run.shared(), &start);
+    }
+
+    #[test]
+    fn transition_with_changes_the_copy_it_is_given() {
+        // transition_with changes the copy it is handed; the caller decides whether to keep it.
+        let mut working = Counter::default();
+        let step =
+            Tally::transition_with(&State::Idle(Idle), &mut working, &Input::Go(Go), &NoGiven);
+        assert!(matches!(step, Step::Moved(State::Busy(_))));
+        assert_eq!(working.moves, 1);
+    }
+}
+
+mod gate {
+    use super::*;
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Books {
+        pub entries: u32,
+    }
+
+    machine! {
+        name: Gate;
+        refusals: "app.gate";
+        derive: Debug, Clone, PartialEq;
+
+        states { Open, Busy, Closed }
+        inputs { Go }
+        shared: Books except [Closed];
+
+        start: Open;
+        final: [Closed];
+
+        transitions {
+            Open   + Go => Busy by begin;
+            Busy   + Go => Closed by finish;
+            Closed + Go => refused(done);
+        }
+    }
+
+    fn begin(_s: &Open, _i: &Go, books: &mut Books) -> Result<OpenGo, OpenGoRefusal> {
+        books.entries += 1;
+        Ok(OpenGo::Busy(Busy))
+    }
+
+    fn finish(_s: &Busy, _i: &Go, books: &mut Books) -> Result<BusyGo, BusyGoRefusal> {
+        books.entries += 10;
+        Ok(BusyGo::Closed(Closed))
+    }
+
+    #[test]
+    fn the_row_entering_an_except_state_gets_the_data_but_the_new_value_is_none() {
+        let old = Books { entries: 1 };
+        let mut working = old.clone();
+        let busy = State::Busy(Busy);
+        // Before the move the data is readable.
+        assert_eq!(Gate::shared_now(&busy, &working), Some(&old));
+        let step = Gate::transition_with(&busy, &mut working, &Input::Go(Go), &NoGiven);
+        let Step::Moved(new) = step else {
+            panic!("expected a move into Closed");
+        };
+        assert_eq!(new, State::Closed(Closed));
+        assert_eq!(working.entries, 11);
+        assert_eq!(Gate::shared_now(&new, &working), None);
+    }
+
+    #[test]
+    fn running_shared_is_none_after_the_move() {
+        let mut run = Running::<Gate>::new(State::Open(Open), Books { entries: 0 });
+        assert_eq!(run.shared(), Some(&Books { entries: 0 }));
+        let _ = run.apply(&Input::Go(Go));
+        assert_eq!(run.shared(), Some(&Books { entries: 1 }));
+        let _ = run.apply(&Input::Go(Go));
+        assert_eq!(run.state(), &State::Closed(Closed));
+        assert_eq!(run.shared(), None);
+        assert!(matches!(run.apply(&Input::Go(Go)), Applied::Refused { .. }));
+    }
+}

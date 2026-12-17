@@ -5,10 +5,11 @@ use super::{local, refusal_variant, row_enum, row_refusal_enum};
 use crate::model::{RowDecl, Table};
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::Error;
+use syn::{Error, Type};
 
 pub fn body(table: &Table) -> TokenStream {
-    let arms = table.rows.iter().map(arm);
+    let shared = table.shared.as_ref().map(|shared| &shared.ty);
+    let arms = table.rows.iter().map(|row| arm(row, shared));
     quote! {
         match (state, input) {
             #(#arms)*
@@ -16,9 +17,9 @@ pub fn body(table: &Table) -> TokenStream {
     }
 }
 
-fn arm(row: &RowDecl) -> TokenStream {
+fn arm(row: &RowDecl, shared: Option<&Type>) -> TokenStream {
     match &row.function {
-        Some(function) => function_arm(row, function),
+        Some(function) => function_arm(row, function, shared),
         None => plain_arm(row),
     }
 }
@@ -50,7 +51,7 @@ fn plain_arm(row: &RowDecl) -> TokenStream {
 /// A row with a function: the function decides, and each outcome maps to its state.
 /// The function is first bound to a typed function pointer, so a wrong signature is one
 /// type error at the function's name in the table.
-fn function_arm(row: &RowDecl, function: &syn::Path) -> TokenStream {
+fn function_arm(row: &RowDecl, function: &syn::Path, shared: Option<&Type>) -> TokenStream {
     let (state, input) = (&row.state, &row.input);
     let result = row_enum(&row.state, &row.input);
     let refusal_enum = row_refusal_enum(&row.state, &row.input);
@@ -70,11 +71,16 @@ fn function_arm(row: &RowDecl, function: &syn::Path) -> TokenStream {
             })
             .collect()
     };
+    // The shared data, when declared, is the third parameter.
+    let (shared_param, shared_arg) = match shared {
+        Some(ty) => (quote! { , &mut #ty }, quote! { , shared }),
+        None => (TokenStream::new(), TokenStream::new()),
+    };
     quote! {
         (State::#state(#s), Input::#input(#i)) => {
-            let #pointer: fn(&#state, &#input)
+            let #pointer: fn(&#state, &#input #shared_param)
                 -> ::core::result::Result<#result, #refusal_enum> = #function;
-            match #pointer(#s, #i) {
+            match #pointer(#s, #i #shared_arg) {
                 #(#outcomes)*
                 ::core::result::Result::Err(#reason) =>
                     ::state_graph::Step::Refused(#reason.into()),

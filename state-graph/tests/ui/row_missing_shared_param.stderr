@@ -1,0 +1,15 @@
+error[E0308]: mismatched types
+  --> tests/ui/row_missing_shared_param.rs:20:37
+   |
+ 8 | / machine! {
+ 9 | |     name: M;
+10 | |     refusals: "app.m";
+...  |
+20 | |         A + X => B | refused(no) by f;
+   | |                                     ^ incorrect number of function parameters
+...  |
+23 | | }
+   | |_- expected due to this
+   |
+   = note: expected fn pointer `for<'a, 'b, 'c> fn(&'a A, &'b X, &'c mut Books) -> Result<AX, AXRefusal>`
+                 found fn item `for<'a, 'b> fn(&'a A, &'b X) -> Result<AX, AXRefusal> {f}`

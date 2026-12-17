@@ -1,0 +1,20 @@
+error[E0271]: type mismatch resolving `<M as Machine>::Shared == NoShared`
+  --> tests/ui/transition_with_shared.rs:26:13
+   |
+26 |     let _ = M::transition(&State::A(A), &Input::X(X));
+   |             ^ type mismatch resolving `<M as Machine>::Shared == NoShared`
+   |
+note: expected this to be `NoShared`
+  --> tests/ui/transition_with_shared.rs:14:13
+   |
+14 |     shared: Books;
+   |             ^^^^^
+note: required by a bound in `transition`
+  --> src/machine.rs
+   |
+   | pub trait Machine: crate::__private::Sealed + Sized {
+...
+   |     fn transition(state: &Self::State, input: &Self::Input) -> Step<Self::State, Self::Refusal>
+   |     where
+   |         Self: Machine<Shared = NoShared, Given = NoGiven>,
+   |                       ^^^^^^^^^^^^^^^^^ required by this bound in `Machine::transition`

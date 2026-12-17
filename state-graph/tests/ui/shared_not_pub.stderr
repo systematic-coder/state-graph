@@ -1,0 +1,8 @@
+error[E0446]: private type `Books` in public interface
+  --> tests/ui/shared_not_pub.rs:14:13
+   |
+ 4 | struct Books {
+   | ------------ `Books` declared as private
+...
+14 |     shared: Books;
+   |             ^^^^^ can't leak private type

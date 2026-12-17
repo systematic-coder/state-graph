@@ -1,0 +1,18 @@
+error[E0277]: the trait bound `Books: Clone` is not satisfied
+  --> tests/ui/shared_not_clone.rs:13:13
+   |
+13 |     shared: Books;
+   |             ^^^^^ the trait `Clone` is not implemented for `Books`
+   |
+note: required by a bound in `state_graph::Machine::Shared`
+  --> src/machine.rs
+   |
+   | pub trait Machine: crate::__private::Sealed + Sized {
+...
+   |     type Shared: Clone;
+   |                  ^^^^^ required by this bound in `Machine::Shared`
+help: consider annotating `Books` with `#[derive(Clone)]`
+   |
+ 3 + #[derive(Clone)]
+ 4 | pub struct Books {
+   |

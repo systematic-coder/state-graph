@@ -1,0 +1,5 @@
+error: machine Gate: a row leaves `Closed`, which has no shared data: delete the row or take `Closed` out of `except`
+  --> tests/ui/except_moving_row.rs:21:9
+   |
+21 |         Closed + Go => Open;
+   |         ^^^^^^

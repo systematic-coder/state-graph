@@ -1,6 +1,6 @@
 //! Syntax of the `machine!` table. Meaning is checked later (Task 3).
 
-use crate::model::{Field, Kind, RowDecl, Table};
+use crate::model::{Field, Kind, RowDecl, Shared, Table};
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
@@ -88,6 +88,17 @@ impl Parse for Table {
         expect_word(input, "inputs")?;
         let inputs = braced_kinds(input)?;
 
+        let mut shared = None;
+        if at_word(input, "shared") {
+            shared = Some(parse_shared(input)?);
+            if at_word(input, "shared") {
+                return Err(Error::new(
+                    Ident::parse_any(&input.fork())?.span(),
+                    "`shared` is declared twice: declare the shared data once",
+                ));
+            }
+        }
+
         header(input, "start")?;
         let start = input.parse::<Ident>()?;
         input.parse::<Token![;]>()?;
@@ -113,6 +124,7 @@ impl Parse for Table {
             derives,
             states,
             inputs,
+            shared,
             start,
             finals,
             acyclic,
@@ -120,6 +132,19 @@ impl Parse for Table {
             rows,
         })
     }
+}
+
+/// `shared: Type;` with an optional `except [State, ..]` after the type.
+fn parse_shared(input: ParseStream) -> Result<Shared> {
+    header(input, "shared")?;
+    let ty = input.parse::<Type>()?;
+    let mut except = Vec::new();
+    if at_word(input, "except") {
+        expect_word(input, "except")?;
+        except = bracketed_idents(input)?;
+    }
+    input.parse::<Token![;]>()?;
+    Ok(Shared { ty, except })
 }
 
 impl Parse for Kind {

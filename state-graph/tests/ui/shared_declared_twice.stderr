@@ -1,0 +1,5 @@
+error: `shared` is declared twice: declare the shared data once
+  --> tests/ui/shared_declared_twice.rs:15:5
+   |
+15 |     shared: Books;
+   |     ^^^^^^
