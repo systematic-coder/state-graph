@@ -8,7 +8,7 @@ saves to a server it has more states (`TurningOn`) and inputs people forget to
 handle (a tap while `TurningOn`), and the slower reply wins. Here you declare
 the states, the inputs and one row per (state, input) pair. The `machine!` macro
 turns that table into types and a `transition(&state, &input)` function. A missing
-pair is a compile error. A refused input hands the state back with a coded reason;
+pair is a compile error. A refused input gives a coded reason and changes nothing;
 nothing is silently ignored.
 
 ## Example: the Toggle

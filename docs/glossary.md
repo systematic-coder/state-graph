@@ -8,8 +8,8 @@ Words used in the code, the README and the diagrams.
 - **Input**: anything that comes from outside the machine, such as a tap, a
   server reply or a timer. The machine does not care where it came from. The
   generated `Input` enum holds one of them.
-- **Transition**: the act of applying an input to a state. `transition(state,
-  input)` performs one.
+- **Transition**: the act of applying an input to a state. `transition(&state,
+  &input)` performs one and returns a `Step`; the caller keeps the old state.
 - **Row**: the entry in the table for one (state, input) pair. Each pair has
   exactly one row, and every pair must have one.
 - **Grouped row**: one written line that stands for several rows, such as
@@ -19,15 +19,16 @@ Words used in the code, the README and the diagrams.
 - **Target**: a state a row may move to, such as `Answered` in
   `Sending + Answer => Answered | refused(stale_answer)`. A row declares its
   targets; its row function must return one of them.
-- **Refusal**: an input that the machine turns down. The state comes back with
-  a coded reason, such as `structmux.compose.stale_answer`, and a row function
-  must return it as it came. A refusal is an expected outcome, not a crash, so
-  its class is `Logical`.
+- **Refusal**: an input that the machine turns down. It carries only a coded
+  reason, such as `structmux.compose.stale_answer`; nothing else changes, and a
+  row function returns the reason alone. A refusal is an expected outcome, not a
+  crash, so its class is `Logical`.
 - **Row function**: the function a consumer writes for a row that carries data
   into a target or decides between targets and refusals. It takes the old state
-  by value and the input by reference.
-- **Step**: the result of one transition. It is either `Moved` (the new state) or
-  `Refused` (the state handed back, with the refusal).
+  and the input by reference (and the shared data by `&mut`, if the machine
+  declares any).
+- **Step**: the result of one transition: `Moved` (the new state), `Refused` (the
+  refusal's reason) or `Unchanged` (expected, nothing to do).
 - **Start state**: the state a machine begins in, set by `start:`.
 - **Final state**: a state with no way out, listed in `final:`. A machine that
   reaches one has finished.
@@ -40,7 +41,7 @@ Words used in the code, the README and the diagrams.
 - **Run**: what a fold returns on success: the start state and every step that
   moved, each with its position, tag and new state.
 - **Skipped**: an input that `fold_skip` refused and went past. The state
-  carries on as the step returned it with the refusal.
+  carries on as it was.
 - **Fold**: feeding a batch of inputs through a step one after another
   (`fold_stop`, `fold_skip`).
 - **Settle**: visiting keys, smallest first, where visiting a key may queue

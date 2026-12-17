@@ -1,6 +1,5 @@
 //! Random input sequences against the ComposeSend machine: the machine never
-//! panics, a refusal hands back the state it was given, and a sending state
-//! always carries the id of the last accepted send.
+//! panics, and a sending state always carries the id of the last accepted send.
 
 use proptest::prelude::*;
 use state_graph::{machine, Machine, Step};

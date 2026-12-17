@@ -1,6 +1,6 @@
 //! Code generation for a checked `machine!` table. The generated items are
 //! plain Rust compiled in the consumer's crate: the state and input types, the
-//! row types, `Refusal`, and the `Machine` impl with `transition` and the graph.
+//! row types, `Refusal`, and the `Machine` impl with `transition_with` and the graph.
 
 mod graph;
 mod shared;
