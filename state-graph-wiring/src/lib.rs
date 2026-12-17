@@ -24,21 +24,22 @@ mod wired;
 
 pub use door::Door;
 pub use gone::{Code, Gone};
-pub use holds::HoldsMachine;
+pub use holds::{HasParent, HoldsMachine};
 pub use locked::Locked;
 pub use machines::Machines;
 pub use outbox::Outbox;
 pub use program::Program;
 pub use report::Report;
-pub use which::{Every, SameId, Unique};
+pub use which::{Every, Parent, SameId, Unique};
 pub use wired::{Nothing, Outside, Wired, Wiring};
 
 /// Plumbing the derives write. Not part of the API, and no promise that it stays.
 #[doc(hidden)]
 pub mod __private {
     pub use crate::needs_table::{
-        in_a_circle, levels, only_one, reads_itself, same_id_in, unique_in, Facts, InNeeds, Is,
-        Node, NotInNeeds, OneIsKept, UniqueFact,
+        in_a_circle, levels, names_clash, only_one, reads_itself, same_id_grid, start_faults,
+        unique_and_parent_grid, Facts, InNeeds, Is, Node, NotInNeeds, OneIsKept, ParentIsNeeded,
+        UniqueFact,
     };
     pub use crate::private::{CanWire, IdKind, MayStart, Starter, Store};
     pub use crate::program::Moment;

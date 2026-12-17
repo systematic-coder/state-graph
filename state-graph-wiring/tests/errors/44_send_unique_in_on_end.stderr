@@ -6,12 +6,14 @@ error[E0277]: `state_graph_wiring::Unique<A>` is not in the `Needs` of `state_gr
    |             |
    |             required by a bound introduced by this call
    |
-help: the trait `state_graph_wiring::__private::InNeeds<state_graph_wiring::Unique<A>, state_graph_wiring::Nothing>` is not implemented for `Is<0>`
-      but it is implemented for `Is<1>`
+   = help: the trait `state_graph_wiring::__private::InNeeds<state_graph_wiring::Unique<A>, state_graph_wiring::Nothing>` is not implemented for `state_graph_wiring::__private::Is<0>`
+help: the following other types implement trait `state_graph_wiring::__private::InNeeds<S, Me>`
   --> src/needs_table.rs
    |
    | impl<S, Me> InNeeds<S, Me> for Is<1> {}
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `state_graph_wiring::__private::Is<1>`
+   | impl<S, Me> InNeeds<S, Me> for Is<3> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `state_graph_wiring::__private::Is<3>`
    = note: required for `state_graph_wiring::Unique<A>` to implement `state_graph_wiring::__private::NeverMissing<App, state_graph_wiring::Nothing>`
 note: required by a bound in `state_graph_wiring::Outbox::<A, Me>::send`
   --> src/outbox.rs

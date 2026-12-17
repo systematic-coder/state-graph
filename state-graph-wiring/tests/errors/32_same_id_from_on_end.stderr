@@ -1,4 +1,4 @@
-error[E0277]: `SameId<Room>` cannot be used by `state_graph_wiring::Nothing`: `Room` is not a machine of the app `App`, or `state_graph_wiring::Nothing` is not a living machine (the door and `on_end` hold no id of their own)
+error[E0277]: `Room` cannot be reached from `state_graph_wiring::Nothing` by its own id: `Room` is not a machine of the app `App`, or `state_graph_wiring::Nothing` is not a living machine (the door and `on_end` hold no id of their own)
   --> tests/errors/32_same_id_from_on_end.rs:91:13
    |
 91 |         out.send_maybe::<SameId<Room>>(

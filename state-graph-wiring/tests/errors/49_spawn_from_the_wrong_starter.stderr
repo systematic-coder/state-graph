@@ -1,0 +1,20 @@
+error[E0277]: this cannot be started here: its StartedBy is `Hall`, and this is the outbox of `state_graph_wiring::Outside`
+  --> tests/errors/49_spawn_from_the_wrong_starter.rs:77:13
+   |
+77 |         out.spawn::<Room>(
+   |             ^^^^^ unsatisfied trait bound
+   |
+help: the trait `state_graph_wiring::__private::MayStart<state_graph_wiring::Outside>` is not implemented for `Hall`
+  --> tests/errors/49_spawn_from_the_wrong_starter.rs:57:1
+   |
+57 | struct Hall {
+   | ^^^^^^^^^^^
+note: required by a bound in `state_graph_wiring::Outbox::<A, Me>::spawn`
+  --> src/outbox.rs
+   |
+   | impl<A: Door, Me: Who> Outbox<A, Me> {
+...
+   |     pub fn spawn<T>(
+...
+   |         T::StartedBy: MayStart<Me>,
+   |                       ^^^^^^^^^^^^ required by this bound in `Outbox::<A, Me>::spawn`

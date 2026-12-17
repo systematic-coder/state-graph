@@ -166,7 +166,7 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
 
     /// Starts a machine of type `T`. Allowed only where `Me` is what `T` is `StartedBy`. The
     /// state must be the machine's start state, and the id must be free: otherwise the start is
-    /// refused and the report says `wrong_start_state` or `duplicate`. `make` builds the struct
+    /// refused and the report says `wrong_start_state`, `duplicate`, `only_one` or `parent_missing`. `make` builds the struct
     /// around the `Locked` it is given; the program keeps a `Locked` of its own making.
     pub fn spawn<T>(
         &mut self,
@@ -198,7 +198,7 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
                 let mine = Locked::at(state, shared);
                 let mut value = make(mine.clone());
                 *value.__derive_only_locked_mut() = mine;
-                add(app, core, id, value);
+                add(app, core, id, value, true);
             },
         ));
     }
@@ -233,7 +233,7 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
         self.items.push(plain(
             || text::<T>("a restore of"),
             move |app, core| {
-                if add(app, core, id.clone(), value) {
+                if add(app, core, id.clone(), value, false) {
                     core.report.lists_mut::<T>().restored.push(id);
                 }
             },

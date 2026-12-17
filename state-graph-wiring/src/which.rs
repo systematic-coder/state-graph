@@ -1,8 +1,8 @@
 use crate::limits::short_name;
-use crate::needs_table::{Facts, InNeeds, NotInNeeds, OneIsKept, UniqueFact};
+use crate::needs_table::{Facts, InNeeds, NotInNeeds, OneIsKept, ParentIsNeeded, UniqueFact};
 use crate::private::{IdKind, Store};
 use crate::read::SameIdType;
-use crate::{Door, HoldsMachine, Nothing, Outside, Wired};
+use crate::{Door, HasParent, HoldsMachine, Nothing, Outside, Wired};
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -74,6 +74,17 @@ impl Ender {
     }
 }
 
+impl Ender {
+    /// The id, when this is a machine of type `T`.
+    pub(crate) fn id_of<T: HoldsMachine>(&self) -> Option<&T::Id> {
+        if self.ty == TypeId::of::<T>() {
+            self.id.downcast_ref::<T::Id>()
+        } else {
+            None
+        }
+    }
+}
+
 impl PartialEq for Ender {
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other) == Ordering::Equal
@@ -137,6 +148,10 @@ pub struct SameId<T>(PhantomData<fn() -> T>);
 /// The one machine of type `T`. A second one is refused.
 pub struct Unique<T>(PhantomData<fn() -> T>);
 
+/// The parent of type `T` of the machine that sends. Only a machine that has `Parent<T>` in its
+/// `Needs` has one.
+pub struct Parent<T>(PhantomData<fn() -> T>);
+
 impl<A: Door + Store<T>, T: Wired<A>, Me: Who> Which<A, Me> for Every<T> {
     type T = T;
     fn ids(app: &A, _: &Me::MyId) -> Vec<T::Id> {
@@ -192,5 +207,29 @@ impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> CanBeGone<A, Me> for
 where
     Me::Needed: NotInNeeds<Unique<T>, Me>,
     <A as Store<T>>::OnlyOne: OneIsKept<T>,
+{
+}
+
+impl<A: Door + Store<P>, P: Wired<A>, Me: Facts<A, P> + UniqueFact<A, P>> Which<A, Me> for Parent<P>
+where
+    A: Store<Me::Me>,
+    Me::Me: HasParent<P>,
+{
+    type T = P;
+    const ONE: bool = true;
+    fn ids(app: &A, me: &Me::MyId) -> Vec<P::Id> {
+        <A as Store<Me::Me>>::store(app)
+            .parent_link::<P>(Me::id(me))
+            .cloned()
+            .into_iter()
+            .collect()
+    }
+}
+impl<A: Door + Store<P>, P: Wired<A>, Me: Facts<A, P> + UniqueFact<A, P>> CanBeGone<A, Me>
+    for Parent<P>
+where
+    A: Store<Me::Me>,
+    Me::Me: HasParent<P>,
+    <Me as UniqueFact<A, P>>::Needed: ParentIsNeeded<P, Me>,
 {
 }

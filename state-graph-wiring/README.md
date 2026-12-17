@@ -106,6 +106,12 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
   type whose effect starts it), `Needs` and `lives_while` (see "What keeps a machine alive"),
   and `on_effect`, which gets the machine's id, an outbox and the effect. `on_end` has a
   default that does nothing.
+- Two rules about the starter. A machine started by another machine (`StartedBy = Turn`) must
+  have that machine in its `Needs` as `SameId`, `Unique` or `Parent`, so it ends when its
+  starter does; `Every` does not count, because it only counts the machines. A machine that
+  should outlive its starter says why with `const MAY_OUTLIVE: Option<&'static str> =
+  Some("why")`. `MAY_OUTLIVE` is an error where the starter is in `Needs` anyway, and with
+  `StartedBy = Outside`, which is no machine it could outlive.
 - `impl Door for App`: `Event` is what enters the app, and `door` turns it into starts and
   restores, messages and edits. `Out` is the type of `Report::out`, the list of what the app
   hands back.
@@ -114,7 +120,7 @@ assert!(held.is_some_and(|held| held.machine().get().state() == &State::Open(Ope
 
 - `out.spawn::<T>(id, state, shared, make)` starts a machine. The state must be the
   machine's start state, and the id must be free: otherwise the start is refused and
-  the report says `wrong_start_state` or `duplicate`. `make` builds the struct around
+  the report says `wrong_start_state`, `duplicate`, `only_one` or `parent_missing`. `make` builds the struct around
   the `Locked` it is given; the program keeps its own `Locked`, so a machine built
   somewhere else cannot be slipped in.
 - `Program::restored(|out| ..)` builds a program from saved machines, in any state,
@@ -347,7 +353,8 @@ and answers one question:
   the same id (both types must use the same id type); `Unique<T>`, the one machine of type
   `T` (a second one is refused with `only_one`, so the app has one at most, and `Unique<T>` in
   `send` or `send_maybe` builds only when some machine has `Unique<T>` in its `Needs`); `Every<T>`,
-  all machines of type `T`; or two to four of these in a tuple.
+  all machines of type `T`; `Parent<T>`, the machine of type `T` this one hangs from (see "A
+  machine with a parent"); or two to four of these in a tuple.
 - `fn lives_while(&self, needs) -> bool`: given what it reads, does this machine go on? A
   machine whose need is missing ends without being asked.
 
@@ -359,6 +366,7 @@ and answers one question:
 | `SameId<T>` | `&T` |
 | `Unique<T>` | `&T` |
 | `Every<T>` | `&Machines<T>` (never missing, possibly empty) |
+| `Parent<T>` | `Option<&T>` (`None` when this machine has no parent) |
 | a tuple | a tuple of these in the same order, such as `(&Call, &Turn)` |
 
 `&T` is the struct that holds the machine; `.machine().get()` reads the machine inside.
@@ -513,6 +521,146 @@ let report = program.send(Event::Finish(CallId(1)));
 assert!(report.moved::<Approval>().is_empty());
 assert_eq!(report.removed::<Approval>(), [CallId(1)]);
 assert!(program.app().approvals.is_empty());
+```
+
+## A machine with a parent
+
+A machine can hang from a machine of another type that does not share its id. `Parent<T>` in
+`Needs` says so, and `impl HasParent<T> for Child` says which one:
+`fn parent_id(&self) -> Option<T::Id>`.
+
+- The program reads `parent_id` once, when the machine is added, and keeps the link. Editing
+  the struct, or a different answer later, moves nothing.
+- `None` means the machine has no parent and needs nothing; `lives_while` gets `None` then,
+  and only then. With a parent, `lives_while` gets `Some(&parent)`, and the child ends in the
+  same sweep as its parent, before it.
+- `spawn` refuses a named parent that is not there (`parent_missing`). `restore` does not
+  look, because the parent may be restored after its child; the sweep ends a restored child
+  whose parent never came.
+- A child writes to its parent with `send_maybe::<Parent<T>>(input, gone)`: a child with no
+  parent, or whose parent is gone, follows `gone`. It builds only where `Parent<T>` is in the
+  sender's `Needs`; `send` does not build for `Parent`.
+- A parent of the machine's own type is not supported and fails the build,
+  as does a circle of needs through a `Parent`.
+
+```rust
+use state_graph::NoShared;
+use state_graph_wiring::*;
+
+mod hall {
+    state_graph::machine! {
+        name: Hall;
+        refusals: "app.hall";
+        derive: Debug, Clone, PartialEq;
+        states { Open, Shut }
+        inputs { Close }
+        start: Open;
+        final: [Shut];
+        transitions {
+            Open + Close => Shut;
+            Shut + Close => unchanged("already shut");
+        }
+    }
+}
+
+mod room {
+    state_graph::machine! {
+        name: Room;
+        refusals: "app.room";
+        derive: Debug, Clone, PartialEq;
+        states { Quiet, Done }
+        inputs { Finish }
+        start: Quiet;
+        final: [Done];
+        transitions {
+            Quiet + Finish => Done;
+            Done + Finish => unchanged("already done");
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct HallId(u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct RoomId(u32);
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = HallId)]
+struct Hall {
+    machine: Locked<hall::Hall>,
+}
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = RoomId)]
+struct Room {
+    machine: Locked<room::Room>,
+    hall: Option<HallId>,
+}
+
+#[derive(Default, Clone, Wiring)]
+struct App {
+    halls: Machines<Hall>,
+    rooms: Machines<Room>,
+}
+
+impl HasParent<Hall> for Room {
+    fn parent_id(&self) -> Option<HallId> {
+        self.hall
+    }
+}
+
+impl Wired<App> for Hall {
+    type Needs = Nothing;
+    fn lives_while(&self, (): ()) -> bool {
+        matches!(self.machine().get().state(), hall::State::Open(_))
+    }
+    type StartedBy = Outside;
+    fn on_effect(&self, _: &HallId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+impl Wired<App> for Room {
+    type Needs = Parent<Hall>;
+    // `None`: this room hangs from no hall
+    fn lives_while(&self, _hall: Option<&Hall>) -> bool {
+        true
+    }
+    type StartedBy = Outside;
+    fn on_effect(&self, _: &RoomId, _: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+        match effect {}
+    }
+}
+
+enum Event {
+    Hall(HallId),
+    Room(RoomId, Option<HallId>),
+    CloseHall(HallId),
+}
+
+impl Door for App {
+    type Event = Event;
+    type Out = ();
+    fn door(out: &mut Outbox<App, Outside>, event: Event) {
+        match event {
+            Event::Hall(id) => out.spawn::<Hall>(id, hall::State::Open(hall::Open), NoShared, |machine| Hall { machine }),
+            Event::Room(id, hall) => out.spawn::<Room>(id, room::State::Quiet(room::Quiet), NoShared, move |machine| Room { machine, hall }),
+            Event::CloseHall(id) => out.send_to::<Hall>(id, hall::Input::Close(hall::Close), Gone::Ignore("no such hall")),
+        }
+    }
+}
+
+let mut program = Program::<App>::new();
+let _ = program.send(Event::Hall(HallId(1)));
+let _ = program.send(Event::Room(RoomId(1), Some(HallId(1))));
+let _ = program.send(Event::Room(RoomId(2), None));
+// a hall that is not there is refused
+let report = program.send(Event::Room(RoomId(3), Some(HallId(9))));
+assert_eq!(report.refused::<Room>(), [(RoomId(3), "parent_missing")]);
+// closing the hall ends its room; the room with no hall stays
+let report = program.send(Event::CloseHall(HallId(1)));
+assert_eq!(report.removed::<Room>(), [RoomId(1)]);
+assert!(program.app().rooms.contains(&RoomId(2)));
 ```
 
 ## A complete example

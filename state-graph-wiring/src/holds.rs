@@ -34,3 +34,17 @@ pub trait HoldsMachine: Sized + 'static {
         self.__derive_only_locked()
     }
 }
+
+/// A machine whose parent is a machine of type `T`. Say it with `impl HasParent<T> for Child`
+/// and put `Parent<T>` in the child's `Needs`.
+///
+/// The program reads the link once, when the machine is added, and keeps it. Changing the
+/// answer of `parent_id` later, or editing the struct, moves nothing.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` needs `Parent<{T}>` but does not say which one: write `impl HasParent<{T}> for {Self}`",
+    label = "`parent_id` answers with the id of the parent, or `None` when this one has none"
+)]
+pub trait HasParent<T: HoldsMachine>: HoldsMachine {
+    /// The id of the parent, or `None` when this machine has no parent. Nothing is needed then.
+    fn parent_id(&self) -> Option<T::Id>;
+}

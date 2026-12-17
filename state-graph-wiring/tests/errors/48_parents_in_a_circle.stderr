@@ -1,0 +1,11 @@
+error[E0080]: evaluation panicked: the needs of `Hall` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+  --> tests/errors/48_parents_in_a_circle.rs:67:19
+   |
+67 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the needs of `Room` go in a circle: it needs machines that, through their own needs, need it. Take one of the needs out
+  --> tests/errors/48_parents_in_a_circle.rs:67:19
+   |
+67 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ evaluation of `_` failed here

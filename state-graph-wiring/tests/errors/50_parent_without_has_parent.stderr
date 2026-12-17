@@ -1,0 +1,67 @@
+error[E0277]: `Room` needs `Parent<Hall>` but does not say which one: write `impl HasParent<Hall> for Room`
+  --> tests/errors/50_parent_without_has_parent.rs:67:19
+   |
+67 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ `parent_id` answers with the id of the parent, or `None` when this one has none
+   |
+help: the trait `HasParent<Hall>` is not implemented for `Room`
+  --> tests/errors/50_parent_without_has_parent.rs:63:1
+   |
+63 | struct Room {
+   | ^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::Parent<P>`
+  --> src/read.rs
+   |
+   | impl<A: Store<P> + Store<Me>, P: HoldsMachine, Me: HasParent<P>> Read<A, Me> for Parent<P> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^------------^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                                                    |
+   |                                                    unsatisfied requirement introduced here: `Room: HasParent<Hall>`
+   = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::Read<App, Room>`
+   = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Room` needs `Parent<Hall>` but does not say which one: write `impl HasParent<Hall> for Room`
+  --> tests/errors/50_parent_without_has_parent.rs:93:18
+   |
+93 |     type Needs = Parent<Hall>;
+   |                  ^^^^^^^^^^^^ `parent_id` answers with the id of the parent, or `None` when this one has none
+   |
+help: the trait `HasParent<Hall>` is not implemented for `Room`
+  --> tests/errors/50_parent_without_has_parent.rs:63:1
+   |
+63 | struct Room {
+   | ^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::Parent<P>`
+  --> src/read.rs
+   |
+   | impl<A: Store<P> + Store<Me>, P: HoldsMachine, Me: HasParent<P>> Read<A, Me> for Parent<P> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^------------^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                                                    |
+   |                                                    unsatisfied requirement introduced here: `Room: HasParent<Hall>`
+   = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::Read<App, Room>`
+note: required by a bound in `state_graph_wiring::Wired::Needs`
+  --> src/wired.rs
+   |
+   | pub trait Wired<A: Door>: HoldsMachine {
+...
+   |     type Needs: Read<A, Self> + Needable;
+   |                 ^^^^^^^^^^^^^ required by this bound in `Wired::Needs`
+
+error[E0277]: `Room` needs `Parent<Hall>` but does not say which one: write `impl HasParent<Hall> for Room`
+  --> tests/errors/50_parent_without_has_parent.rs:94:5
+   |
+94 |     fn lives_while(&self, _: Option<&Hall>) -> bool {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `parent_id` answers with the id of the parent, or `None` when this one has none
+   |
+help: the trait `HasParent<Hall>` is not implemented for `Room`
+  --> tests/errors/50_parent_without_has_parent.rs:63:1
+   |
+63 | struct Room {
+   | ^^^^^^^^^^^
+help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::Parent<P>`
+  --> src/read.rs
+   |
+   | impl<A: Store<P> + Store<Me>, P: HoldsMachine, Me: HasParent<P>> Read<A, Me> for Parent<P> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^------------^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                                                    |
+   |                                                    unsatisfied requirement introduced here: `Room: HasParent<Hall>`
+   = note: required for `state_graph_wiring::Parent<Hall>` to implement `state_graph_wiring::__private::Read<App, Room>`

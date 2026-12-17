@@ -1,6 +1,8 @@
 use crate::private::Store;
+use crate::read::Read;
 use crate::round::Core;
 use crate::versions::{Stamp, Versions};
+use crate::which::Ender;
 use crate::{Door, HoldsMachine, Locked, Wired};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
@@ -9,6 +11,8 @@ use alloc::vec::Vec;
 /// `T` exist in the app.
 pub struct Machines<T: HoldsMachine> {
     entries: BTreeMap<T::Id, Entry<T>>,
+    /// For each parent, the machines of this type that have it as a parent.
+    children: BTreeMap<Ender, BTreeSet<T::Id>>,
     log: Log<T::Id>,
 }
 
@@ -48,12 +52,15 @@ struct Entry<T> {
     spawned: Stamp,
     machine: Stamp,
     data: Stamp,
+    /// The parents it was added with. Fixed for as long as the machine lives.
+    parents: Vec<Ender>,
 }
 
 impl<T: HoldsMachine> Default for Machines<T> {
     fn default() -> Self {
         Self {
             entries: BTreeMap::new(),
+            children: BTreeMap::new(),
             log: Log::default(),
         }
     }
@@ -64,6 +71,7 @@ impl<T: HoldsMachine + Clone> Clone for Machines<T> {
     fn clone(&self) -> Self {
         Self {
             entries: self.entries.clone(),
+            children: self.children.clone(),
             log: Log::default(),
         }
     }
@@ -142,8 +150,44 @@ impl<T: HoldsMachine> Machines<T> {
     pub(crate) fn remove(&mut self, id: &T::Id) -> Option<T> {
         self.log.marked.remove(id);
         let entry = self.entries.remove(id)?;
+        for parent in &entry.parents {
+            if let Some(ids) = self.children.get_mut(parent) {
+                ids.remove(id);
+                if ids.is_empty() {
+                    self.children.remove(parent);
+                }
+            }
+        }
         self.log.touches.push((id.clone(), Touch::Removed));
         Some(entry.value)
+    }
+
+    /// The id of this machine's parent of type `P`, as it was when the machine was added.
+    pub(crate) fn parent_link<P: HoldsMachine>(&self, id: &T::Id) -> Option<&P::Id> {
+        self.entries
+            .get(id)?
+            .parents
+            .iter()
+            .find_map(|parent| parent.id_of::<P>())
+    }
+
+    /// The machines of this type that have this parent.
+    pub(crate) fn children_of(&self, parent: &Ender) -> Option<&BTreeSet<T::Id>> {
+        self.children.get(parent)
+    }
+
+    /// The links and the index of them name the same machines. For the audit.
+    pub(crate) fn links_agree(&self) -> bool {
+        let linked: usize = self.entries.values().map(|entry| entry.parents.len()).sum();
+        let indexed: usize = self.children.values().map(BTreeSet::len).sum();
+        linked == indexed
+            && self.entries.iter().all(|(id, entry)| {
+                entry.parents.iter().all(|parent| {
+                    self.children
+                        .get(parent)
+                        .is_some_and(|ids| ids.contains(id))
+                })
+            })
     }
 
     /// The touches from a reader's place in the log to its end.
@@ -199,9 +243,15 @@ impl<T: HoldsMachine> Machines<T> {
         true
     }
 
-    fn insert(&mut self, versions: &mut Versions, id: T::Id, value: T) {
+    fn insert(&mut self, versions: &mut Versions, id: T::Id, value: T, parents: Vec<Ender>) {
         let now = versions.stamp();
         self.log.touches.push((id.clone(), Touch::Added));
+        for parent in &parents {
+            self.children
+                .entry(parent.clone())
+                .or_default()
+                .insert(id.clone());
+        }
         self.entries.insert(
             id,
             Entry {
@@ -209,15 +259,24 @@ impl<T: HoldsMachine> Machines<T> {
                 spawned: now,
                 machine: now,
                 data: now,
+                parents,
             },
         );
     }
 }
 
 /// The one way a machine gets into the store, for `spawn` and for `restore`. A taken id is
-/// refused and reported, and the machine already there is left alone. Returns whether the
-/// machine went in.
-pub(crate) fn add<A, T>(app: &mut A, core: &mut Core<'_, A>, id: T::Id, value: T) -> bool
+/// refused and reported, and the machine already there is left alone. A start whose named
+/// parent is not there is refused as `parent_missing`; a restore does not look, because the
+/// parent may come later in the same restore, and the sweep ends a machine whose parent never
+/// came. Returns whether the machine went in.
+pub(crate) fn add<A, T>(
+    app: &mut A,
+    core: &mut Core<'_, A>,
+    id: T::Id,
+    value: T,
+    is_start: bool,
+) -> bool
 where
     A: Door + Store<T>,
     T: Wired<A>,
@@ -231,7 +290,17 @@ where
         core.report.lists_mut::<T>().refused.push((id, "only_one"));
         return false;
     }
-    machines.insert(core.versions, id.clone(), value);
+    if is_start && <T::Needs as Read<A, T>>::missing_parent(app, &value) {
+        core.report
+            .lists_mut::<T>()
+            .refused
+            .push((id, "parent_missing"));
+        return false;
+    }
+    let mut parents = Vec::new();
+    <T::Needs as Read<A, T>>::links(&value, &mut parents);
+    app.store_mut()
+        .insert(core.versions, id.clone(), value, parents);
     core.report.lists_mut::<T>().added.push(id);
     true
 }

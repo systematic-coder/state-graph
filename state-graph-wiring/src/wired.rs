@@ -27,13 +27,19 @@ pub struct Nothing;
 /// One wired struct inside the app `A`: who may start it, and what it does on its effects and
 /// on ending.
 pub trait Wired<A: Door>: HoldsMachine {
-    /// Who creates it, as history: `Outside`, or the machine type whose effect starts it.
+    /// Who creates it: `Outside`, or the machine type whose effect starts it.
     type StartedBy: Starter<A>;
 
     /// What it needs to go on living: `Nothing`, or `SameId<T>` (the `T` with my id),
     /// `Unique<T>` (the one `T`), `Every<T>`, or a tuple of two to four of them. When something
     /// it needs is missing, it ends.
     type Needs: Read<A, Self> + Needable;
+
+    /// Why this machine may go on living after the machine that started it is gone. A machine
+    /// started by another machine must have that machine in its `Needs` (`SameId`, `Unique` or
+    /// `Parent`), so it ends with it; `Some("why")` says in words why this one does not.
+    /// It is an error where the starter is in `Needs` anyway, and with `StartedBy = Outside`.
+    const MAY_OUTLIVE: Option<&'static str> = None;
 
     /// Whether the machine goes on living, given what it needs. It is asked when the machine,
     /// its data or something it needs has changed, and when the machine is new. It is not asked

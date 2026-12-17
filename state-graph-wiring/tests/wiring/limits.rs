@@ -378,8 +378,8 @@ impl Wired<Limits> for Nest {
     }
 }
 impl Wired<Limits> for Egg {
-    type Needs = state_graph_wiring::Nothing;
-    fn lives_while(&self, (): ()) -> bool {
+    type Needs = Unique<Nest>;
+    fn lives_while(&self, _: &Nest) -> bool {
         true
     }
 
@@ -422,6 +422,8 @@ impl Wired<Limits> for Ring {
 }
 // Each side starts the other with the next id and tells it to go, so no key ever repeats.
 impl Wired<Limits> for Aa {
+    // each starts the other, so neither can need the other: they would go in a circle
+    const MAY_OUTLIVE: Option<&'static str> = Some("a and b start each other");
     type Needs = state_graph_wiring::Nothing;
     fn lives_while(&self, (): ()) -> bool {
         true
@@ -440,6 +442,7 @@ impl Wired<Limits> for Aa {
     }
 }
 impl Wired<Limits> for Bb {
+    const MAY_OUTLIVE: Option<&'static str> = Some("a and b start each other");
     type Needs = state_graph_wiring::Nothing;
     fn lives_while(&self, (): ()) -> bool {
         true
@@ -751,6 +754,12 @@ fn a_restore_does_not_count_toward_the_spawn_limit() {
     let mut program = Program::<Limits>::new();
     program.cap_spawns(1);
     let (restored, report) = Program::<Limits>::restored(|out| {
+        out.restore::<Nest>(
+            NestId(1),
+            Nest {
+                machine: Locked::at(nest::State::Open(nest::Open), NoShared),
+            },
+        );
         for id in 1..=5 {
             out.restore::<Egg>(
                 EggId(id),

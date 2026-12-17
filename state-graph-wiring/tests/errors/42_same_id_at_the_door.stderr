@@ -1,4 +1,4 @@
-error[E0277]: `SameId<A>` cannot be used by `state_graph_wiring::Outside`: `A` is not a machine of the app `App`, or `state_graph_wiring::Outside` is not a living machine (the door and `on_end` hold no id of their own)
+error[E0277]: `A` cannot be reached from `state_graph_wiring::Outside` by its own id: `A` is not a machine of the app `App`, or `state_graph_wiring::Outside` is not a living machine (the door and `on_end` hold no id of their own)
   --> tests/errors/42_same_id_at_the_door.rs:75:13
    |
 75 |         out.send_maybe::<SameId<A>>(flip(), Gone::Ignore("gone"));

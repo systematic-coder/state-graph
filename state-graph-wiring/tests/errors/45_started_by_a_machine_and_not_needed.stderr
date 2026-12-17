@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: `Room` is started by a machine, and does not need it: put `SameId`, `Unique` or `Parent` of that machine in its `Needs`, so it ends with it, or set `MAY_OUTLIVE = Some("why")` to say why it may live on
+  --> tests/errors/45_started_by_a_machine_and_not_needed.rs:67:19
+   |
+67 | #[derive(Default, Wiring)]
+   |                   ^^^^^^ evaluation of `_` failed here

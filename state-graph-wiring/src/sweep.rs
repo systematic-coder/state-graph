@@ -98,8 +98,7 @@ impl<A: Door> Plan<A> {
     /// marked to end is already gone for everything that reads it (`Machines` does not show it),
     /// so no reader asked later sees a machine that is on its way out. The removals that follow
     /// change nothing a reader could still see, so a sweep needs no second pass of its own.
-    /// (A type that can be its own parent would need the pass repeated, and gets it with its
-    /// test.)
+    /// A parent is always of another type, so a link goes from a type to one asked before it.
     pub(crate) fn sweep(&self, app: &mut A, core: &mut Core<'_, A>, seen: &mut Seen) {
         for at in self.asking_order() {
             (self.types[at].check)(
@@ -206,6 +205,11 @@ where
     let name = crate::limits::short_name::<T>();
     if store.has_marks() {
         return Err(format!("{name}: a machine is still marked to end"));
+    }
+    if !store.links_agree() {
+        return Err(format!(
+            "{name}: the links to parents and their index differ"
+        ));
     }
     if let Some(id) = store.stamps_in_order() {
         return Err(format!(

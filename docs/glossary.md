@@ -96,10 +96,17 @@ Words used in the code, the README and the diagrams.
   (`StartedBy`), what it needs (`Needs`) and whether it goes on (`lives_while`),
   what it does on its effects (`on_effect`) and on ending (`on_end`).
 - **Needs**: the machines a machine reads to decide whether it lives: `Nothing`,
-  `SameId<T>`, `Unique<T>`, `Every<T>`, or two to four of them in a tuple. A machine
-  whose need is missing ends without being asked.
+  `SameId<T>`, `Unique<T>`, `Every<T>`, `Parent<T>`, or two to four of them in a tuple. A
+  machine whose need is missing ends without being asked.
 - **SameId**: the machine of type `T` with the same id as this one.
 - **Unique**: the one machine of type `T`; the app refuses a second.
+- **Parent**: the machine of another type that this one hangs from. `Parent<T>` in `Needs`,
+  and `impl HasParent<T>` (`parent_id`, `None` when it has no parent). The program reads the
+  link once, when the machine is added, and an edit cannot move it. The child ends in the
+  same sweep as its parent, before it.
+- **MAY_OUTLIVE**: `Some("why")` on a machine that is started by another machine and goes on
+  living after it. Without it, a machine started by another machine must have that machine in
+  `Needs` (`SameId`, `Unique` or `Parent`).
 - **Sweep**: the check after the queue is empty. It asks each machine whose need
   changed whether it lives, marks the ones that do not, and removes them: the types
   that need others first, a type's higher id before its lower.

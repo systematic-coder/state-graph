@@ -7,6 +7,10 @@ use crate::which::Who;
 pub struct Node {
     pub name: &'static str,
     pub needs: Deps,
+    /// Where the machine type that starts it stands; `None` when an event from outside does.
+    pub starter: Option<usize>,
+    /// Whether it says (`MAY_OUTLIVE`) that it may live on after its starter.
+    pub outlives: bool,
 }
 
 /// 1 when one of these reads says `kind` of the type at position `at`.
@@ -23,14 +27,44 @@ const fn reads(deps: &Deps, at: usize, kind: Kind) -> u8 {
     0
 }
 
-/// 1 when `SameId` of the type at `at` is among these reads.
-pub const fn same_id_in(deps: &Deps, at: usize) -> u8 {
-    reads(deps, at, Kind::SameId)
+/// For each pair of types (the reader, then the type read), 1 when the reader has `kind` of
+/// that type in its needs. The derive reads the answers through one named constant, which the
+/// compiler works out once.
+const fn grid<const N: usize>(nodes: &[Node; N], kind: Kind) -> [[u8; N]; N] {
+    let mut out = [[0u8; N]; N];
+    let mut me = 0;
+    while me < N {
+        let mut at = 0;
+        while at < N {
+            out[me][at] = reads(&nodes[me].needs, at, kind);
+            at += 1;
+        }
+        me += 1;
+    }
+    out
 }
 
-/// 1 when `Unique` of the type at `at` is among these reads.
-pub const fn unique_in(deps: &Deps, at: usize) -> u8 {
-    reads(deps, at, Kind::Unique)
+/// The pairs where `SameId` is in the needs.
+pub const fn same_id_grid<const N: usize>(nodes: &[Node; N]) -> [[u8; N]; N] {
+    grid(nodes, Kind::SameId)
+}
+
+/// The pairs where `Unique` (1) or `Parent` (2), or both (3), are in the needs. One number for
+/// both, because each fact the compiler has to work out for every pair of types costs build time.
+pub const fn unique_and_parent_grid<const N: usize>(nodes: &[Node; N]) -> [[u8; N]; N] {
+    let unique = grid(nodes, Kind::Unique);
+    let parent = grid(nodes, Kind::Parent);
+    let mut out = [[0u8; N]; N];
+    let mut me = 0;
+    while me < N {
+        let mut at = 0;
+        while at < N {
+            out[me][at] = unique[me][at] + 2 * parent[me][at];
+            at += 1;
+        }
+        me += 1;
+    }
+    out
 }
 
 /// Which types are named by a `Unique` anywhere in the needs: a second machine of such a type
@@ -87,15 +121,19 @@ pub const fn levels<const N: usize>(nodes: &[Node; N]) -> [usize; N] {
     level
 }
 
-/// Which types read their own type in their needs.
+/// Which types read their own type in their needs, as a `SameId`, `Unique` or `Every`.
 pub const fn reads_itself<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
+    reads_itself_as(nodes, false)
+}
+
+const fn reads_itself_as<const N: usize>(nodes: &[Node; N], parent: bool) -> [bool; N] {
     let mut out = [false; N];
     let mut me = 0;
     while me < N {
         let mut i = 0;
         while i < 4 {
-            if let Some(Dep { at, .. }) = nodes[me].needs[i] {
-                if at == me {
+            if let Some(Dep { at, kind }) = nodes[me].needs[i] {
+                if at == me && (kind as u8 == Kind::Parent as u8) == parent {
                     out[me] = true;
                 }
             }
@@ -104,6 +142,93 @@ pub const fn reads_itself<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
         me += 1;
     }
     out
+}
+
+/// Whether `me` needs the type at `at` in a way that ends it with that machine: anything but
+/// `Every`, which only counts them.
+const fn needs_to_live(nodes_needs: &Deps, at: usize) -> bool {
+    let mut i = 0;
+    while i < 4 {
+        if let Some(Dep { at: dep, kind }) = nodes_needs[i] {
+            if dep == at && kind as u8 != Kind::Every as u8 {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
+/// What is wrong with how each type is started, as a number the derive turns into a sentence:
+/// 0 nothing; 1 its parent is of its own type; 2 a machine starts it and it neither needs that
+/// machine nor says why not; 3 it says it may outlive a starter it needs; 4 it says it may
+/// outlive a starter and is started from outside; 5 its full name is another type's.
+pub const fn start_faults<const N: usize>(nodes: &[Node; N]) -> [u8; N] {
+    let own_parent = reads_itself_as(nodes, true);
+    let clash = names_clash(nodes);
+    let mut out = [0u8; N];
+    let mut me = 0;
+    while me < N {
+        out[me] = if own_parent[me] {
+            1
+        } else if clash[me] {
+            5
+        } else {
+            match nodes[me].starter {
+                Some(starter) => {
+                    let needs = needs_to_live(&nodes[me].needs, starter);
+                    if nodes[me].outlives && needs {
+                        3
+                    } else if !nodes[me].outlives && !needs {
+                        2
+                    } else {
+                        0
+                    }
+                }
+                None => {
+                    if nodes[me].outlives {
+                        4
+                    } else {
+                        0
+                    }
+                }
+            }
+        };
+        me += 1;
+    }
+    out
+}
+
+/// Which types share their full name with another type of the app.
+pub const fn names_clash<const N: usize>(nodes: &[Node; N]) -> [bool; N] {
+    let mut out = [false; N];
+    let mut a = 0;
+    while a < N {
+        let mut b = a + 1;
+        while b < N {
+            if same_text(nodes[a].name.as_bytes(), nodes[b].name.as_bytes()) {
+                out[a] = true;
+                out[b] = true;
+            }
+            b += 1;
+        }
+        a += 1;
+    }
+    out
+}
+
+const fn same_text(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 /// Whether `me` reads a type that is still in `alive` (not itself).
@@ -183,7 +308,7 @@ pub struct Is<const N: u8>;
 /// pair. It is not written for `Outside` and `Nothing`: they are not living machines, and the
 /// words that start from a living machine ask for this trait.
 #[diagnostic::on_unimplemented(
-    message = "`SameId<{T}>` cannot be used by `{Self}`: `{T}` is not a machine of the app `{A}`, or `{Self}` is not a living machine (the door and `on_end` hold no id of their own)",
+    message = "`{T}` cannot be reached from `{Self}` by its own id: `{T}` is not a machine of the app `{A}`, or `{Self}` is not a living machine (the door and `on_end` hold no id of their own)",
     label = "at the door and in `on_end` use `Every`, `Unique`, or `send_to` with the id you hold"
 )]
 pub trait Facts<A, T>: Who {
@@ -194,8 +319,9 @@ pub trait Facts<A, T>: Who {
     type SameIdNeeded;
 }
 
-/// Whether `Unique<T>` is in the needs. The door and an ending machine have it too: for them it
-/// is never needed.
+/// Whether `Unique<T>` and `Parent<T>` are in the needs: `Is<0>` neither, `Is<1>` `Unique`,
+/// `Is<2>` `Parent`, `Is<3>` both. The door and an ending machine have it too: for them neither
+/// is ever needed.
 pub trait UniqueFact<A, T>: Who {
     type Needed;
 }
@@ -206,12 +332,14 @@ pub trait UniqueFact<A, T>: Who {
 )]
 pub trait InNeeds<S, Me> {}
 impl<S, Me> InNeeds<S, Me> for Is<1> {}
+impl<S, Me> InNeeds<S, Me> for Is<3> {}
 
 #[diagnostic::on_unimplemented(
     message = "`{S}` is in the `Needs` of `{Me}`, so it cannot be missing: use `send`"
 )]
 pub trait NotInNeeds<S, Me> {}
 impl<S, Me> NotInNeeds<S, Me> for Is<0> {}
+impl<S, Me> NotInNeeds<S, Me> for Is<2> {}
 
 /// Some machine has `Unique<T>` in its `Needs`, so a second `T` is refused and `Unique<T>`
 /// means the one machine there is.
@@ -221,3 +349,12 @@ impl<S, Me> NotInNeeds<S, Me> for Is<0> {}
 )]
 pub trait OneIsKept<T> {}
 impl<T> OneIsKept<T> for Is<1> {}
+
+/// `Parent<T>` is in the needs of the machine that sends, so it has such a parent.
+#[diagnostic::on_unimplemented(
+    message = "`Parent<{T}>` is not in the `Needs` of `{Me}`, so it has no such parent: add it to `Needs`",
+    label = "`send_maybe::<Parent<..>>` is for a machine whose `Needs` has the parent"
+)]
+pub trait ParentIsNeeded<T, Me> {}
+impl<T, Me> ParentIsNeeded<T, Me> for Is<2> {}
+impl<T, Me> ParentIsNeeded<T, Me> for Is<3> {}

@@ -111,6 +111,7 @@ impl Wired<Cascade> for Maker {
 }
 
 impl Wired<Cascade> for Phoenix {
+    const MAY_OUTLIVE: Option<&'static str> = Some("it ends at once, whatever started it");
     type Needs = Nothing;
     fn lives_while(&self, (): ()) -> bool {
         false

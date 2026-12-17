@@ -24,6 +24,12 @@ help: the following other types implement trait `state_graph_wiring::__private::
    | | where
    | |     <A as Store<T>>::OnlyOne: OneIsKept<T>,
    | |___________________________________________^ `Unique<T>`
+...
+   | / impl<A: Door + Store<P>, P: Wired<A>, Me: Facts<A, P> + UniqueFact<A, P>> Which<A, Me> for Parent<P>
+   | | where
+   | |     A: Store<Me::Me>,
+   | |     Me::Me: HasParent<P>,
+   | |_________________________^ `Parent<P>`
 
 error[E0277]: `Room` cannot be used with `send`: if its machine may be missing, use `send_maybe` and say what happens when it is gone
   --> tests/errors/29_send_without_saying_which.rs:56:47

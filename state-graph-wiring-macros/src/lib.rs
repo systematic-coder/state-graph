@@ -216,6 +216,46 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             )
         })
         .collect();
+    let parent_itself_sentences: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` has `Parent<{name}>`: a machine whose parent is of its own type is not supported"
+            )
+        })
+        .collect();
+    let starter_sentences: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` is started by a machine, and does not need it: put `SameId`, `Unique` or `Parent` of that machine in its `Needs`, so it ends with it, or set `MAY_OUTLIVE = Some(\"why\")` to say why it may live on"
+            )
+        })
+        .collect();
+    let pointless_sentences: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` has `MAY_OUTLIVE` but needs the machine that starts it, so it cannot outlive it: take `MAY_OUTLIVE` out"
+            )
+        })
+        .collect();
+    let outside_sentences: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` has `MAY_OUTLIVE` but is started from `Outside`, which is no machine it could outlive: take `MAY_OUTLIVE` out"
+            )
+        })
+        .collect();
+    let clash_sentences: Vec<String> = names
+        .iter()
+        .map(|name| {
+            format!(
+                "`{name}` has the same full name as another machine type of the app (two versions of one crate?): the app cannot tell them apart"
+            )
+        })
+        .collect();
     let circle_sentences: Vec<String> = names
         .iter()
         .map(|name| {
@@ -225,19 +265,19 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         })
         .collect();
     let mut facts = Vec::new();
-    for me in machine_types.iter() {
+    for (me_index, me) in machine_types.iter().enumerate() {
         for (t_index, t) in machine_types.iter().enumerate() {
             facts.push(quote! {
                 impl ::state_graph_wiring::__private::Facts<#app, #t> for #me {
                     type Me = #me;
-                    type SameIdNeeded =
-                        ::state_graph_wiring::__private::Is<{ ::state_graph_wiring::__private::same_id_in(&<<#me as ::state_graph_wiring::Wired<#app>>::Needs as ::state_graph_wiring::__private::Read<#app, #me>>::DEPS, #t_index) }>;
+                                        type SameIdNeeded =
+                        ::state_graph_wiring::__private::Is<{ <#app>::__DERIVE_ONLY_SAME_ID_GRID[#me_index][#t_index] }>;
                     fn id(id: &<#me as ::state_graph_wiring::HoldsMachine>::Id)
                         -> &<#me as ::state_graph_wiring::HoldsMachine>::Id { id }
                 }
                 impl ::state_graph_wiring::__private::UniqueFact<#app, #t> for #me {
                     type Needed =
-                        ::state_graph_wiring::__private::Is<{ ::state_graph_wiring::__private::unique_in(&<<#me as ::state_graph_wiring::Wired<#app>>::Needs as ::state_graph_wiring::__private::Read<#app, #me>>::DEPS, #t_index) }>;
+                        ::state_graph_wiring::__private::Is<{ <#app>::__DERIVE_ONLY_OTHER_GRID[#me_index][#t_index] }>;
                 }
             });
         }
@@ -259,6 +299,9 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     name: <#machine_types as ::state_graph_wiring::HoldsMachine>::__DERIVE_ONLY_NAME,
                     needs: <<#machine_types as ::state_graph_wiring::Wired<#app>>::Needs
                         as ::state_graph_wiring::__private::Read<#app, #machine_types>>::DEPS,
+                    starter: <<#machine_types as ::state_graph_wiring::Wired<#app>>::StartedBy
+                        as ::state_graph_wiring::__private::Starter<#app>>::AT,
+                    outlives: <#machine_types as ::state_graph_wiring::Wired<#app>>::MAY_OUTLIVE.is_some(),
                 }),*
             ];
             #[doc(hidden)]
@@ -267,6 +310,15 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             #[doc(hidden)]
             const __DERIVE_ONLY_ITSELF: [bool; #count] =
                 ::state_graph_wiring::__private::reads_itself(&Self::__DERIVE_ONLY_NODES);
+            #[doc(hidden)]
+            const __DERIVE_ONLY_SAME_ID_GRID: [[u8; #count]; #count] =
+                ::state_graph_wiring::__private::same_id_grid(&Self::__DERIVE_ONLY_NODES);
+            #[doc(hidden)]
+            const __DERIVE_ONLY_OTHER_GRID: [[u8; #count]; #count] =
+                ::state_graph_wiring::__private::unique_and_parent_grid(&Self::__DERIVE_ONLY_NODES);
+            #[doc(hidden)]
+            const __DERIVE_ONLY_START_FAULT: [u8; #count] =
+                ::state_graph_wiring::__private::start_faults(&Self::__DERIVE_ONLY_NODES);
             #[doc(hidden)]
             const __DERIVE_ONLY_CIRCLE: [bool; #count] =
                 ::state_graph_wiring::__private::in_a_circle(&Self::__DERIVE_ONLY_NODES);
@@ -281,6 +333,14 @@ fn wiring_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 !<#app>::__DERIVE_ONLY_ITSELF[#level_indexes],
                 #itself_sentences
             );
+            const _: () = match <#app>::__DERIVE_ONLY_START_FAULT[#level_indexes] {
+                0 => {}
+                1 => panic!(#parent_itself_sentences),
+                2 => panic!(#starter_sentences),
+                3 => panic!(#pointless_sentences),
+                4 => panic!(#outside_sentences),
+                _ => panic!(#clash_sentences),
+            };
             const _: () = assert!(
                 !<#app>::__DERIVE_ONLY_CIRCLE[#level_indexes],
                 #circle_sentences

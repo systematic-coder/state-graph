@@ -1,0 +1,34 @@
+error[E0277]: `state_graph_wiring::Parent<Hall>` cannot be used with `send`: if its machine may be missing, use `send_maybe` and say what happens when it is gone
+   --> tests/errors/53_send_to_a_parent.rs:107:28
+    |
+107 |                 out.send::<Parent<Hall>>(hall_machine::Input::Close(hall_machine::Close))
+    |                     ----   ^^^^^^^^^^^^ the trait `state_graph_wiring::__private::NeverMissing<App, Room>` is not implemented for `state_graph_wiring::Parent<Hall>`
+    |                     |
+    |                     required by a bound introduced by this call
+    |
+help: the following other types implement trait `state_graph_wiring::__private::NeverMissing<A, Me>`
+   --> src/which.rs
+    |
+    |   impl<A: Door + Store<T>, T: Wired<A>, Me: Who> NeverMissing<A, Me> for Every<T> {}
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Every<T>`
+...
+    | / impl<A: Door + Store<T>, T: Wired<A>, Me: Facts<A, T>> NeverMissing<A, Me> for SameId<T>
+    | | where
+    | |     T::Id: SameIdType<<Me::Me as HoldsMachine>::Id>,
+    | |     Me::SameIdNeeded: InNeeds<SameId<T>, Me>,
+    | |_____________________________________________^ `SameId<T>`
+...
+    | / impl<A: Door + Store<T>, T: Wired<A>, Me: UniqueFact<A, T>> NeverMissing<A, Me> for Unique<T>
+    | | where
+    | |     Me::Needed: InNeeds<Unique<T>, Me>,
+    | |     <A as Store<T>>::OnlyOne: OneIsKept<T>,
+    | |___________________________________________^ `Unique<T>`
+note: required by a bound in `state_graph_wiring::Outbox::<A, Me>::send`
+   --> src/outbox.rs
+    |
+    | impl<A: Door, Me: Who> Outbox<A, Me> {
+...
+    |     pub fn send<S>(&mut self, input: InputOf<S::T>)
+    |     where
+    |         S: NeverMissing<A, Me>,
+    |            ^^^^^^^^^^^^^^^^^^^ required by this bound in `Outbox::<A, Me>::send`

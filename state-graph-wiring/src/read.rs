@@ -1,9 +1,10 @@
 //! Readers: what a machine reads to know whether it still lives. Hidden plumbing; a person
 //! writes the words (`SameId<Call>`, `Unique<Turn>`, `Nothing`, tuples of them) in `Needs`.
 use crate::private::Store;
-use crate::which::Who;
-use crate::{Every, HoldsMachine, Nothing, SameId, Unique};
+use crate::which::{Ender, Who};
+use crate::{Every, HasParent, HoldsMachine, Nothing, Parent, SameId, Unique};
 use alloc::collections::BTreeSet;
+use alloc::vec::Vec;
 
 /// What kind of reader a dependency is.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -11,6 +12,7 @@ pub enum Kind {
     SameId,
     Unique,
     Every,
+    Parent,
 }
 
 /// One thing a reader reads: the position of a machine type in the app, and how.
@@ -100,6 +102,14 @@ pub trait Read<A, Me: Who> {
     /// Adds the machines that have to be asked again because of what was touched since the
     /// reader last looked.
     fn wake(_ctx: &Ctx<'_, A>, _wake: &mut Wake<Me::MyId>) {}
+    /// Adds the parents this machine names. The program reads them once, when it adds the
+    /// machine.
+    fn links(_me: &Me, _out: &mut Vec<Ender>) {}
+    /// Whether the machine names a parent that is not in the app. Asked when a machine is
+    /// started.
+    fn missing_parent(_app: &A, _me: &Me) -> bool {
+        false
+    }
 }
 
 /// Whether anything of type `T` was touched since the reader last looked.
@@ -117,6 +127,7 @@ impl Needable for Nothing {}
 impl<T> Needable for SameId<T> {}
 impl<T> Needable for Unique<T> {}
 impl<T> Needable for Every<T> {}
+impl<T> Needable for Parent<T> {}
 
 impl<A, Me: Who> Read<A, Me> for Nothing {
     type Item<'a>
@@ -219,6 +230,48 @@ impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Every<T> {
     }
 }
 
+/// The parent is of another type, so it is read from the link the program keeps for this
+/// machine. A machine with no parent has nothing to read and lives on; one whose parent is gone
+/// ends.
+impl<A: Store<P> + Store<Me>, P: HoldsMachine, Me: HasParent<P>> Read<A, Me> for Parent<P> {
+    const DEPS: Deps = [
+        Some(Dep {
+            at: <A as Store<P>>::AT,
+            kind: Kind::Parent,
+        }),
+        None,
+        None,
+        None,
+    ];
+    type Item<'a>
+        = Option<&'a P>
+    where
+        A: 'a;
+    fn fetch<'a>(ctx: &Ctx<'a, A>, id: &Me::Id, _: &Me) -> Option<Option<&'a P>> {
+        let Some(parent) = <A as Store<Me>>::store(ctx.app).parent_link::<P>(id) else {
+            return Some(None);
+        };
+        <A as Store<P>>::store(ctx.app).get(parent).map(Some)
+    }
+    fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::Id>) {
+        let children = <A as Store<Me>>::store(ctx.app);
+        for (id, _) in ctx.window::<P>() {
+            if let Some(ids) = children.children_of(&Ender::of::<P>(id.clone())) {
+                wake.ids.extend(ids.iter().cloned());
+            }
+        }
+    }
+    fn links(me: &Me, out: &mut Vec<Ender>) {
+        if let Some(parent) = me.parent_id() {
+            out.push(Ender::of::<P>(parent));
+        }
+    }
+    fn missing_parent(app: &A, me: &Me) -> bool {
+        me.parent_id()
+            .is_some_and(|parent| <A as Store<P>>::store(app).get(&parent).is_none())
+    }
+}
+
 macro_rules! tuples {
     ($($x:ident)+) => {
         impl<A, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
@@ -229,6 +282,12 @@ macro_rules! tuples {
             }
             fn wake(ctx: &Ctx<'_, A>, wake: &mut Wake<Me::MyId>) {
                 $($x::wake(ctx, wake);)+
+            }
+            fn links(me: &Me, out: &mut Vec<Ender>) {
+                $($x::links(me, out);)+
+            }
+            fn missing_parent(app: &A, me: &Me) -> bool {
+                false $(|| $x::missing_parent(app, me))+
             }
         }
         impl<$($x: Needable),+> Needable for ($($x,)+) {}

@@ -50,9 +50,16 @@ pub trait Store<T: HoldsMachine>: Sized {
 }
 
 /// Who may start a machine: `Outside`, or a machine type that has a `Machines<..>` field in the app.
-pub trait Starter<A> {}
-impl<A> Starter<A> for Outside {}
-impl<A: Store<T>, T: HoldsMachine> Starter<A> for T {}
+pub trait Starter<A> {
+    /// Where the starter stands in the app's list of machine types; `None` for `Outside`.
+    const AT: Option<usize>;
+}
+impl<A> Starter<A> for Outside {
+    const AT: Option<usize> = None;
+}
+impl<A: Store<T>, T: HoldsMachine> Starter<A> for T {
+    const AT: Option<usize> = Some(<A as Store<T>>::AT);
+}
 
 /// A machine whose `StartedBy` is `Me` may be started by the outbox of `Me` and by no other.
 #[diagnostic::on_unimplemented(
