@@ -75,6 +75,24 @@ mod light {
     }
 
     #[test]
+    fn running_and_applied_are_debug() {
+        let mut run = Running::<Light>::start(State::Off(Off));
+        let applied = run.apply(&Input::Switch(Switch));
+        assert_eq!(format!("{applied:?}"), "Moved { effects: [] }");
+        assert_eq!(
+            format!("{run:?}"),
+            "Running { state: On(On { level: 3 }), shared: NoShared }"
+        );
+        let applied = run.apply(&Input::Dim(Dim));
+        assert_eq!(format!("{applied:?}"), "Moved { effects: [] }");
+        let mut run = Running::<Light>::start(State::Off(Off));
+        assert_eq!(
+            format!("{:?}", run.apply(&Input::Dim(Dim))),
+            "Refused { reason: Dark }"
+        );
+    }
+
+    #[test]
     fn new_starts_from_a_state_with_data() {
         let mut run = Running::<Light>::new(State::On(On { level: 0 }), state_graph::NoShared);
         assert!(matches!(

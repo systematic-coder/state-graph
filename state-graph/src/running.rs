@@ -75,6 +75,36 @@ where
     }
 }
 
+impl<M: Machine> core::fmt::Debug for Running<M>
+where
+    M::State: core::fmt::Debug,
+    M::Shared: core::fmt::Debug,
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Running")
+            .field("state", &self.state)
+            .field("shared", &self.shared)
+            .finish()
+    }
+}
+
+impl<M: Machine> core::fmt::Debug for Applied<M>
+where
+    M::Effect: core::fmt::Debug,
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Applied::Moved { effects } => {
+                f.debug_struct("Moved").field("effects", effects).finish()
+            }
+            Applied::Refused { reason } => {
+                f.debug_struct("Refused").field("reason", reason).finish()
+            }
+            Applied::Unchanged => f.write_str("Unchanged"),
+        }
+    }
+}
+
 impl<M: Machine<Shared = NoShared, Given = NoGiven>> Running<M> {
     /// Start a machine that has no shared data.
     pub fn start(state: M::State) -> Self {
