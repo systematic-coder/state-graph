@@ -6,6 +6,10 @@ use state_graph::{Machine, Running};
 /// program steps it.
 ///
 /// It holds an `Arc`, so a clone is a pointer copy however much state the machine carries.
+///
+/// The machine's shared data must not hold a `Cell`, a `RefCell` or a lock: those change
+/// without a step, so the change would not show in the report, and a clone of the program
+/// would share it.
 pub struct Locked<M: Machine>(Arc<Running<M>>);
 
 impl<M: Machine> Locked<M> {

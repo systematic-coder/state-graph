@@ -44,10 +44,8 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
     {
         let me = self.me.clone();
         self.items.push(Box::new(move |app, core| {
-            for id in S::ids(app, &me).into_iter().rev() {
-                core.queue
-                    .push_front(message::<A, S::T>(id, input.clone(), None));
-            }
+            let ids = S::ids(app, &me).into_iter();
+            core.put_first(ids.map(|id| message::<A, S::T>(id, input.clone(), None)));
         }));
     }
 

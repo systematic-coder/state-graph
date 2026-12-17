@@ -35,7 +35,8 @@ pub trait Wired<A: Door>: HoldsMachine {
         effect: <Self::Machine as Machine>::Effect,
     );
 
-    /// What to do when the machine ends. The id is a parameter because the outbox of an ending
+    /// What to do when the machine ends. The program does not call this, because nothing
+    /// ends a machine. The id is a parameter because the outbox of an ending
     /// machine names no machine, so it cannot know the type of the id.
     fn on_end(&self, _id: &Self::Id, _out: &mut Outbox<A, Nothing>) {}
 }

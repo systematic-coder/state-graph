@@ -2,6 +2,9 @@
 use state_graph_wiring::{HoldsMachine, Locked};
 
 pub mod gate {
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Opened;
+
     state_graph::machine! {
         name: Gate;
         refusals: "fixture.gate";
@@ -9,6 +12,7 @@ pub mod gate {
 
         states { Shut, Open }
         inputs { Push }
+        reactions { opened -> Opened; }
         start: Shut;
         final: [Open];
 
@@ -17,10 +21,18 @@ pub mod gate {
             Open + Push => unchanged("already open");
         }
     }
+
+    fn opened(change: &Change<'_>) -> Vec<Opened> {
+        match change.new {
+            State::Open(_) => vec![Opened],
+            State::Shut(_) => vec![],
+        }
+    }
 }
 
 #[derive(HoldsMachine)]
 #[machine(id = u32)]
 pub struct Gate {
     pub machine: Locked<gate::Gate>,
+    pub label: String,
 }

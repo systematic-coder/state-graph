@@ -340,3 +340,13 @@ fn the_report_prints_what_it_listed() {
         assert!(text.contains(word), "{word} missing from {text}");
     }
 }
+
+#[test]
+fn a_move_to_the_same_state_runs_its_effects_but_is_not_listed_as_moved() {
+    let mut program = turn_with_calls(&[]);
+    // `Open + Request => Open` moves to an equal state with equal data, and admits a call.
+    let report = program.send(Event::Request(TurnId(1), CallId(1)));
+    assert_eq!(report.added::<Call>(), [CallId(1)]);
+    assert!(report.moved::<Turn>().is_empty());
+    assert_eq!(turn_state(&program, 1), &turn::State::Open(turn::Open));
+}

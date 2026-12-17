@@ -12,11 +12,20 @@ pub(crate) struct Core<'a, A: Door> {
 }
 
 impl<A: Door> Core<'_, A> {
-    /// Takes over what a handler pushed: its items to the back of the queue, its outputs to the report.
+    /// Takes over what a handler pushed: its items to the back of the queue, its outputs to the
+    /// report. What a message causes therefore runs after everything already waiting.
     pub(crate) fn take<Me: Who>(&mut self, outbox: Outbox<A, Me>) {
         let (items, out) = outbox.into_parts();
         self.queue.extend(items);
         self.report.out.extend(out);
+    }
+
+    /// Puts the messages that a `send` turned into at the front, in the order given, so that
+    /// they run before anything the sender pushed after it.
+    pub(crate) fn put_first(&mut self, items: impl DoubleEndedIterator<Item = Item<A>>) {
+        for item in items.rev() {
+            self.queue.push_front(item);
+        }
     }
 }
 

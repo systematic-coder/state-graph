@@ -169,6 +169,7 @@ struct ParcelId(u32);
 #[machine(id = OrderId)]
 struct Order {
     machine: Locked<order::Order>,
+    note: String, // data beside the machine; only an `edit` at the door changes it
 }
 
 #[derive(HoldsMachine)]
@@ -206,6 +207,7 @@ enum Event {
     Open(OrderId),
     Pack(ParcelId),
     Close(OrderId),
+    Note(OrderId, String),
 }
 
 impl Door for App {
@@ -214,7 +216,7 @@ impl Door for App {
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
         match event {
             Event::Open(id) => {
-                out.spawn::<Order>(id, order::State::Open(order::Open), NoShared, |machine| Order { machine })
+                out.spawn::<Order>(id, order::State::Open(order::Open), NoShared, |machine| Order { machine, note: String::new() })
             }
             Event::Pack(id) => {
                 out.spawn::<Parcel>(id, parcel::State::Packed(parcel::Packed), NoShared, |machine| Parcel { machine })
@@ -225,6 +227,10 @@ impl Door for App {
                 order::Input::Close(order::Close),
                 Gone::Ignore("the order was removed"),
             ),
+            // data beside a machine changes only here, at the door, and never touches the machine
+            Event::Note(id, note) => out.edit::<Order>(id, Gone::Ignore("the order was removed"), move |order| {
+                order.note = note
+            }),
         }
     }
 }
@@ -234,6 +240,11 @@ let _ = program.send_all([Event::Open(OrderId(1)), Event::Pack(ParcelId(1)), Eve
 let report = program.send(Event::Close(OrderId(1)));
 assert_eq!(report.moved::<Order>(), [OrderId(1)]);
 assert_eq!(report.moved::<Parcel>(), [ParcelId(1), ParcelId(2)]);
+let report = program.send(Event::Note(OrderId(1), "left at the door".into()));
+assert_eq!(report.edited::<Order>(), [OrderId(1)]);
+assert!(report.moved::<Order>().is_empty());
+let order = program.app().orders.get(&OrderId(1));
+assert!(order.is_some_and(|order| order.note == "left at the door"));
 let parcel = program.app().parcels.get(&ParcelId(1));
 assert!(parcel.is_some_and(|p| p.machine().get().state() == &parcel::State::Cancelled(parcel::Cancelled)));
 ```
@@ -259,6 +270,12 @@ collected, in the order it was pushed, after what is already waiting.
   or step it. Only the door's outbox has `edit` and `restore`. A machine whose effect has
   to change data emits an output, the host answers with a new event at the door, and the
   door function edits and sends. Edited structs are listed in `report.edited::<T>()`.
+- **Order.** The queue is first in, first out. What a message causes runs after everything
+  that is already waiting, never in the middle of it. If two `A` machines each tell every
+  `B`, the first `A` moves, then the second `A` moves, and only then do the `B` machines
+  move; what the `B` machines cause comes after that. A `send::<Every<B>>` picks its
+  machines when it is reached, and its messages run before anything the sender pushed
+  after it.
 - `out.emit(output)` hands a `Door::Out` to the outside; `report.out` has them in the
   order they were pushed. All three outboxes (the door's, `on_effect`'s and `on_end`'s) can
   send to an id and emit.
@@ -268,6 +285,10 @@ collected, in the order it was pushed, after what is already waiting.
   (`report.moved::<T>()`) only if its state or its shared data differs afterwards.
 - The effects of one move are handled in the order the machine's reactions are declared,
   each with its own outbox.
+- `on_end` is never called: nothing ends a machine. It has a default that does nothing.
+- A machine's shared data must not hold a `Cell`, a `RefCell` or a lock. Those change
+  without a step, so the change would not show in the report, and a cloned program would
+  share it.
 - A machine whose `Given` is not `NoGiven` cannot be wired: a step needs the facts and
   nothing can supply them. The build says so with rustc's own text.
 

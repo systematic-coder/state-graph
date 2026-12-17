@@ -2,6 +2,7 @@
 //! is dead code.
 mod cross_crate;
 mod errors;
+mod levels;
 mod messages;
 mod no_std;
 mod shared;
