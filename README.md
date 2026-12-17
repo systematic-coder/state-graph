@@ -478,6 +478,21 @@ Shut + Lock -> Shut: (moved, no effects)
 Shut + Lock -> Open: OpenAnnounced
 ```
 
+Each line lists the combinations of effects that one step produced, separated by
+` | `. Inside a combination the effects are in reaction order, each once. A
+combination found by several samples appears once, and the order of the samples
+does not matter. This line says that `Record` and `After` happen together, or
+`Record` and `Complete` do, and never all three:
+
+```text
+Idle + Finish -> Done: Record, After | Record, Complete
+Idle + Finish -> Done: (no effects) | Record
+```
+
+The second form is a row where some samples cause nothing: `(no effects)` comes
+first. When no sample causes anything the line reads `(moved, no effects)`, with the
+`no_effects` reason if the row has one.
+
 A stale or missing file is rewritten and the test fails, as with the diagram.
 The test also fails when:
 
@@ -489,6 +504,11 @@ The test also fails when:
 - a row that can answer `unchanged` was never seen doing so (it prints
   `S + I -> unchanged: sample + input, ...`);
 - a sample came out `unchanged` but its function changed the shared working copy.
+
+The effects test runs the reactions on unchanged answers too, with `new` the same as
+`old` (and `new_shared` the same as `old_shared`), and they must return nothing
+there. A reaction that looks only at the event and the old state has to check that
+something changed, for example `change.old != change.new`.
 
 The effects test also guards `unchanged` rows. For every sample that came out
 unchanged it runs the reactions on a change where `new` is `old` and `new_shared`

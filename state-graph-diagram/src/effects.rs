@@ -5,7 +5,7 @@
 //! samples come from the machine's own tests; a row no sample reaches fails the test.
 
 use state_graph::{Change, Graph, Machine, RowUnchanged, Step};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The states and inputs to drive. Names are for messages and the file.
@@ -101,28 +101,54 @@ where
                     ));
                     continue;
                 };
-                let mut names: Vec<&'static str> = Vec::new();
+                // Each different combination one step produced, each effect once, in
+                // reaction order. Sorting by reaction position keeps the file independent
+                // of the order of the samples.
+                let position = |name: &&'static str| {
+                    graph
+                        .effects
+                        .iter()
+                        .position(|each| each == name)
+                        .unwrap_or(usize::MAX)
+                };
+                let mut combinations: BTreeSet<Vec<(usize, &'static str)>> = BTreeSet::new();
                 for (sample, effects) in samples {
                     row_effects += effects.len();
+                    let mut names: Vec<&'static str> = Vec::new();
                     for effect in effects {
                         if !names.contains(effect) {
                             names.push(effect);
                         }
                     }
+                    names.sort_by_key(position);
+                    combinations.insert(names.iter().map(|name| (position(name), *name)).collect());
                     if let (Some(reason), Some(first)) = (row.no_effects, effects.first()) {
                         failures.push(format!(
                             "row `{label}` is marked no_effects(\"{reason}\") but sample state `{sample}` produced {first}: delete the mark or change the reaction"
                         ));
                     }
                 }
-                names.sort_by_key(|name| graph.effects.iter().position(|each| each == name));
-                let shown = if names.is_empty() {
+                let shown = if combinations.iter().all(Vec::is_empty) {
                     match row.no_effects {
                         Some(reason) => format!("(moved, no effects) no_effects(\"{reason}\")"),
                         None => "(moved, no effects)".to_string(),
                     }
                 } else {
-                    names.join(", ")
+                    combinations
+                        .iter()
+                        .map(|combination| {
+                            if combination.is_empty() {
+                                "(no effects)".to_string()
+                            } else {
+                                combination
+                                    .iter()
+                                    .map(|(_, name)| *name)
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" | ")
                 };
                 lines.push(format!("{label} -> {target}: {shown}"));
             }

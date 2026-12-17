@@ -1,0 +1,2 @@
+Idle + Finish -> Done: (no effects) | Record
+Done + Finish: refused only

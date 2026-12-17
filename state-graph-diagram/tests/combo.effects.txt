@@ -1,0 +1,2 @@
+Idle + Finish -> Done: Record, After | Record, Complete
+Done + Finish: refused only
