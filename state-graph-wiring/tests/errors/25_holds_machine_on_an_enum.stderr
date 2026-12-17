@@ -1,0 +1,5 @@
+error: HoldsMachine can only be derived for a struct
+  --> tests/errors/25_holds_machine_on_an_enum.rs:21:6
+   |
+21 | enum Room {
+   |      ^^^^

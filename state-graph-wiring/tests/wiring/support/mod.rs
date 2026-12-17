@@ -122,11 +122,61 @@ pub mod approval {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LedgerId(pub u32);
+
+/// Shared data beside a machine's state.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Books {
+    pub entries: u32,
+}
+
+pub mod ledger {
+    use super::*;
+
+    state_graph::machine! {
+        name: Ledger;
+        refusals: "wiring.ledger";
+        derive: Debug, Clone, PartialEq;
+
+        states { Open, Closed }
+        inputs { Close }
+        shared: Books except [Closed];
+
+        start: Open;
+        final: [Closed];
+
+        transitions {
+            Open + Close => Closed;
+            Closed + Close => unchanged("already closed");
+        }
+    }
+}
+
 #[derive(Default, Clone, Wiring)]
 pub struct App {
+    pub ledgers: Machines<Ledger>,
     pub turns: Machines<Turn>,
     pub calls: Machines<Call>,
     pub approvals: Machines<Approval>,
+}
+
+#[derive(Clone, HoldsMachine)]
+#[machine(id = LedgerId)]
+pub struct Ledger {
+    pub machine: Locked<ledger::Ledger>,
+}
+
+impl Wired<App> for Ledger {
+    type StartedBy = Outside;
+    fn on_effect(
+        &self,
+        _id: &LedgerId,
+        _out: &mut Outbox<App, Self>,
+        effect: state_graph::NoEffect,
+    ) {
+        match effect {}
+    }
 }
 
 #[derive(Clone, HoldsMachine)]
@@ -194,6 +244,7 @@ pub enum Event {
     BeginIn(TurnId, turn::State),
     BeginSwapped(TurnId),
     Restore(TurnId, turn::State),
+    OpenLedger(LedgerId, Books),
 }
 
 impl Door for App {
@@ -212,6 +263,11 @@ impl Door for App {
             Event::BeginSwapped(id) => {
                 out.spawn::<Turn>(id, turn::State::Open(turn::Open), NoShared, |_| Turn {
                     machine: Locked::at(turn::State::Closed(turn::Closed), NoShared),
+                })
+            }
+            Event::OpenLedger(id, books) => {
+                out.spawn::<Ledger>(id, ledger::State::Open(ledger::Open), books, |machine| {
+                    Ledger { machine }
                 })
             }
             Event::Restore(id, state) => out.restore::<Turn>(

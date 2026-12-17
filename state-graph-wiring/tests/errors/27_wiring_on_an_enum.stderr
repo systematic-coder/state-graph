@@ -1,0 +1,5 @@
+error: Wiring can only be derived for a struct
+ --> tests/errors/27_wiring_on_an_enum.rs:4:6
+  |
+4 | enum App {
+  |      ^^^

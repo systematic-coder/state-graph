@@ -1,0 +1,5 @@
+error: HoldsMachine cannot read this struct: use the plain name Locked<..> and no type parameters
+  --> tests/errors/24_generic_struct.rs:21:12
+   |
+21 | struct Room<T> {
+   |            ^

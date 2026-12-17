@@ -112,6 +112,7 @@ the new one. Ids that are never reused (a counter, a uuid) remove the problem.
 - The derives write `::state_graph_wiring::...` paths, so the dependency must keep its
   name. A struct from another crate works: `#[derive(HoldsMachine)]` runs in that
   struct's own crate, and `impl Wired<App>` for it is written where the app is.
-- The crate itself is `#![no_std]` plus `alloc`, and `scripts/check.sh` builds it for a
-  target with no `std`. `machine!` still links `std`, so a program made of machines
-  is not fully `no_std` yet.
+- The crate is `#![no_std]` plus `alloc`, and so is what its derives write. A `#![no_std]`
+  library with a machine, both derives, `Wired` and `Door` is built for
+  `thumbv7em-none-eabihf` by the tests (`tests/no_std_consumer`).
+- The app struct takes no type parameters. A struct that holds a machine takes none either.

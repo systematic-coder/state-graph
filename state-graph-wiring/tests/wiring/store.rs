@@ -1,9 +1,8 @@
 //! Starting machines from the door, restoring saved ones, and what the report says.
-mod support;
 
+use crate::support::*;
 use state_graph::NoShared;
 use state_graph_wiring::*;
-use support::*;
 
 fn turn_state(program: &Program<App>, id: u32) -> &turn::State {
     match program.app().turns.get(&TurnId(id)) {

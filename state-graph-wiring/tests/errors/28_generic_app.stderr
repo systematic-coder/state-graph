@@ -1,0 +1,5 @@
+error: Wiring: the app struct takes no type parameters
+ --> tests/errors/28_generic_app.rs:4:11
+  |
+4 | struct App<T> {
+  |           ^

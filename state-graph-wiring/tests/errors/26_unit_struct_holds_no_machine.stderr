@@ -1,0 +1,5 @@
+error: HoldsMachine: `Room` has no field of type Locked<..>; add `machine: Locked<its machine>`
+ --> tests/errors/26_unit_struct_holds_no_machine.rs:5:8
+  |
+5 | struct Room;
+  |        ^^^^
