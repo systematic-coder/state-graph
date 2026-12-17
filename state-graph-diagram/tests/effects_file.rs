@@ -1,5 +1,7 @@
 //! The effects file: rendering, the unreached rule, and the two `no_effects` checks.
 
+#![allow(clippy::expect_used)]
+
 use state_graph::machine;
 use state_graph_diagram::{EffectsFile, Samples};
 
@@ -372,5 +374,53 @@ mod decided_lines {
             .input("refresh", Input::Refresh(Refresh), state_graph::NoGiven)
             .input("close", Input::Close(Close), state_graph::NoGiven);
         EffectsFile::new(samples).assert_current("tests/page.effects.txt");
+    }
+}
+
+mod stale_file {
+    use super::*;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("sg-effects-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir.join("gate.effects.txt")
+    }
+
+    fn panic_text(path: &std::path::Path) -> String {
+        let failure = catch_unwind(AssertUnwindSafe(|| {
+            EffectsFile::new(gate::full()).assert_current(path);
+        }))
+        .expect_err("a stale file must fail the test");
+        failure
+            .downcast_ref::<String>()
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_file_with_the_wrong_text_fails_and_is_rewritten() {
+        let path = temp("wrong");
+        std::fs::write(&path, "not the effects\n").expect("write");
+        let message = panic_text(&path);
+        assert!(
+            message.contains("was stale and has been rewritten; commit it"),
+            "{message}"
+        );
+        let right = std::fs::read_to_string("tests/gate.effects.txt").expect("fixture");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), right);
+    }
+
+    #[test]
+    fn a_missing_file_fails_and_is_written() {
+        let path = temp("missing");
+        let _ = std::fs::remove_file(&path);
+        let message = panic_text(&path);
+        assert!(
+            message.contains("was stale and has been rewritten; commit it"),
+            "{message}"
+        );
+        let right = std::fs::read_to_string("tests/gate.effects.txt").expect("fixture");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), right);
     }
 }

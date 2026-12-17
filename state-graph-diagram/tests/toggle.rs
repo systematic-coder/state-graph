@@ -75,3 +75,42 @@ fn labels_are_plain() {
 fn toggle_diagram_is_current() {
     assert_diagram_current::<Toggle>("tests/toggle.diag.json");
 }
+
+fn stale_panic(path: &std::path::Path) -> String {
+    let failure = std::panic::catch_unwind(|| assert_diagram_current::<Toggle>(path))
+        .expect_err("a stale diagram must fail the test");
+    failure
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_diagram_with_the_wrong_text_fails_and_is_rewritten() {
+    let dir = std::env::temp_dir().join(format!("sg-diagram-wrong-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("toggle.diag.json");
+    std::fs::write(&path, "{}\n").expect("write");
+    let message = stale_panic(&path);
+    assert!(
+        message.contains("was stale and has been rewritten; commit it"),
+        "{message}"
+    );
+    let right = std::fs::read_to_string("tests/toggle.diag.json").expect("golden");
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), right);
+}
+
+#[test]
+fn a_missing_diagram_fails_and_is_written() {
+    let dir = std::env::temp_dir().join(format!("sg-diagram-missing-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("toggle.diag.json");
+    let _ = std::fs::remove_file(&path);
+    let message = stale_panic(&path);
+    assert!(
+        message.contains("was stale and has been rewritten; commit it"),
+        "{message}"
+    );
+    let right = std::fs::read_to_string("tests/toggle.diag.json").expect("golden");
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), right);
+}
