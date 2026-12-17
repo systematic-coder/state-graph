@@ -1,0 +1,12 @@
+error[E0599]: the method `apply` exists for struct `Running<M>`, but its trait bounds were not satisfied
+  --> tests/ui/apply_without_given.rs:23:13
+   |
+ 3 | / machine! {
+ 4 | |     name: M;
+   | |___________- doesn't satisfy `<M as Machine>::Given = NoGiven`
+...
+23 |       running.apply(&Input::Go(Go));
+   |               ^^^^^
+   |
+   = note: the following trait bounds were not satisfied:
+           `<M as Machine>::Given = NoGiven`

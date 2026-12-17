@@ -32,6 +32,30 @@ pub fn items(table: &Table) -> TokenStream {
     }
 }
 
+/// `pub struct Given { pub open_items: usize }`, always `Clone` and `PartialEq` (callers
+/// compare snapshots) plus the machine's `derive:` list. It has no `Default`: nothing
+/// can be left out.
+pub fn given_items(table: &Table) -> TokenStream {
+    if table.given.is_empty() {
+        return TokenStream::new();
+    }
+    let extra = table.derives.iter().filter(|path| {
+        !path
+            .segments
+            .last()
+            .is_some_and(|last| last.ident == "Clone" || last.ident == "PartialEq")
+    });
+    let fields = table.given.iter().map(|field| {
+        let ident = field_ident(&field.name);
+        let ty = &field.ty;
+        quote! { pub #ident: #ty, }
+    });
+    quote! {
+        #[derive(Clone, PartialEq, #(#extra),*)]
+        pub struct Given { #(#fields)* }
+    }
+}
+
 /// The name functions of the `Machine` impl: the names the effects file and logs print.
 pub fn name_fns(table: &Table) -> TokenStream {
     let reasons = refusal_reasons(table);

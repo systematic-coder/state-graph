@@ -17,6 +17,7 @@ use syn::{Ident, LitStr, Type};
 
 pub fn expand(table: &Table) -> TokenStream {
     let items = types::items(table);
+    let given_items = types::given_items(table);
     let reaction_items = reactions::items(table);
     let effect_type = reactions::assoc_type(table);
     let react_fn = reactions::react_fn(table);
@@ -29,10 +30,16 @@ pub fn expand(table: &Table) -> TokenStream {
     let shared_now_fn = shared::now_fn(table);
     let shared_param = shared::param(table);
     let (state_param, input_param) = (local("state"), local("input"));
-    let given_param = local("_given");
+    let (given_param, given_type) = if table.given.is_empty() {
+        (local("_given"), quote! { ::state_graph::NoGiven })
+    } else {
+        (local("given"), quote! { Given })
+    };
     let machine = &table.name;
     quote! {
         #items
+
+        #given_items
 
         #reaction_items
 
@@ -44,7 +51,7 @@ pub fn expand(table: &Table) -> TokenStream {
             type State = State;
             type Input = Input;
             #shared_type
-            type Given = ::state_graph::NoGiven;
+            type Given = #given_type;
             #effect_type
             #shared_now_type
             type Refusal = Refusal;
@@ -56,7 +63,7 @@ pub fn expand(table: &Table) -> TokenStream {
                 #state_param: &State,
                 #shared_param,
                 #input_param: &Input,
-                #given_param: &::state_graph::NoGiven,
+                #given_param: &#given_type,
             ) -> ::state_graph::Step<State, Refusal> {
                 #transition
             }

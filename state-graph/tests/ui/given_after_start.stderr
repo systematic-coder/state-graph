@@ -1,0 +1,5 @@
+error: `given` goes after `shared` and before `start`: move it up
+  --> tests/ui/given_after_start.rs:13:5
+   |
+13 |     given { limit: u32 }
+   |     ^^^^^

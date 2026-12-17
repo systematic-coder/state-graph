@@ -1,0 +1,16 @@
+error[E0308]: mismatched types
+  --> tests/ui/row_missing_given_param.rs:16:24
+   |
+ 3 | / machine! {
+ 4 | |     name: M;
+ 5 | |     refusals: "app.m";
+ 6 | |     derive: Debug, Clone, PartialEq;
+...  |
+16 | |         A + Go => B by go;
+   | |                        ^^ incorrect number of function parameters
+...  |
+19 | | }
+   | |_- expected due to this
+   |
+   = note: expected fn pointer `for<'a, 'b, 'c> fn(&'a A, &'b Go, &'c Given) -> Result<AGo, AGoRefusal>`
+                 found fn item `for<'a, 'b> fn(&'a A, &'b Go) -> Result<AGo, AGoRefusal> {go}`

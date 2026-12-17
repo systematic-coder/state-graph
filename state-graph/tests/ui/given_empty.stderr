@@ -1,0 +1,5 @@
+error: `given` lists no facts: delete the block or name a fact
+  --> tests/ui/given_empty.rs:10:5
+   |
+10 |     given {}
+   |     ^^^^^

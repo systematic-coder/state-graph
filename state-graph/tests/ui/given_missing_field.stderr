@@ -1,0 +1,5 @@
+error[E0063]: missing field `label` in initializer of `Given`
+  --> tests/ui/given_missing_field.rs:22:5
+   |
+22 |     Given { limit: 1 }
+   |     ^^^^^ missing `label`

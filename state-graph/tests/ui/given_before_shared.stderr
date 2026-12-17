@@ -1,0 +1,5 @@
+error: `shared` goes before `given`: move it up
+  --> tests/ui/given_before_shared.rs:14:5
+   |
+14 |     shared: Count;
+   |     ^^^^^^

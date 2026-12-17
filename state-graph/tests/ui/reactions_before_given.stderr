@@ -1,0 +1,5 @@
+error: `given` goes before `reactions`: move it up
+  --> tests/ui/reactions_before_given.rs:14:5
+   |
+14 |     given { limit: u32 }
+   |     ^^^^^

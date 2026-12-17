@@ -29,6 +29,17 @@ fn arm(row: &RowDecl, table: &Table) -> TokenStream {
     }
 }
 
+/// The last row function parameter when the machine declares `given`: `, &Given` and
+/// the argument that fills it.
+fn given_parts(table: &Table) -> (TokenStream, TokenStream) {
+    if table.given.is_empty() {
+        (TokenStream::new(), TokenStream::new())
+    } else {
+        let given = local("given");
+        (quote! { , &Given }, quote! { , #given })
+    }
+}
+
 /// The state again, for a `same` row: a unit state is rebuilt, a state with data is cloned
 /// by a call spanned at the row, so a state that is not `Clone` is one E0277 there.
 fn stay(row: &RowDecl, table: &Table) -> TokenStream {
@@ -74,12 +85,13 @@ fn same_function_arm(row: &RowDecl, function: &syn::Path, table: &Table) -> Toke
     let (s, i, reason, pointer) = (local("s"), local("i"), local("reason"), local("row"));
     let shared = local("shared");
     let ty = table.shared.as_ref().map(|shared| &shared.ty);
+    let (given_param, given_arg) = given_parts(table);
     quote! {
         (State::#state(#s), Input::#input(#i)) => {
             let _ = #s;
-            let #pointer: fn(&#input, &mut #ty)
+            let #pointer: fn(&#input, &mut #ty #given_param)
                 -> ::core::result::Result<(), #refusal_enum> = #function;
-            match #pointer(#i, #shared) {
+            match #pointer(#i, #shared #given_arg) {
                 ::core::result::Result::Ok(()) => ::state_graph::Step::Moved(#rebuilt),
                 ::core::result::Result::Err(#reason) =>
                     ::state_graph::Step::Refused(#reason.into()),
@@ -167,11 +179,12 @@ fn function_arm(row: &RowDecl, function: &syn::Path, table: &Table) -> TokenStre
         ),
         None => (TokenStream::new(), TokenStream::new()),
     };
+    let (given_param, given_arg) = given_parts(table);
     quote! {
         (State::#state(#s), Input::#input(#i)) => {
-            let #pointer: fn(&#state, &#input #shared_param)
+            let #pointer: fn(&#state, &#input #shared_param #given_param)
                 -> ::core::result::Result<#result, #refusal_enum> = #function;
-            match #pointer(#s, #i #shared_arg) {
+            match #pointer(#s, #i #shared_arg #given_arg) {
                 #(#outcomes)*
                 ::core::result::Result::Err(#reason) =>
                     ::state_graph::Step::Refused(#reason.into()),

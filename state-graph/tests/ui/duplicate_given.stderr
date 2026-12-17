@@ -1,0 +1,5 @@
+error: duplicate given fact: `limit` is declared twice in `given`
+  --> tests/ui/duplicate_given.rs:10:25
+   |
+10 |     given { limit: u32, limit: u32 }
+   |                         ^^^^^

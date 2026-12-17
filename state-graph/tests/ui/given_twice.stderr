@@ -1,0 +1,5 @@
+error: `given` is declared twice: declare the given facts once
+  --> tests/ui/given_twice.rs:11:5
+   |
+11 |     given { limit: u32 }
+   |     ^^^^^

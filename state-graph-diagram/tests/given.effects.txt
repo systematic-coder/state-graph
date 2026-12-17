@@ -1,0 +1,4 @@
+Outside + TurnOpened -> Real: (moved, no effects) no_effects("opening a turn closes nothing")
+Real + TurnOpened: refused only
+Real + ReplayEnded -> Outside: CloseItems
+Outside + ReplayEnded: unchanged("no replay is open")

@@ -43,6 +43,7 @@ pub fn graph(table: &Table) -> TokenStream {
         .reactions
         .iter()
         .map(|reaction| lit(&reaction.function.to_token_stream().to_string()));
+    let given = table.given.iter().map(|field| lit(&field.name.to_string()));
     let acyclic = table.acyclic;
     let reach_final = table.reach_final;
     quote! {
@@ -60,7 +61,7 @@ pub fn graph(table: &Table) -> TokenStream {
             shared_except: &[#(#shared_except),*],
             effects: &[#(#effects),*],
             reactions: &[#(#reactions),*],
-            given: &[],
+            given: &[#(#given),*],
         }
     }
 }

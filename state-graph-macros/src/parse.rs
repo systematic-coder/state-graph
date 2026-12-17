@@ -88,23 +88,46 @@ impl Parse for Table {
         expect_word(input, "inputs")?;
         let inputs = braced_kinds(input)?;
 
+        // Header order: shared, given, reactions. Each at most once.
         let mut shared = None;
-        if at_word(input, "shared") {
-            shared = Some(parse_shared(input)?);
-            if at_word(input, "shared") {
+        let mut given = Vec::new();
+        let mut reactions = Vec::new();
+        let mut last = 0;
+        loop {
+            let (rank, word) = if at_word(input, "shared") {
+                (1, "shared")
+            } else if at_word(input, "given") {
+                (2, "given")
+            } else if at_word(input, "reactions") {
+                (3, "reactions")
+            } else {
+                break;
+            };
+            let span = Ident::parse_any(&input.fork())?.span();
+            if rank == last {
+                let again = match word {
+                    "shared" => "declare the shared data once",
+                    "given" => "declare the given facts once",
+                    _ => "list all reactions in one block",
+                };
                 return Err(Error::new(
-                    Ident::parse_any(&input.fork())?.span(),
-                    "`shared` is declared twice: declare the shared data once",
+                    span,
+                    format!("`{word}` is declared twice: {again}"),
                 ));
             }
-        }
-
-        let mut reactions = Vec::new();
-        if at_word(input, "reactions") {
-            reactions = parse_reactions(input)?;
-        }
-        if at_word(input, "shared") {
-            return Err(input.error("`shared` goes before `reactions`: move it up"));
+            if rank < last {
+                let before = ["", "shared", "given", "reactions"][last];
+                return Err(Error::new(
+                    span,
+                    format!("`{word}` goes before `{before}`: move it up"),
+                ));
+            }
+            last = rank;
+            match rank {
+                1 => shared = Some(parse_shared(input)?),
+                2 => given = parse_given(input)?,
+                _ => reactions = parse_reactions(input)?,
+            }
         }
 
         header(input, "start")?;
@@ -120,6 +143,14 @@ impl Parse for Table {
 
         if at_word(input, "shared") {
             return Err(input.error("`shared` goes after `inputs` and before `start`: move it up"));
+        }
+        if at_word(input, "given") {
+            return Err(input.error("`given` goes after `shared` and before `start`: move it up"));
+        }
+        if at_word(input, "reactions") {
+            return Err(
+                input.error("`reactions` goes after `given` and before `start`: move it up")
+            );
         }
         expect_word(input, "transitions")?;
         let body;
@@ -138,6 +169,7 @@ impl Parse for Table {
             states,
             inputs,
             shared,
+            given,
             reactions,
             start,
             finals,
@@ -183,6 +215,23 @@ impl Parse for Field {
         let ty = input.parse::<Type>()?;
         Ok(Field { name, ty })
     }
+}
+
+/// `given { open_items: usize, limit: u32 }`: the facts the caller supplies for each step.
+fn parse_given(input: ParseStream) -> Result<Vec<Field>> {
+    let word = Ident::parse_any(input)?;
+    let body;
+    braced!(body in input);
+    let fields: Vec<Field> = Punctuated::<Field, Token![,]>::parse_terminated(&body)?
+        .into_iter()
+        .collect();
+    if fields.is_empty() {
+        return Err(Error::new(
+            word.span(),
+            "`given` lists no facts: delete the block or name a fact",
+        ));
+    }
+    Ok(fields)
 }
 
 /// `reactions { close_items -> CloseItems; finish -> RunFinished; }`

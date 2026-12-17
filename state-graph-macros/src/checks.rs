@@ -33,6 +33,7 @@ pub fn check(table: &Table) -> Result<(), syn::Error> {
     check_rows(table, &mut errors);
     check_same_functions(table, &mut errors);
     check_reactions(table, &mut errors);
+    check_given(table, &mut errors);
     check_no_effects(table, &mut errors);
     check_shared(table, &mut errors);
     check_start_and_finals(table, &mut errors);
@@ -212,6 +213,20 @@ fn check_names(table: &Table, errors: &mut Errors) {
                     generated.insert(name, description);
                 }
             }
+        }
+    }
+}
+
+/// A given fact is declared once.
+fn check_given(table: &Table, errors: &mut Errors) {
+    let mut seen = BTreeSet::new();
+    for field in &table.given {
+        let name = field.name.to_string();
+        if !seen.insert(name.clone()) {
+            errors.push(
+                field.name.span(),
+                format!("duplicate given fact: `{name}` is declared twice in `given`"),
+            );
         }
     }
 }

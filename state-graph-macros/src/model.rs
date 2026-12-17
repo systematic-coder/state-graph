@@ -11,6 +11,7 @@ pub struct Table {
     pub states: Vec<Kind>,
     pub inputs: Vec<Kind>,
     pub shared: Option<Shared>,
+    pub given: Vec<Field>,
     pub reactions: Vec<Reaction>,
     pub start: Ident,
     pub finals: Vec<Ident>,

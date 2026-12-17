@@ -1,0 +1,21 @@
+error[E0369]: binary operation `==` cannot be applied to type `Handle`
+  --> tests/ui/given_field_not_partial_eq.rs:6:1
+   |
+ 6 | / machine! {
+ 7 | |     name: M;
+ 8 | |     refusals: "app.m";
+ 9 | |     derive: Debug, Clone, PartialEq;
+...  |
+22 | | }
+   | |_^
+   |
+note: an implementation of `PartialEq` might be missing for `Handle`
+  --> tests/ui/given_field_not_partial_eq.rs:4:1
+   |
+ 4 | pub struct Handle;
+   | ^^^^^^^^^^^^^^^^^ must implement `PartialEq`
+help: consider annotating `Handle` with `#[derive(PartialEq)]`
+   |
+ 4 + #[derive(PartialEq)]
+ 5 | pub struct Handle;
+   |
