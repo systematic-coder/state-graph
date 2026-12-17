@@ -1,0 +1,5 @@
+error: write the targets before `unchanged`
+  --> tests/ui/unchanged_before_target.rs:18:47
+   |
+18 |         Showing + Refresh => unchanged("q") | Gone;
+   |                                               ^^^^
