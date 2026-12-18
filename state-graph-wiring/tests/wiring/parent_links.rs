@@ -428,7 +428,10 @@ fn three_levels_end_in_one_sweep_deepest_first() {
 fn a_child_is_refused_at_start_when_its_named_parent_is_not_there() {
     let mut program = Program::<App>::new();
     let report = program.send(Event::Room(RoomId(1), Some(HallId(9))));
-    assert_eq!(report.refused::<Room>(), [(RoomId(1), "parent_missing")]);
+    assert_eq!(
+        report.refused::<Room>(),
+        [(RoomId(1), Refused::Start(StartRefusal::ParentMissing))]
+    );
     assert!(report.added::<Room>().is_empty());
     assert!(program.app().rooms.is_empty());
 }
@@ -439,7 +442,10 @@ fn a_parent_that_was_just_removed_is_not_a_parent() {
     let report = program.send(Event::CloseHall(HallId(2)));
     assert_eq!(report.removed::<Hall>(), [HallId(2)]);
     let report = program.send(Event::Room(RoomId(5), Some(HallId(2))));
-    assert_eq!(report.refused::<Room>(), [(RoomId(5), "parent_missing")]);
+    assert_eq!(
+        report.refused::<Room>(),
+        [(RoomId(5), Refused::Start(StartRefusal::ParentMissing))]
+    );
     // a restore names it anyway, and the sweep ends the room
     let report = program.send(Event::RestoreRoom(RoomId(6), Some(HallId(2))));
     assert_eq!(report.restored::<Room>(), [RoomId(6)]);
@@ -460,7 +466,10 @@ fn a_parent_in_the_same_round_is_there_for_a_spawn_after_it() {
         Event::Room(RoomId(2), Some(HallId(7))),
         Event::Hall(HallId(7)),
     ]));
-    assert_eq!(report.refused::<Room>(), [(RoomId(2), "parent_missing")]);
+    assert_eq!(
+        report.refused::<Room>(),
+        [(RoomId(2), Refused::Start(StartRefusal::ParentMissing))]
+    );
 }
 
 #[test]
@@ -595,7 +604,10 @@ fn a_start_that_names_another_parent_than_its_starter_is_refused() {
     let mut program = halls_and_rooms();
     MISTAKE.with(|mistake| mistake.set(Mistake::NextRoom));
     let report = program.send(Event::Stack(RoomId(1)));
-    assert_eq!(report.refused::<Shelf>(), [(ShelfId(1), "not_its_starter")]);
+    assert_eq!(
+        report.refused::<Shelf>(),
+        [(ShelfId(1), Refused::Start(StartRefusal::NotItsStarter))]
+    );
     assert!(program.app().shelves.is_empty());
     MISTAKE.with(|mistake| mistake.set(Mistake::None));
 }
@@ -605,7 +617,10 @@ fn a_start_that_names_no_parent_is_refused() {
     let mut program = halls_and_rooms();
     MISTAKE.with(|mistake| mistake.set(Mistake::NoParent));
     let report = program.send(Event::Stack(RoomId(1)));
-    assert_eq!(report.refused::<Shelf>(), [(ShelfId(1), "not_its_starter")]);
+    assert_eq!(
+        report.refused::<Shelf>(),
+        [(ShelfId(1), Refused::Start(StartRefusal::NotItsStarter))]
+    );
     MISTAKE.with(|mistake| mistake.set(Mistake::None));
 }
 
@@ -614,7 +629,10 @@ fn a_start_with_another_id_than_its_starter_is_refused_for_same_id() {
     let mut program = halls_and_rooms();
     MISTAKE.with(|mistake| mistake.set(Mistake::NextRoom));
     let report = program.send(Event::Stack(RoomId(1)));
-    assert_eq!(report.refused::<Nook>(), [(RoomId(2), "not_its_starter")]);
+    assert_eq!(
+        report.refused::<Nook>(),
+        [(RoomId(2), Refused::Start(StartRefusal::NotItsStarter))]
+    );
     assert!(program.app().nooks.is_empty());
     // a machine that may outlive its starter is not asked
     assert_eq!(report.added::<Gift>(), [GiftId(1)]);

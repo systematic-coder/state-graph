@@ -1,11 +1,14 @@
 use crate::compute::HasComputedEach;
 use crate::limits::short_name;
+use crate::refused::{Refused, RefusedOf, StartRefusal};
 use crate::{Code, ComputeEach, Door, Gone, HoldsMachine, Wired};
 use alloc::boxed::Box;
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::any::{Any, TypeId};
 use core::fmt;
+use state_graph::Machine;
 
 /// Everything one call did.
 pub struct Report<A: Door> {
@@ -35,9 +38,28 @@ pub struct Report<A: Door> {
     /// whole list of events. A value that changed and changed back is not listed; no value is
     /// worked out in a call that added, moved, edited and removed nothing.
     pub computed_changed: Vec<&'static str>,
+    refusals: Vec<RefusedEntry>,
     lists: Vec<(TypeId, Box<dyn List>)>,
     /// The machines whose value of one `ComputeEach` changed, by the type of the value.
     each: Vec<(TypeId, Box<dyn EachChanged>)>,
+}
+
+/// One refusal in the list of the whole call: which type of machine, which id, and the full code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefusedEntry {
+    /// The short name of the machine's struct, as the report prints it.
+    pub machine: &'static str,
+    /// The id of the machine, as `Debug` prints it.
+    pub id: String,
+    /// The full code: `namespace.reason` for an input (`setup.screen.not_offered`), and
+    /// `wiring.start.reason` for a start.
+    pub code: &'static str,
+}
+
+impl fmt::Display for RefusedEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}: {}", self.machine, self.id, self.code)
+    }
 }
 
 /// The ids of machines whose value of one `ComputeEach` changed, with the type erased.
@@ -66,7 +88,7 @@ impl<I: fmt::Debug + Send + 'static> EachChanged for Changed<I> {
 pub(crate) struct Lists<T: HoldsMachine> {
     pub(crate) added: Vec<T::Id>,
     pub(crate) restored: Vec<T::Id>,
-    pub(crate) refused: Vec<(T::Id, &'static str)>,
+    pub(crate) refused: Vec<(T::Id, RefusedOf<T>)>,
     pub(crate) ignored: Vec<(Option<T::Id>, &'static str)>,
     pub(crate) gone: Vec<(Option<T::Id>, &'static dyn Code)>,
     pub(crate) moved: Vec<T::Id>,
@@ -169,6 +191,7 @@ impl<A: Door> Report<A> {
             life_checks: 0,
             not_run: Vec::new(),
             computed_changed: Vec::new(),
+            refusals: Vec::new(),
             lists: Vec::new(),
             each: Vec::new(),
         }
@@ -201,6 +224,33 @@ impl<A: Door> Report<A> {
             Some(lists) => lists,
             None => unreachable!("a report list is filed under the type id of its machine"),
         }
+    }
+
+    /// A start of a machine of type `T` was refused.
+    pub(crate) fn refuse_start<T: HoldsMachine>(&mut self, id: T::Id, why: StartRefusal) {
+        self.refuse::<T>(id, Refused::Start(why));
+    }
+
+    /// A machine of type `T` refused an input.
+    pub(crate) fn refuse_input<T: HoldsMachine>(
+        &mut self,
+        id: T::Id,
+        why: <T::Machine as Machine>::Refusal,
+    ) {
+        self.refuse::<T>(id, Refused::Input(why));
+    }
+
+    fn refuse<T: HoldsMachine>(
+        &mut self,
+        id: T::Id,
+        why: Refused<<T::Machine as Machine>::Refusal>,
+    ) {
+        self.refusals.push(RefusedEntry {
+            machine: short_name::<T>(),
+            id: format!("{id:?}"),
+            code: why.code(),
+        });
+        self.lists_mut::<T>().refused.push((id, why));
     }
 
     /// A message found no machine. `id` is `None` when the word means one machine and there is
@@ -288,12 +338,19 @@ impl<A: Door> Report<A> {
         self.lists::<T>().map_or(&[], |lists| &lists.edited)
     }
 
-    /// The ids of machines of type `T` that refused: a start (`wrong_start_state`, `duplicate`,
-    /// `only_one`, `parent_missing`, `not_its_starter`) or an input the machine answered with a
-    /// refusal. The reason is the bare one the machine declared (`closed`), without the
-    /// `refusals:` prefix.
-    pub fn refused<T: Wired<A>>(&self) -> &[(T::Id, &'static str)] {
+    /// The machines of type `T` that refused, in order, each with the machine's own refusal: an
+    /// input it turned down (`Refused::Input`, the `Refusal` that its `machine!` wrote) or a start
+    /// the program refused (`Refused::Start`, one of `StartRefusal`). Match on it; the full code
+    /// is `code()`.
+    pub fn refused<T: Wired<A>>(&self) -> &[(T::Id, RefusedOf<T>)] {
         self.lists::<T>().map_or(&[], |lists| &lists.refused)
+    }
+
+    /// Every refusal of the call, of all types of machine, in the order they happened, each with
+    /// its full code. It is an owned line of text for each refusal, so a flow can show or log them
+    /// without naming a type; to match on a refusal, use [`refused`](Self::refused).
+    pub fn all_refused(&self) -> &[RefusedEntry] {
+        &self.refusals
     }
 }
 

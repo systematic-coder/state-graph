@@ -2,6 +2,7 @@ use crate::deliver::message;
 use crate::limits::short_name;
 use crate::machines::{add, Start};
 use crate::private::{MayStart, Store};
+use crate::refused::StartRefusal;
 use crate::round::Core;
 use crate::which::{AtTheDoor, CanBeGone, NeverMissing, Which, Who};
 use crate::{Door, Gone, HoldsMachine, Locked, Wired};
@@ -190,9 +191,7 @@ impl<A: Door, Me: Who> Outbox<A, Me> {
                     != <T::Machine as Machine>::GRAPH.start
                 {
                     core.report
-                        .lists_mut::<T>()
-                        .refused
-                        .push((id, "wrong_start_state"));
+                        .refuse_start::<T>(id, StartRefusal::WrongStartState);
                     return;
                 }
                 if let Err(why) = core.limits.admit_spawn::<T>() {

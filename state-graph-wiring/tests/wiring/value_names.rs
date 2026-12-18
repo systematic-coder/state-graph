@@ -257,7 +257,10 @@ impl Door for App {
 fn a_value_alone_keeps_a_second_machine_out() {
     let mut program = Program::<App>::new();
     let report = program.send_all([Event::Beacon(1), Event::Beacon(2), Event::TurnTheBeacon]);
-    assert_eq!(report.refused::<Beacon>(), [(LampId(2), "only_one")]);
+    assert_eq!(
+        report.refused::<Beacon>(),
+        [(LampId(2), Refused::Start(StartRefusal::OnlyOne))]
+    );
     assert_eq!(report.moved::<Beacon>(), [LampId(1)]);
     assert_eq!(program.value::<Lit>(), &Some(true));
     // a type that no `Unique` names may have many
@@ -297,7 +300,10 @@ fn values_with_one_short_name_and_generic_values_can_be_told_apart() {
 fn a_value_of_each_machine_alone_keeps_a_second_machine_out() {
     let mut program = Program::<App>::new();
     let report = program.send_all([Event::Gate(1), Event::Gate(2)]);
-    assert_eq!(report.refused::<Gate>(), [(LampId(2), "only_one")]);
+    assert_eq!(
+        report.refused::<Gate>(),
+        [(LampId(2), Refused::Start(StartRefusal::OnlyOne))]
+    );
     assert_eq!(report.moved::<Gate>(), []);
 }
 

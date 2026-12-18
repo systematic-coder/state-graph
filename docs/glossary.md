@@ -166,6 +166,13 @@ Words used in the code, the README and the diagrams.
   code itself. There is no default: the sender always says.
 - **Code**: a value (usually an enum of the app) that a host or a test acts on; the
   report holds the value, not text.
+- **Refused** (wiring): `Refused<R>`, one refusal in a report: `Input(r)` holds the machine's own
+  `Refusal` (`R`), `Start(why)` holds a `StartRefusal`. `report.refused::<T>()` lists them with the
+  id. Its `code()` is the full code.
+- **StartRefusal**: why the program refused to start a machine: `WrongStartState`, `Duplicate`,
+  `OnlyOne`, `ParentMissing` or `NotItsStarter`. Codes are fixed under `wiring.start`.
+- **RefusedEntry**: one line of `report.all_refused()`: the machine's short name, its id as text and
+  the full code. Every refusal of a call, of all types, in order.
 - **Edit**: changing the data beside a machine, never the machine. Only an event at the
   door may do it (`out.edit::<T>(id, gone, change)`).
 - **Emit**: handing an output of type `Door::Out` to the outside. The report returns

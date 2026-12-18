@@ -137,6 +137,8 @@ derives write.
 - Put each `machine!` in a module of its own. It writes `State`, `Input`, `Effect` and more into
   the module around it, so two in one module clash.
 - Write `derive: Debug, Clone, PartialEq;`. Shared data, if any, needs `PartialEq` too.
+- A wired machine needs no final state: `final: [];` is allowed, and the machine ends when
+  `lives_while` says so.
 - A machine with a `given` block cannot be wired, because nothing could supply the facts. Let the
   fact travel in the input.
 - Shared data must not hold a `Cell`, a `RefCell` or a lock. Those change without a step, so the
@@ -235,26 +237,40 @@ another thread. The lists of a report are slices:
 | `moved::<T>()` | `T::Id` | state or shared data differs after an input |
 | `edited::<T>()` | `T::Id` | an `edit` ran on it, also one that changed nothing |
 | `removed::<T>()` | `T::Id` | ended, in the order of removal |
-| `refused::<T>()` | `(T::Id, &str)` | a refused input, with the bare reason (`done`, not `app.call.done`), or a refused start |
+| `refused::<T>()` | `(T::Id, Refused<R>)` | a refused input, with the machine's own `Refusal` (`R`, the enum its `machine!` wrote), or a refused start |
 | `ignored::<T>()` | `(Option<T::Id>, &str)` | a message or an `edit` with `Gone::Ignore` that found nobody |
 | `gone::<T>()` | `(Option<T::Id>, &dyn Code)` | a message or an `edit` with `Gone::Report` that found nobody |
 | `broken::<T>()` | `Option<T::Id>` | a `send` that found nobody: the sender was started without what it needs, or the target started later in the same round |
 | `each_changed::<C>()` | the id of `C::Of` | rows to draw again (step 8) |
+| `all_refused()` | `RefusedEntry` | every refusal of the call, of every type, in the order they happened (below) |
 
 In `ignored`, `gone` and `broken` the id is `None` for a message to `Unique` or `Parent` that found
 nobody, and always there for `send_to` and `edit`. An input that the machine
 answers with `unchanged` is in no list. A move to the same state runs its effects and is in
 `moved` only when the state or the shared data differs.
 
-A start can be refused with:
+A refusal is a `Refused<R>`: `Refused::Input(r)` holds the machine's own refusal, and
+`Refused::Start(why)` holds a `StartRefusal`. Match on it, as in
+`if let Refused::Input(call::Refusal::Done) = refused`. Its `code()` (the trait `Code`) is the full
+code: `app.call.done` for an input, and `wiring.start.<reason>` for a start. The codes of a start
+are fixed, under the prefix `wiring.start`, which names this crate and cannot be mistaken for the
+`refusals:` namespace of a machine unless an app picks `wiring.start` for its own.
 
-| reason | why |
-|---|---|
-| `wrong_start_state` | the state is not the machine's start state |
-| `duplicate` | the id is taken |
-| `only_one` | there is a `T`, and something names `Unique<T>` |
-| `parent_missing` | the parent that `parent_id` names is not there |
-| `not_its_starter` | the `SameId` or `Parent` it needs is of the starter's type, and is not the machine that sent the start |
+To show or log the refusals of a call without naming a type, `report.all_refused()` gives a
+`&[RefusedEntry]` in the order they happened. Each entry has `machine` (the struct's short name),
+`id` (as `Debug` prints it) and `code` (the full code, such as `setup.screen.not_offered`), and
+prints as `Call CallId(1): app.call.done`. The entries are text because the types differ; to act
+on a refusal, match `refused::<T>()`.
+
+A start can be refused with a `StartRefusal`:
+
+| variant | code | why |
+|---|---|---|
+| `WrongStartState` | `wiring.start.wrong_start_state` | the state is not the machine's start state |
+| `Duplicate` | `wiring.start.duplicate` | the id is taken |
+| `OnlyOne` | `wiring.start.only_one` | there is a `T`, and something names `Unique<T>` |
+| `ParentMissing` | `wiring.start.parent_missing` | the parent that `parent_id` names is not there |
+| `NotItsStarter` | `wiring.start.not_its_starter` | the `SameId` or `Parent` it needs is of the starter's type, and is not the machine that sent the start |
 
 The fields of a report are `out` (what was emitted, in order), `computed_changed` (step 8),
 `steps` (how many queue items ran), `life_checks` (how often a machine was asked whether it
@@ -426,6 +442,12 @@ These rules are easy to get wrong, and the program builds all the same.
   reads the fact just before `send`, and the door puts it in the input. In one `send_all` all
   events carry facts from before the first one ran. When an earlier event could change the fact,
   use one `send` for each.
+- **An `unchanged` row runs no reactions and drops what its function wrote to the shared data.**
+  Do not use a field of the shared data as a message to a reaction (a `told` field, say): it is
+  gone when the row answers `unchanged`. Let the reaction read `change.old`, `change.new` and
+  `change.event`.
+- **A fact from outside is one input**, carried in the event, never a second input that says the
+  same thing.
 - **Work outside the program is a machine of its own**, a timer too, and the host sends "time is
   up" to its id. Data and work outside the program for each machine go in an `Attached`, never in a
   machine and never in a second map of your own: that map is the one that gets out of step.
@@ -893,7 +915,7 @@ fn the_end_of_the_turn_ends_everything_that_needs_it() {
 
     // a second turn is refused, because `Unique<Turn>` is needed
     let report = host.send(Event::Open(TurnId(2)));
-    assert_eq!(report.refused::<Turn>(), [(TurnId(2), "only_one")]);
+    assert_eq!(report.refused::<Turn>(), [(TurnId(2), Refused::Start(StartRefusal::OnlyOne))]);
 
     let report = host.send(Event::Close(TurnId(1)));
     assert_eq!(report.removed::<Timer>(), [TimerId(1)]);
@@ -1008,6 +1030,9 @@ Throw that program away and build one with `Program::restored` from what was sav
 | `Code` | trait of a value for `Gone::Report` |
 | `Program` | the running app; a clone goes on by itself, with its own values |
 | `Report` | what one call did |
+| `RefusedEntry` | one line of `report.all_refused()`: type, id and full code |
+| `Refused` | a refusal of one machine type: an input it refused, or a refused start |
+| `StartRefusal` | why a start was refused |
 | `Compute` | trait of a value for the whole app |
 | `Computed` | its field in the app struct, and the word to read it |
 | `ComputeEach` | trait of a value for each machine of a type |

@@ -225,7 +225,10 @@ fn a_second_message_in_the_same_batch_still_reaches_the_old_holder() {
     ]));
     assert_eq!(
         report.refused::<Approval>(),
-        [(CallId(1), "already_answered")]
+        [(
+            CallId(1),
+            Refused::Input(approval::Refusal::AlreadyAnswered)
+        )]
     );
     assert_eq!(report.removed::<Approval>(), [CallId(1)]);
 }

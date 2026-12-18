@@ -117,8 +117,7 @@ fn deliver<A, T, Me>(
             }
         }
         Applied::Refused { reason } => {
-            let name = <T::Machine as Machine>::refusal_name(&reason);
-            core.report.lists_mut::<T>().refused.push((id, name));
+            core.report.refuse_input::<T>(id, reason);
         }
         Applied::Unchanged => {}
     }

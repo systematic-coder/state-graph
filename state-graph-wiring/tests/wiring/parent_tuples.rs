@@ -252,14 +252,20 @@ fn a_machine_ends_with_either_of_its_two_parents() {
 fn a_parent_that_is_not_the_first_need_must_be_there_at_a_start() {
     let mut program = pinned();
     let report = program.send_all([Event::Note(9), Event::PressNote(9)]);
-    assert_eq!(report.refused::<Pin>(), [(PinId(9), "parent_missing")]);
+    assert_eq!(
+        report.refused::<Pin>(),
+        [(PinId(9), Refused::Start(StartRefusal::ParentMissing))]
+    );
 }
 
 #[test]
 fn the_starter_that_is_the_last_need_must_be_the_one_named() {
     let mut program = pinned();
     let report = program.send_all([Event::Note(8), Event::PressNote(8)]);
-    assert_eq!(report.refused::<Pin>(), [(PinId(8), "not_its_starter")]);
+    assert_eq!(
+        report.refused::<Pin>(),
+        [(PinId(8), Refused::Start(StartRefusal::NotItsStarter))]
+    );
 }
 
 #[test]

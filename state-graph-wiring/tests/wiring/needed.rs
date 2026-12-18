@@ -277,10 +277,16 @@ fn a_second_machine_of_a_type_read_through_unique_is_refused() {
     let mut program = Program::<Needed>::new();
     let _ = program.send(Event::Chief(1));
     let report = program.send(Event::Chief(2));
-    assert_eq!(report.refused::<Chief>(), [(ChiefId(2), "only_one")]);
+    assert_eq!(
+        report.refused::<Chief>(),
+        [(ChiefId(2), Refused::Start(StartRefusal::OnlyOne))]
+    );
     assert!(report.added::<Chief>().is_empty());
     let report = program.send(Event::RestoreChief(3));
-    assert_eq!(report.refused::<Chief>(), [(ChiefId(3), "only_one")]);
+    assert_eq!(
+        report.refused::<Chief>(),
+        [(ChiefId(3), Refused::Start(StartRefusal::OnlyOne))]
+    );
     assert!(report.restored::<Chief>().is_empty());
     assert_eq!(program.app().chiefs.len(), 1);
 }

@@ -32,7 +32,10 @@ fn starting_an_id_that_exists_is_refused_and_reported() {
     let _ = program.send(Event::NewJob(JobId(1)));
     let _ = program.send(Event::NewJob(JobId(2)));
     let report = program.send(Event::NewJob(JobId(1)));
-    assert_eq!(report.refused::<Job>(), [(JobId(1), "duplicate")]);
+    assert_eq!(
+        report.refused::<Job>(),
+        [(JobId(1), Refused::Start(StartRefusal::Duplicate))]
+    );
     assert!(report.added::<Job>().is_empty());
     assert_eq!(program.app().jobs.len(), 2);
 }
@@ -41,7 +44,10 @@ fn starting_an_id_that_exists_is_refused_and_reported() {
 fn starting_in_a_state_that_is_not_the_start_state_is_refused() {
     let mut program = Program::<App>::new();
     let report = program.send(Event::BeginIn(TurnId(2), turn::State::Closed(turn::Closed)));
-    assert_eq!(report.refused::<Turn>(), [(TurnId(2), "wrong_start_state")]);
+    assert_eq!(
+        report.refused::<Turn>(),
+        [(TurnId(2), Refused::Start(StartRefusal::WrongStartState))]
+    );
     assert!(!program.app().turns.contains(&TurnId(2)));
 }
 
@@ -91,7 +97,10 @@ fn restoring_an_id_twice_is_refused() {
             );
         }
     });
-    assert_eq!(report.refused::<Turn>(), [(TurnId(1), "duplicate")]);
+    assert_eq!(
+        report.refused::<Turn>(),
+        [(TurnId(1), Refused::Start(StartRefusal::Duplicate))]
+    );
     assert_eq!(report.restored::<Turn>(), [TurnId(1)]);
     assert_eq!(turn_state(&program, 1), &turn::State::Ending(turn::Ending));
 }
@@ -188,6 +197,6 @@ fn the_report_prints_every_list_that_is_not_empty() {
     let report = program.send(Event::Begin(TurnId(1)));
     let text = format!("{report:?}");
     assert!(text.contains("Turn"), "{text}");
-    assert!(text.contains("duplicate"), "{text}");
+    assert!(text.contains("Duplicate"), "{text}");
     assert!(!text.contains("added"), "{text}");
 }

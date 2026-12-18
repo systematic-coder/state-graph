@@ -500,7 +500,10 @@ mod dependents_listed_first {
         let mut program = Program::<Plant>::new();
         let _ = program.send(Do::Start);
         let report = program.send(Do::SecondPot);
-        assert_eq!(report.refused::<Pot>(), [(Slot(2), "only_one")]);
+        assert_eq!(
+            report.refused::<Pot>(),
+            [(Slot(2), Refused::Start(StartRefusal::OnlyOne))]
+        );
     }
 
     #[test]

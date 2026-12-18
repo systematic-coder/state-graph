@@ -139,6 +139,7 @@ dependencies = [
 name = "state-graph-wiring"
 version = "0.1.0"
 dependencies = [
+ "coded-error",
  "state-graph",
  "state-graph-wiring-macros",
 ]

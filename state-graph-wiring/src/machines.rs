@@ -1,5 +1,6 @@
 use crate::private::Store;
 use crate::read::Read;
+use crate::refused::StartRefusal;
 use crate::round::Core;
 use crate::which::Ender;
 use crate::{Door, HoldsMachine, Locked, Wired};
@@ -242,11 +243,11 @@ where
 {
     let machines = app.store_mut();
     if machines.get_any(&id).is_some() {
-        core.report.lists_mut::<T>().refused.push((id, "duplicate"));
+        core.report.refuse_start::<T>(id, StartRefusal::Duplicate);
         return false;
     }
     if <A as Store<T>>::ONLY_ONE && !machines.is_empty() {
-        core.report.lists_mut::<T>().refused.push((id, "only_one"));
+        core.report.refuse_start::<T>(id, StartRefusal::OnlyOne);
         return false;
     }
     let mut parents = Vec::new();
@@ -257,16 +258,12 @@ where
             <T::Needs as Read<A, T>>::is_its_starter(&id, &parents, starter) == Some(false)
         }) {
             core.report
-                .lists_mut::<T>()
-                .refused
-                .push((id, "not_its_starter"));
+                .refuse_start::<T>(id, StartRefusal::NotItsStarter);
             return false;
         }
         if <T::Needs as Read<A, T>>::missing_parent(app, &parents) {
             core.report
-                .lists_mut::<T>()
-                .refused
-                .push((id, "parent_missing"));
+                .refuse_start::<T>(id, StartRefusal::ParentMissing);
             return false;
         }
     }

@@ -140,7 +140,10 @@ fn the_effects_of_one_move_are_routed_in_reaction_order() {
 fn a_refused_input_is_reported_with_the_machines_own_code() {
     let mut program = turn_with_calls(&[1]);
     let report = program.send(Event::Grant(CallId(1)));
-    assert_eq!(report.refused::<Call>(), [(CallId(1), "not_asking")]);
+    assert_eq!(
+        report.refused::<Call>(),
+        [(CallId(1), Refused::Input(call::Refusal::NotAsking))]
+    );
     assert!(report.moved::<Call>().is_empty());
     assert_eq!(call_state(&program, 1), &running());
 }
@@ -382,5 +385,83 @@ fn a_second_turn_is_refused_because_calls_read_the_one_turn() {
     let mut program = Program::<App>::new();
     let _ = program.send(Event::Begin(TurnId(1)));
     let report = program.send(Event::Begin(TurnId(2)));
-    assert_eq!(report.refused::<Turn>(), [(TurnId(2), "only_one")]);
+    assert_eq!(
+        report.refused::<Turn>(),
+        [(TurnId(2), Refused::Start(StartRefusal::OnlyOne))]
+    );
+}
+
+#[test]
+fn a_refusal_can_be_matched_and_has_the_full_code() {
+    let mut program = turn_with_calls(&[1]);
+    let report = program.send(Event::Grant(CallId(1)));
+    let [(id, refused)] = report.refused::<Call>() else {
+        panic!("{report:?}");
+    };
+    assert_eq!(*id, CallId(1));
+    if let Refused::Input(call::Refusal::NotAsking) = refused {
+    } else {
+        panic!("{refused:?}");
+    }
+    assert_eq!(refused.code(), "wiring.call.not_asking");
+}
+
+#[test]
+fn a_refused_start_is_matched_as_a_start_with_a_fixed_code() {
+    let mut program = Program::<App>::new();
+    let _ = program.send(Event::Begin(TurnId(1)));
+    let report = program.send(Event::Begin(TurnId(1)));
+    let [(id, refused)] = report.refused::<Turn>() else {
+        panic!("{report:?}");
+    };
+    assert_eq!(*id, TurnId(1));
+    if let Refused::Start(StartRefusal::Duplicate) = refused {
+    } else {
+        panic!("{refused:?}");
+    }
+    assert_eq!(refused.code(), "wiring.start.duplicate");
+}
+
+#[test]
+fn every_start_refusal_has_its_own_fixed_code() {
+    let codes = [
+        (
+            StartRefusal::WrongStartState,
+            "wiring.start.wrong_start_state",
+        ),
+        (StartRefusal::Duplicate, "wiring.start.duplicate"),
+        (StartRefusal::OnlyOne, "wiring.start.only_one"),
+        (StartRefusal::ParentMissing, "wiring.start.parent_missing"),
+        (StartRefusal::NotItsStarter, "wiring.start.not_its_starter"),
+    ];
+    for (reason, code) in codes {
+        assert_eq!(reason.code(), code);
+    }
+}
+
+#[test]
+fn all_refused_lists_every_type_in_order_with_the_full_code() {
+    let mut program = turn_with_calls(&[1]);
+    let report = program.send(Event::Batch(vec![
+        Event::Grant(CallId(1)),
+        Event::Begin(TurnId(1)),
+        Event::Grant(CallId(1)),
+    ]));
+    let lines: Vec<String> = report.all_refused().iter().map(|r| r.to_string()).collect();
+    assert_eq!(
+        lines,
+        [
+            "Call CallId(1): wiring.call.not_asking",
+            "Turn TurnId(1): wiring.start.duplicate",
+            "Call CallId(1): wiring.call.not_asking",
+        ]
+    );
+    let first = &report.all_refused()[0];
+    assert_eq!(
+        (first.machine, first.code),
+        ("Call", "wiring.call.not_asking")
+    );
+    assert_eq!(report.refused::<Call>().len(), 2);
+    let quiet = program.send(Event::Rename(TurnId(1), "x".into()));
+    assert!(quiet.all_refused().is_empty());
 }

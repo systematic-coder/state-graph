@@ -13,6 +13,7 @@ pub trait CanWire:
         State: Clone + PartialEq + 'static,
         Shared: 'static,
         Input: Clone + Debug + 'static,
+        Refusal: coded_error::CodedError + Send + Sync,
         Given = NoGiven,
     > + 'static
 {
@@ -25,6 +26,7 @@ where
             State: Clone + PartialEq + 'static,
             Shared: 'static,
             Input: Clone + Debug + 'static,
+            Refusal: coded_error::CodedError + Send + Sync,
             Given = NoGiven,
         > + 'static,
     for<'a> M::SharedNow<'a>: PartialEq,

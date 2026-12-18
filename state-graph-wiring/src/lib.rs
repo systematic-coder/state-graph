@@ -18,6 +18,7 @@ pub mod picture;
 mod private;
 mod program;
 mod read;
+mod refused;
 mod report;
 mod round;
 mod sweep;
@@ -34,7 +35,8 @@ pub use machines::Machines;
 pub use outbox::Outbox;
 pub use private::HasMachines;
 pub use program::Program;
-pub use report::Report;
+pub use refused::{Refused, StartRefusal};
+pub use report::{RefusedEntry, Report};
 pub use which::{Every, Parent, SameId, Unique};
 pub use wired::{Nothing, Outside, Wired, Wiring};
 
