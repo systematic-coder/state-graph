@@ -465,3 +465,12 @@ fn all_refused_lists_every_type_in_order_with_the_full_code() {
     let quiet = program.send(Event::Rename(TurnId(1), "x".into()));
     assert!(quiet.all_refused().is_empty());
 }
+
+#[test]
+fn a_refusal_can_be_named_from_the_machine_type_alone() {
+    let mut program = Program::<App>::new();
+    let _ = program.send(Event::Begin(TurnId(1)));
+    let report = program.send(Event::Begin(TurnId(2)));
+    let only: Vec<(TurnId, RefusedOf<Turn>)> = report.refused::<Turn>().to_vec();
+    assert_eq!(only, [(TurnId(2), Refused::Start(StartRefusal::OnlyOne))]);
+}

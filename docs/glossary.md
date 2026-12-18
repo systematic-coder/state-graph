@@ -169,6 +169,8 @@ Words used in the code, the README and the diagrams.
 - **Refused** (wiring): `Refused<R>`, one refusal in a report: `Input(r)` holds the machine's own
   `Refusal` (`R`), `Start(why)` holds a `StartRefusal`. `report.refused::<T>()` lists them with the
   id. Its `code()` is the full code.
+- **RefusedOf**: `RefusedOf<T>` is `Refused<R>` for the machine type `T`. Use it to name the type of
+  `report.refused::<T>()` entries when the machine's own `Refusal` is in a private module.
 - **StartRefusal**: why the program refused to start a machine: `WrongStartState`, `Duplicate`,
   `OnlyOne`, `ParentMissing` or `NotItsStarter`. Codes are fixed under `wiring.start`.
 - **RefusedEntry**: one line of `report.all_refused()`: the machine's short name, its id as text and

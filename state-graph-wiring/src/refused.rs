@@ -55,5 +55,6 @@ impl<R: coded_error::CodedError + fmt::Debug + Sync> Code for Refused<R> {
     }
 }
 
-/// The refusal of a machine type, as the report keeps it.
-pub(crate) type RefusedOf<T> = Refused<<<T as HoldsMachine>::Machine as Machine>::Refusal>;
+/// The refusal of a machine type, as the report keeps it: `RefusedOf<Job>` names it without
+/// naming the enum that `machine!` wrote, so it works when that enum sits in a private module.
+pub type RefusedOf<T> = Refused<<<T as HoldsMachine>::Machine as Machine>::Refusal>;

@@ -250,7 +250,7 @@ answers with `unchanged` is in no list. A move to the same state runs its effect
 `moved` only when the state or the shared data differs.
 
 A refusal is a `Refused<R>`: `Refused::Input(r)` holds the machine's own refusal, and
-`Refused::Start(why)` holds a `StartRefusal`. Match on it, as in
+`RefusedOf<T>` names that type from the machine type `T`, so you do not have to name the enum `machine!` wrote (it may sit in a private module). `Refused::Start(why)` holds a `StartRefusal`. Match on it, as in
 `if let Refused::Input(call::Refusal::Done) = refused`. Its `code()` (the trait `Code`) is the full
 code: `app.call.done` for an input, and `wiring.start.<reason>` for a start. The codes of a start
 are fixed, under the prefix `wiring.start`, which names this crate and cannot be mistaken for the
@@ -1032,6 +1032,7 @@ Throw that program away and build one with `Program::restored` from what was sav
 | `Report` | what one call did |
 | `RefusedEntry` | one line of `report.all_refused()`: type, id and full code |
 | `Refused` | a refusal of one machine type: an input it refused, or a refused start |
+| `RefusedOf` | `Refused<R>` of a machine type `T`, so its own refusal enum need not be named |
 | `StartRefusal` | why a start was refused |
 | `Compute` | trait of a value for the whole app |
 | `Computed` | its field in the app struct, and the word to read it |
