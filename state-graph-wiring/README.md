@@ -270,13 +270,15 @@ at the door may restore too.
 **Work outside the program**, such as a download, a listener or a timer, and data that goes with
 it, such as a key pair or typed text, lives in an `Attached<App, T, V>`. The host keeps one next to
 the program. It holds at most one `V` for each live machine of type `T`. After each call,
-`attached.follow(&program, &report, |id, machine| ..)` makes it match the app: it drops the value of
-each id in `removed`, drops any value whose machine is not in the app, and calls your function for
-each id in `added` that is in the app, which gives `Some(value)` or `None` for a machine that needs
-no outside work. Put the cancel or the wipe in the `Drop` of `V`, and work stops with its machine.
-Read with `get`, `get_mut`, `iter` (in id order) and `len`. Data that arrives later goes in with
-`put(&program, id, value)`, which hands the value back when the machine is not there. `take(&id)`
-moves a value out, for example from a job to its screen. `Attached` prints and clones nothing, so a
+`attached.follow(&program, &report)` makes it match the app: it drops the value of each id in
+`removed` and any value whose machine is not in the app, and hands back the ids in `added` that
+are in the app and have no value. Start their work with whatever state of your own it needs, and
+keep it with `put(&program, id, value)`; an id that needs no outside work is simply not put. Put
+the cancel or the wipe in the `Drop` of `V`, and work stops with its machine. Read with `get`,
+`get_mut`, `iter` and `iter_mut` (in id order) and `len`. `put` also takes data that arrives later,
+and hands the value back when the machine is not there. `take(&id)` moves a value out, for example
+from a job to its screen, and the `put` of another `Attached` takes it there. Whether a machine is
+there is the program's to say: `program.machines::<T>().contains(&id)`, or the field. `Attached` prints and clones nothing, so a
 secret can live in it. When the work has something to say, such as "time is up", the host sends an
 event that names the id of that machine; a late answer is listed in `ignored`. Give every attempt
 a new id, so that an answer to an old attempt cannot reach a new one.
@@ -800,10 +802,13 @@ struct Host {
 impl Host {
     fn send(&mut self, event: Event) -> Report<App> {
         let report = self.program.send(event);
-        // dropping a `Clock` stops it; a real host starts a thread or a timer in the closure
-        self.clocks.follow(&self.program, &report, |_, timer| {
-            Some(Clock { call: timer.call })
-        });
+        // dropping a `Clock` stops it; a real host starts a thread or a timer here
+        for id in self.clocks.follow(&self.program, &report) {
+            if let Some(timer) = self.program.app().timers.get(&id) {
+                let clock = Clock { call: timer.call };
+                let _ = self.clocks.put(&self.program, id, clock);
+            }
+        }
         // erase first, then draw
         for id in report.removed::<Call>() {
             self.screen.remove(id);
@@ -989,6 +994,7 @@ Throw that program away and build one with `Program::restored` from what was sav
 | `Wiring` | derive of the app struct |
 | `Machines` | field of the app struct: all machines of one type |
 | `Attached` | what the host keeps next to the program: one outside value for each live machine of a type |
+| `HasMachines` | trait of every app struct with a `Machines<T>` field: the bound for code generic over `T`, with `program.machines::<T>()` |
 | `Wired` | trait that says how a machine lives in the app |
 | `Outside` | "the door", as `StartedBy` and as the sender in the door's outbox |
 | `Nothing` | "needs nothing", and the sender in the outbox of `on_end` |

@@ -4,7 +4,7 @@ use crate::compute::{
 use crate::limits::Caps;
 use crate::round::run;
 use crate::sweep::Plan;
-use crate::{Door, HoldsMachine, Outbox, Outside, Report};
+use crate::{Door, HasMachines, HoldsMachine, Machines, Outbox, Outside, Report};
 use alloc::string::String;
 use alloc::sync::Arc;
 
@@ -170,6 +170,14 @@ impl<A: Door> Program<A> {
     /// The app, for reading. Only the program changes it.
     pub fn app(&self) -> &A {
         &self.app
+    }
+
+    /// All machines of type `T`, for code that is generic over the machine type.
+    pub fn machines<T: HoldsMachine>(&self) -> &Machines<T>
+    where
+        A: HasMachines<T>,
+    {
+        self.app.machines()
     }
 
     /// Checks the whole app from scratch, without the sweep's log or marks: every machine has

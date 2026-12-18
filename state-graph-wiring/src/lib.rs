@@ -32,6 +32,7 @@ pub use holds::{HasParent, HoldsMachine};
 pub use locked::Locked;
 pub use machines::Machines;
 pub use outbox::Outbox;
+pub use private::HasMachines;
 pub use program::Program;
 pub use report::Report;
 pub use which::{Every, Parent, SameId, Unique};

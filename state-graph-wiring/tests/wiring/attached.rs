@@ -33,11 +33,11 @@ fn follow_turns(
     log: &Log,
     starts: &Cell<u32>,
 ) {
-    attached.follow(program, report, |_, _| {
+    for id in attached.follow(program, report) {
         starts.set(starts.get() + 1);
         log.borrow_mut().push("started".into());
-        Some(work("turn", log))
-    });
+        assert!(attached.put(program, id, work("turn", log)).is_ok());
+    }
 }
 
 fn close_turn(id: u32) -> Vec<Event> {
@@ -62,12 +62,36 @@ fn work_for_an_added_machine_is_started_once() {
 }
 
 #[test]
-fn none_from_start_means_no_outside_work() {
+fn an_id_that_is_not_put_has_no_outside_work_and_is_handed_back_once() {
     let mut program = Program::<App>::new();
     let mut attached = Attached::<App, Turn, Work>::new();
     let report = program.send(Event::Begin(TurnId(1)));
-    attached.follow(&program, &report, |_, _| None);
+    assert_eq!(attached.follow(&program, &report), [TurnId(1)]);
     assert!(attached.is_empty());
+    let report = program.send(Event::Rename(TurnId(1), "x".into()));
+    assert!(attached.follow(&program, &report).is_empty());
+}
+
+#[test]
+fn iter_mut_changes_every_value_in_id_order() {
+    let log = Log::default();
+    let mut program = Program::<App>::new();
+    let mut attached = Attached::<App, Call, Work>::new();
+    let report = program.send_all([
+        Event::Begin(TurnId(1)),
+        Event::Request(TurnId(1), CallId(2)),
+        Event::Request(TurnId(1), CallId(1)),
+    ]);
+    for id in attached.follow(&program, &report) {
+        assert!(attached.put(&program, id, work("call", &log)).is_ok());
+    }
+    let mut seen = Vec::new();
+    for (id, value) in attached.iter_mut() {
+        seen.push(*id);
+        value.name = "changed";
+    }
+    assert_eq!(seen, [CallId(1), CallId(2)]);
+    assert!(attached.iter().all(|(_, value)| value.name == "changed"));
 }
 
 #[test]
@@ -154,7 +178,9 @@ fn take_and_put_move_a_value_from_a_job_to_its_screen() {
     let _ = program.send(Event::Begin(TurnId(1)));
     let _ = program.send(Event::Request(TurnId(1), CallId(1)));
     let report = program.send(Event::Ask(CallId(1)));
-    jobs.follow(&program, &report, |_, _| Some(work("key", &log)));
+    for id in jobs.follow(&program, &report) {
+        assert!(jobs.put(&program, id, work("key", &log)).is_ok());
+    }
     assert_eq!(jobs.len(), 1);
 
     // the job has a result: it goes to the screen
@@ -166,15 +192,15 @@ fn take_and_put_move_a_value_from_a_job_to_its_screen() {
 
     let report = program.send(Event::Answer(CallId(1), true));
     assert_eq!(report.removed::<Approval>(), [CallId(1)]);
-    jobs.follow(&program, &report, |_, _| None);
-    screens.follow(&program, &report, |_, _| None);
+    let _ = jobs.follow(&program, &report);
+    let _ = screens.follow(&program, &report);
     assert!(jobs.is_empty());
     assert!(log.borrow().is_empty(), "the value outlives the job");
     assert!(screens.get(&CallId(1)).is_some());
 
     let report = program.send_all(close_turn(1));
     assert_eq!(report.removed::<Call>(), [CallId(1)]);
-    screens.follow(&program, &report, |_, _| None);
+    let _ = screens.follow(&program, &report);
     assert_eq!(*log.borrow(), ["dropped key"]);
 }
 
@@ -212,10 +238,14 @@ fn restored_machines_start_their_work_when_followed() {
     follow_turns(&mut turns, &program, &report, &log, &starts);
     assert_eq!(starts.get(), 1);
     let mut calls = Attached::<App, Call, Work>::new();
-    calls.follow(&program, &report, |id, call| {
-        assert_eq!(id, &CallId(1));
-        assert_eq!(call.title, "restored");
-        Some(work("call", &log))
-    });
+    for id in calls.follow(&program, &report) {
+        assert_eq!(id, CallId(1));
+        let call = program
+            .machines::<Call>()
+            .get(&id)
+            .map(|call| call.title.clone());
+        assert_eq!(call.as_deref(), Some("restored"));
+        assert!(calls.put(&program, id, work("call", &log)).is_ok());
+    }
     assert_eq!(calls.len(), 1);
 }

@@ -49,6 +49,19 @@ pub trait Store<T: HoldsMachine>: Sized {
     fn store_mut(&mut self) -> &mut Machines<T>;
 }
 
+/// An app struct with a `Machines<T>` field, so that code of your own can be generic over the
+/// machine type, as `Attached` is. Every app struct with such a field has it.
+pub trait HasMachines<T: HoldsMachine> {
+    /// All machines of type `T`.
+    fn machines(&self) -> &Machines<T>;
+}
+
+impl<A: Store<T>, T: HoldsMachine> HasMachines<T> for A {
+    fn machines(&self) -> &Machines<T> {
+        self.store()
+    }
+}
+
 /// Who may start a machine: `Outside`, or a machine type that has a `Machines<..>` field in the app.
 pub trait Starter<A> {
     /// Where the starter stands in the app's list of machine types; `None` for `Outside`.
