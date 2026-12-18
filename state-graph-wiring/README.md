@@ -267,17 +267,19 @@ for the machine. A restore takes any state and runs no effect. A taken id or a s
 still refused, and a machine whose need does not come back, or whose `lives_while` says no, ends at the end of that call. An event
 at the door may restore too.
 
-**Work outside the program**, such as a download, a listener or a timer, is a machine of its own.
-The library has no clock and runs nothing outside. After each `send` the host, the code that calls
-the program, does three things:
-
-1. It stops the work of each id in `removed`.
-2. It starts the work of each id in `added` whose machine is still in the app.
-3. When the work has something to say, such as "time is up", it sends an event that names the id
-   of that machine.
-
-So nobody forgets to stop work, and a late answer is listed in `ignored`. Give every attempt a new
-id, so that an answer to an old attempt cannot reach a new one.
+**Work outside the program**, such as a download, a listener or a timer, and data that goes with
+it, such as a key pair or typed text, lives in an `Attached<App, T, V>`. The host keeps one next to
+the program. It holds at most one `V` for each live machine of type `T`. After each call,
+`attached.follow(&program, &report, |id, machine| ..)` makes it match the app: it drops the value of
+each id in `removed`, drops any value whose machine is not in the app, and calls your function for
+each id in `added` that is in the app, which gives `Some(value)` or `None` for a machine that needs
+no outside work. Put the cancel or the wipe in the `Drop` of `V`, and work stops with its machine.
+Read with `get`, `get_mut`, `iter` (in id order) and `len`. Data that arrives later goes in with
+`put(&program, id, value)`, which hands the value back when the machine is not there. `take(&id)`
+moves a value out, for example from a job to its screen. `Attached` prints and clones nothing, so a
+secret can live in it. When the work has something to say, such as "time is up", the host sends an
+event that names the id of that machine; a late answer is listed in `ignored`. Give every attempt
+a new id, so that an answer to an old attempt cannot reach a new one.
 
 ### 8. Values worked out from the machines
 
@@ -422,8 +424,9 @@ These rules are easy to get wrong, and the program builds all the same.
   reads the fact just before `send`, and the door puts it in the input. In one `send_all` all
   events carry facts from before the first one ran. When an earlier event could change the fact,
   use one `send` for each.
-- **Work outside the program is a machine of its own**, a timer too: the host starts and stops it
-  by the report, and sends "time is up" to its id.
+- **Work outside the program is a machine of its own**, a timer too, and the host sends "time is
+  up" to its id. Data and work outside the program for each machine go in an `Attached`, never in a
+  machine and never in a second map of your own: that map is the one that gets out of step.
 - **`PartialEq` must compare everything** in the state, the shared data and a value's `Out`. When
   two sides count as equal, nothing is reported, no `lives_while` is asked and no value is worked
   out.
@@ -445,7 +448,7 @@ screen. The numbers are those of the steps.
 ```rust
 use state_graph::{NoEffect, NoShared};
 use state_graph_wiring::*;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 // ---- 2. the machines ----
 
@@ -772,24 +775,35 @@ impl Door for App {
 
 // ---- 7. the host: it runs the clocks and draws the screen, by what each report says ----
 
+// the work of a timer; it lives exactly as long as its timer
+struct Clock {
+    call: CallId,
+}
+
+impl Drop for Clock {
+    fn drop(&mut self) {
+        STOPPED.with(|stopped| stopped.borrow_mut().push(self.call)); // a real host stops the clock here
+    }
+}
+
+thread_local! {
+    static STOPPED: std::cell::RefCell<Vec<CallId>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 #[derive(Default)]
 struct Host {
     program: Program<App>,
-    clocks: BTreeSet<TimerId>,
+    clocks: Attached<App, Timer, Clock>,
     screen: BTreeMap<CallId, String>,
 }
 
 impl Host {
     fn send(&mut self, event: Event) -> Report<App> {
         let report = self.program.send(event);
-        for id in report.removed::<Timer>() {
-            self.clocks.remove(id); // a real host stops the clock here
-        }
-        for id in report.added::<Timer>() {
-            if self.program.app().timers.contains(id) {
-                self.clocks.insert(*id); // a real host starts the clock here
-            }
-        }
+        // dropping a `Clock` stops it; a real host starts a thread or a timer in the closure
+        self.clocks.follow(&self.program, &report, |_, timer| {
+            Some(Clock { call: timer.call })
+        });
         // erase first, then draw
         for id in report.removed::<Call>() {
             self.screen.remove(id);
@@ -870,7 +884,7 @@ fn the_end_of_the_turn_ends_everything_that_needs_it() {
     let _ = host.send(Event::Open(TurnId(1)));
     let _ = host.send(Event::Ask(TurnId(1), 7, "seven".into()));
     let _ = host.send(Event::Watch(TimerId(1), CallId(7)));
-    assert!(host.clocks.contains(&TimerId(1)));
+    assert!(host.clocks.get(&TimerId(1)).is_some_and(|clock| clock.call == CallId(7)));
 
     // a second turn is refused, because `Unique<Turn>` is needed
     let report = host.send(Event::Open(TurnId(2)));
@@ -882,6 +896,7 @@ fn the_end_of_the_turn_ends_everything_that_needs_it() {
     assert_eq!(report.removed::<Call>(), [CallId(7)]);
     assert_eq!(report.out, [Out::Cancelled(CallId(7))]);
     assert!(host.clocks.is_empty());
+    assert_eq!(STOPPED.with(|stopped| stopped.borrow().clone()), [CallId(7)]);
 
     // a clock that rings late finds nobody
     let report = host.send(Event::TimeIsUp(TimerId(1)));
@@ -973,6 +988,7 @@ Throw that program away and build one with `Program::restored` from what was sav
 | `HasParent` | trait that says which machine is the parent |
 | `Wiring` | derive of the app struct |
 | `Machines` | field of the app struct: all machines of one type |
+| `Attached` | what the host keeps next to the program: one outside value for each live machine of a type |
 | `Wired` | trait that says how a machine lives in the app |
 | `Outside` | "the door", as `StartedBy` and as the sender in the door's outbox |
 | `Nothing` | "needs nothing", and the sender in the outbox of `on_end` |

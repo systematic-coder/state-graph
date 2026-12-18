@@ -118,6 +118,10 @@ Words used in the code, the README and the diagrams.
   its rounds and gives read-only access to it (`app()`).
 - **Machines**: the app struct's field type `Machines<T>`: every wired struct of
   type `T`, by id. Having the field is what makes `T` exist in the app.
+- **Attached**: `Attached<App, T, V>`, kept by the host next to the `Program`: at most one outside
+  value `V` (a key, a thread, a timer) for each live machine of type `T`, by id. `follow` after
+  every call drops the value of a removed machine, so its `Drop` stops the work, and starts the
+  work of each added one. A value is never kept for a machine that is not in the app.
 - **Wired**: the trait one machine struct implements to say what starts it
   (`StartedBy`), what it needs (`Needs`) and whether it goes on (`lives_while`),
   what it does on its effects (`on_effect`) and on ending (`on_end`).

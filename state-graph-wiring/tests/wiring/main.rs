@@ -1,5 +1,6 @@
 //! One test binary, so the shared domain in `support` is used by every module and nothing in it
 //! is dead code.
+mod attached;
 mod cascade;
 mod computed;
 mod computed_each;

@@ -3,6 +3,7 @@
 
 extern crate alloc;
 
+mod attached;
 mod compute;
 mod deliver;
 mod door;
@@ -23,6 +24,7 @@ mod sweep;
 mod which;
 mod wired;
 
+pub use attached::Attached;
 pub use compute::{Compute, ComputeEach, Computed, ComputedEach, MayBeMissing};
 pub use door::Door;
 pub use gone::{Code, Gone};
