@@ -154,6 +154,7 @@ derives write.
   numbers; with a random id the order means nothing, so sort by a field of your own when you draw.
 - Write `#[derive(HoldsMachine)]` and `#[machine(id = CallId)]` on a struct with exactly one field
   `Locked<..>`. Write the name `Locked` itself, not an alias. The struct takes no type parameters.
+- A machine of which the program has only one can use `#[machine(id = ())]` and the id value `()`; no id type to invent.
 - Other fields are the data beside the machine. A row of the machine does not see them.
 - A `Locked` can be read and not stepped: `call.machine().get()` is the `Running` of
   `state-graph`, with `state()` and `shared()`. `machine()` comes from the trait `HoldsMachine`,
