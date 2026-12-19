@@ -44,12 +44,16 @@ impl<A: Door + Default> Program<A> {
     /// A program built from saved machines: one full round whose door is `restore`, so the
     /// program is in its finished state before the first event. No effect runs for a restored
     /// machine.
-    pub fn restored(restore: impl FnOnce(&mut Outbox<A, Outside>)) -> (Self, Report<A>) {
+    pub fn restored(
+        facts: &A::Facts,
+        restore: impl FnOnce(&mut Outbox<A, Outside>),
+    ) -> (Self, Report<A>) {
         let mut program = Self::new();
         let mut report = Report::new();
         run(
             &program.plan.clone(),
             &mut program.app,
+            facts,
             &mut report,
             program.caps,
             &mut |_, _, _| {},
@@ -67,14 +71,36 @@ impl<A: Door + Default> Default for Program<A> {
 }
 
 impl<A: Door> Program<A> {
-    /// Runs one round for the event.
-    pub fn send(&mut self, event: A::Event) -> Report<A> {
-        self.send_all([event])
+    /// Runs one round for the event. `facts` is what the host knows now; machines that read it
+    /// are asked whether they live. It is read in this call and not kept.
+    pub fn send(&mut self, facts: &A::Facts, event: A::Event) -> Report<A> {
+        self.send_all(facts, [event])
+    }
+
+    /// Runs one round with no event, to ask the machines that read the facts again after the
+    /// facts changed.
+    pub fn settle(&mut self, facts: &A::Facts) -> Report<A> {
+        let mut report = Report::new();
+        run(
+            &self.plan.clone(),
+            &mut self.app,
+            facts,
+            &mut report,
+            self.caps,
+            &mut |_, _, _| {},
+            |_| {},
+        );
+        self.refresh(&mut report);
+        report
     }
 
     /// Runs one round for each event, in turn, and gives one report for all of them.
-    pub fn send_all(&mut self, events: impl IntoIterator<Item = A::Event>) -> Report<A> {
-        self.send_all_watching(events, &mut |_, _, _| {})
+    pub fn send_all(
+        &mut self,
+        facts: &A::Facts,
+        events: impl IntoIterator<Item = A::Event>,
+    ) -> Report<A> {
+        self.send_all_watching(facts, events, &mut |_, _, _| {})
     }
 
     /// Like `send_all`, and `watch` is called with the app and the report so far before every
@@ -83,6 +109,7 @@ impl<A: Door> Program<A> {
     #[doc(hidden)]
     pub fn send_all_watching(
         &mut self,
+        facts: &A::Facts,
         events: impl IntoIterator<Item = A::Event>,
         watch: &mut dyn FnMut(Moment, &A, &Report<A>),
     ) -> Report<A> {
@@ -92,6 +119,7 @@ impl<A: Door> Program<A> {
             run(
                 &self.plan.clone(),
                 &mut self.app,
+                facts,
                 &mut report,
                 self.caps,
                 watch,
@@ -184,8 +212,8 @@ impl<A: Door> Program<A> {
     /// what it needs and says it lives, and no machine is marked to end. `Err` says which
     /// machine breaks it. For tests; not part of the API.
     #[doc(hidden)]
-    pub fn audit(&self) -> Result<(), String> {
-        self.plan.audit(&self.app)
+    pub fn audit(&self, facts: &A::Facts) -> Result<(), String> {
+        self.plan.audit(&self.app, facts)
     }
 }
 

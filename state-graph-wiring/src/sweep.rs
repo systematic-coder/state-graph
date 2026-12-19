@@ -25,10 +25,10 @@ struct Ops<A: Door> {
     /// The level: one more than the highest level among the types its needs read.
     level: usize,
     log_len: fn(&A) -> usize,
-    check: fn(&mut A, &mut usize, &[usize]),
+    check: fn(&mut A, &A::Facts, &mut usize, &[usize]),
     remove: fn(&mut A, &mut Core<'_, A>),
     clear_log: fn(&mut A),
-    audit: fn(&A) -> Result<(), String>,
+    audit: fn(&A, &A::Facts) -> Result<(), String>,
     describe: fn() -> Described,
 }
 
@@ -251,10 +251,17 @@ impl<A: Door> Plan<A> {
     /// so no reader asked later sees a machine that is on its way out. The removals that follow
     /// change nothing a reader could still see, so a sweep needs no second pass of its own.
     /// A parent is always of another type, so a link goes from a type to one asked before it.
-    pub(crate) fn sweep(&self, app: &mut A, core: &mut Core<'_, A>, seen: &mut Seen) {
+    pub(crate) fn sweep(
+        &self,
+        app: &mut A,
+        facts: &A::Facts,
+        core: &mut Core<'_, A>,
+        seen: &mut Seen,
+    ) {
         for at in self.asking_order() {
             (self.types[at].check)(
                 app,
+                facts,
                 &mut core.report.life_checks,
                 &seen.at[at * seen.n..(at + 1) * seen.n],
             );
@@ -280,9 +287,9 @@ impl<A: Door> Plan<A> {
 
     /// Checks the app from scratch, without the log or the marks of the sweep: every machine
     /// that lives has what it needs and says it lives. For tests.
-    pub(crate) fn audit(&self, app: &A) -> Result<(), String> {
+    pub(crate) fn audit(&self, app: &A, facts: &A::Facts) -> Result<(), String> {
         for ops in &self.types {
-            (ops.audit)(app)?;
+            (ops.audit)(app, facts)?;
         }
         Ok(())
     }
@@ -290,12 +297,16 @@ impl<A: Door> Plan<A> {
 
 /// Asks the machines of type `T` that were woken in this pass, and marks those that do not
 /// live.
-fn check<A, T>(app: &mut A, life_checks: &mut usize, seen: &[usize])
+fn check<A, T>(app: &mut A, facts: &A::Facts, life_checks: &mut usize, seen: &[usize])
 where
     A: Door + Store<T>,
     T: Wired<A>,
 {
-    let ctx = Ctx { app: &*app, seen };
+    let ctx = Ctx {
+        app: &*app,
+        facts,
+        seen,
+    };
     let mut wake = Wake::<T::Id>::none();
     for (id, touch) in ctx.window::<T>() {
         if matches!(touch, Touch::Changed) {
@@ -348,7 +359,7 @@ where
     }
 }
 
-fn audit<A, T>(app: &A) -> Result<(), String>
+fn audit<A, T>(app: &A, facts: &A::Facts) -> Result<(), String>
 where
     A: Door + Store<T>,
     T: Wired<A>,
@@ -363,7 +374,11 @@ where
             "{name}: the links to parents and their index differ"
         ));
     }
-    let ctx = Ctx { app, seen: &[] };
+    let ctx = Ctx {
+        app,
+        facts,
+        seen: &[],
+    };
     for (id, me) in store.iter() {
         match <T::Needs as Read<A, T>>::fetch(&ctx, id, me) {
             None => return Err(format!("{name} {id:?} lives but a need is missing")),

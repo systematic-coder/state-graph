@@ -28,6 +28,7 @@ struct Hall {
 }
 
 impl Door for App {
+    type Facts = ();
     type Event = ();
     type Out = ();
     fn door(out: &mut Outbox<App, Outside>, (): ()) {
@@ -64,6 +65,6 @@ impl ComputeEach<App> for HallRow {
 fn main() {
     let mut program = Program::<App>::new();
     let _ = program.value_of::<HallRow>(&HallId(1));
-    let report = program.send(());
+    let report = program.send(&(), ());
     let _ = report.each_changed::<HallRow>();
 }

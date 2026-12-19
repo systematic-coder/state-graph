@@ -35,6 +35,7 @@ pub use machines::Machines;
 pub use outbox::Outbox;
 pub use private::HasMachines;
 pub use program::Program;
+pub use read::Facts;
 pub use refused::{Refused, RefusedOf, StartRefusal};
 pub use report::{RefusedEntry, Report};
 pub use which::{Every, Parent, SameId, Unique};

@@ -476,6 +476,7 @@ enum Event {
 }
 
 impl Door for Limits {
+    type Facts = ();
     type Event = Event;
     type Out = ();
     fn door(out: &mut Outbox<Limits, Outside>, event: Event) {
@@ -544,7 +545,7 @@ impl Door for Limits {
 }
 
 fn latches(notes: u32) -> Program<Limits> {
-    let (program, _) = Program::<Limits>::restored(|out| {
+    let (program, _) = Program::<Limits>::restored(&(), |out| {
         for (id, other) in [(1, 2), (2, 1)] {
             out.restore::<Latch>(
                 LatchId(id),
@@ -568,7 +569,7 @@ fn latches(notes: u32) -> Program<Limits> {
 }
 
 fn workers(count: u32) -> Program<Limits> {
-    let (program, _) = Program::<Limits>::restored(|out| {
+    let (program, _) = Program::<Limits>::restored(&(), |out| {
         out.restore::<Boss>(
             BossId(1),
             Boss {
@@ -598,7 +599,7 @@ fn all_workers_over(program: &Program<Limits>) -> bool {
 #[test]
 fn a_message_loop_stops_at_the_repeat_limit() {
     let mut program = latches(0);
-    let report = program.send(Event::Poke(LatchId(1)));
+    let report = program.send(&(), Event::Poke(LatchId(1)));
     assert_eq!(
         report.stopped.as_deref(),
         Some("cap_repeats: Latch LatchId(2) got Poke 1000 times from Latch LatchId(1)")
@@ -609,7 +610,7 @@ fn a_message_loop_stops_at_the_repeat_limit() {
     assert_eq!(program.app().latches.len(), 2);
 
     let mut program = latches(3);
-    let report = program.send(Event::Poke(LatchId(1)));
+    let report = program.send(&(), Event::Poke(LatchId(1)));
     assert!(report.stopped.is_some());
     assert_eq!(report.dropped, 3);
 }
@@ -618,7 +619,7 @@ fn a_message_loop_stops_at_the_repeat_limit() {
 fn fifteen_hundred_calls_that_each_tell_the_boss_once_do_not_stop() {
     for count in [900, 1_500, 10_000] {
         let mut program = workers(count);
-        let report = program.send(Event::End);
+        let report = program.send(&(), Event::End);
         assert!(report.stopped.is_none(), "{count}: {:?}", report.stopped);
         assert!(all_workers_over(&program));
         assert_eq!(report.dropped, 0);
@@ -628,7 +629,7 @@ fn fifteen_hundred_calls_that_each_tell_the_boss_once_do_not_stop() {
 #[test]
 fn a_thousand_open_calls_end_without_stopping() {
     let mut program = workers(1_000);
-    let report = program.send(Event::End);
+    let report = program.send(&(), Event::End);
     assert!(report.stopped.is_none());
     assert!(report.steps >= 1_002, "{}", report.steps);
     assert!(report.steps <= 2_100, "{}", report.steps);
@@ -638,7 +639,7 @@ fn a_thousand_open_calls_end_without_stopping() {
 fn endless_new_machines_stop_at_the_spawn_limit() {
     let mut program = Program::<Limits>::new();
     program.cap_spawns(50);
-    let report = program.send(Event::Hatch);
+    let report = program.send(&(), Event::Hatch);
     assert_eq!(
         report.stopped.as_deref(),
         Some("cap_spawns: Egg was started 50 times")
@@ -653,7 +654,7 @@ fn endless_new_machines_stop_at_the_spawn_limit() {
 #[test]
 fn with_the_default_limits_the_spawn_limit_fires_not_the_repeat_limit() {
     let mut program = Program::<Limits>::new();
-    let report = program.send(Event::Hatch);
+    let report = program.send(&(), Event::Hatch);
     assert_eq!(
         report.stopped.as_deref(),
         Some("cap_spawns: Egg was started 10000 times")
@@ -671,7 +672,7 @@ fn a_stop_inside_send_all_hands_back_the_rest() {
         Event::End,
         Event::Tell,
     ];
-    let report = program.send_all(events.clone());
+    let report = program.send_all(&(), events.clone());
     assert!(report.stopped.is_some());
     assert_eq!(report.not_run, [Event::Tell, Event::End, Event::Tell]);
     // the event that stopped is the one just before the first of `not_run`
@@ -682,7 +683,7 @@ fn a_stop_inside_send_all_hands_back_the_rest() {
     // the event whose round stopped is not handed back, and what ran before it is reported
     assert!(!report.moved::<Latch>().is_empty());
     let rest = report.not_run;
-    let again = program.send_all(rest);
+    let again = program.send_all(&(), rest);
     assert!(again.stopped.is_none());
     assert!(again.not_run.is_empty());
     assert_eq!(again.steps, 3);
@@ -691,20 +692,20 @@ fn a_stop_inside_send_all_hands_back_the_rest() {
 #[test]
 fn after_a_stop_the_next_send_starts_clean() {
     let mut program = latches(0);
-    let first = program.send(Event::Poke(LatchId(1)));
+    let first = program.send(&(), Event::Poke(LatchId(1)));
     assert!(first.stopped.is_some());
-    let quiet = program.send(Event::Tell);
+    let quiet = program.send(&(), Event::Tell);
     assert!(quiet.stopped.is_none());
     assert_eq!(quiet.dropped, 0);
     // a count left over from the first loop would stop the second one earlier
-    let second = program.send(Event::Poke(LatchId(1)));
+    let second = program.send(&(), Event::Poke(LatchId(1)));
     assert_eq!(second.steps, first.steps);
     assert_eq!(second.stopped, first.stopped);
 }
 
 #[test]
 fn a_loop_whose_input_carries_a_growing_number_stops() {
-    let (mut program, _) = Program::<Limits>::restored(|out| {
+    let (mut program, _) = Program::<Limits>::restored(&(), |out| {
         for (id, other) in [(1, 2), (2, 1)] {
             out.restore::<Counter>(
                 CounterId(id),
@@ -715,7 +716,7 @@ fn a_loop_whose_input_carries_a_growing_number_stops() {
             );
         }
     });
-    let report = program.send(Event::Count(CounterId(1)));
+    let report = program.send(&(), Event::Count(CounterId(1)));
     assert_eq!(
         report.stopped.as_deref(),
         Some("cap_repeats: Counter CounterId(2) got Count 1000 times from Counter CounterId(1)")
@@ -725,7 +726,7 @@ fn a_loop_whose_input_carries_a_growing_number_stops() {
 #[test]
 fn door_events_are_not_counted_against_the_repeat_limit() {
     let mut program = workers(0);
-    let report = program.send(Event::Batch(vec![Event::Tell; 1_500]));
+    let report = program.send(&(), Event::Batch(vec![Event::Tell; 1_500]));
     assert!(report.stopped.is_none());
     assert_eq!(report.steps, 1_500);
 }
@@ -734,7 +735,7 @@ fn door_events_are_not_counted_against_the_repeat_limit() {
 fn the_repeat_limit_is_a_setting() {
     let mut program = latches(0);
     program.cap_repeats(5);
-    let report = program.send(Event::Poke(LatchId(1)));
+    let report = program.send(&(), Event::Poke(LatchId(1)));
     assert_eq!(
         report.stopped.as_deref(),
         Some("cap_repeats: Latch LatchId(2) got Poke 5 times from Latch LatchId(1)")
@@ -746,19 +747,19 @@ fn a_clone_keeps_the_settings() {
     let mut program = latches(0);
     program.cap_repeats(5);
     let mut copy = program.clone();
-    let report = copy.send(Event::Poke(LatchId(1)));
+    let report = copy.send(&(), Event::Poke(LatchId(1)));
     assert!(report.stopped.is_some_and(|text| text.contains("5 times")));
 }
 
 #[test]
 fn the_report_shows_a_stop() {
     let mut program = latches(2);
-    let report = program.send_all([Event::Poke(LatchId(1)), Event::Tell]);
+    let report = program.send_all(&(), [Event::Poke(LatchId(1)), Event::Tell]);
     let text = format!("{report:?}");
     for word in ["stopped", "dropped", "not_run", "cap_repeats"] {
         assert!(text.contains(word), "{word} missing from {text}");
     }
-    let quiet = latches(0).send(Event::Tell);
+    let quiet = latches(0).send(&(), Event::Tell);
     let text = format!("{quiet:?}");
     assert!(
         !text.contains("stopped") && !text.contains("dropped"),
@@ -771,18 +772,18 @@ fn a_restore_does_not_count_toward_the_spawn_limit() {
     let mut program = Program::<Limits>::new();
     program.cap_spawns(1);
     // five restores in a program that stops after one start
-    let report = program.send(Event::RestoreNestWithEggs(5));
+    let report = program.send(&(), Event::RestoreNestWithEggs(5));
     assert!(report.stopped.is_none());
     assert_eq!(report.restored::<Egg>().len(), 5);
     assert_eq!(program.app().eggs.len(), 5);
     // the same cap does stop starts
-    let report = program.send(Event::Batch(vec![Event::Hatch]));
+    let report = program.send(&(), Event::Batch(vec![Event::Hatch]));
     assert!(report.stopped.is_some());
 }
 
 #[test]
 fn a_loop_through_every_among_several_machines_stops() {
-    let (mut program, _) = Program::<Limits>::restored(|out| {
+    let (mut program, _) = Program::<Limits>::restored(&(), |out| {
         for id in 1..=3 {
             out.restore::<Ring>(
                 RingId(id),
@@ -793,7 +794,7 @@ fn a_loop_through_every_among_several_machines_stops() {
         }
     });
     program.cap_repeats(20);
-    let report = program.send(Event::PokeRing);
+    let report = program.send(&(), Event::PokeRing);
     assert!(report
         .stopped
         .is_some_and(|text| text.starts_with("cap_repeats: Ring")));
@@ -801,7 +802,7 @@ fn a_loop_through_every_among_several_machines_stops() {
 
 #[test]
 fn types_that_start_each_other_in_turn_stop_at_the_spawn_limit() {
-    let (mut program, _) = Program::<Limits>::restored(|out| {
+    let (mut program, _) = Program::<Limits>::restored(&(), |out| {
         out.restore::<Aa>(
             AId(1),
             Aa {
@@ -810,7 +811,7 @@ fn types_that_start_each_other_in_turn_stop_at_the_spawn_limit() {
         );
     });
     program.cap_spawns(20);
-    let report = program.send(Event::GoA(AId(1)));
+    let report = program.send(&(), Event::GoA(AId(1)));
     assert_eq!(
         report.stopped.as_deref(),
         Some("cap_spawns: Bb was started 20 times")
@@ -820,7 +821,7 @@ fn types_that_start_each_other_in_turn_stop_at_the_spawn_limit() {
 }
 
 fn crowd(count: u32) -> Program<Limits> {
-    let (program, _) = Program::<Limits>::restored(|out| {
+    let (program, _) = Program::<Limits>::restored(&(), |out| {
         for id in 1..=count {
             out.restore::<Ring>(
                 RingId(id),
@@ -838,7 +839,7 @@ fn a_crowd_that_tells_itself_stops_at_the_step_limit() {
     for count in [100, 1_000] {
         let mut program = crowd(count);
         let start = std::time::Instant::now();
-        let report = program.send(Event::PokeRing);
+        let report = program.send(&(), Event::PokeRing);
         let took = start.elapsed();
         let why = report.stopped.as_deref().unwrap_or("not stopped");
         println!(
@@ -862,14 +863,14 @@ fn a_crowd_that_tells_itself_stops_at_the_step_limit() {
 fn a_small_crowd_still_stops_at_the_repeat_limit() {
     // three machines reach 1,000 of one key long before a million steps
     let mut program = crowd(3);
-    let report = program.send(Event::PokeRing);
+    let report = program.send(&(), Event::PokeRing);
     let why = report.stopped.as_deref().unwrap_or("not stopped");
     assert!(why.starts_with("cap_repeats: Ring"), "{why}");
 }
 
 #[test]
 fn a_door_message_to_every_machine_does_not_count_toward_the_step_limit() {
-    let (mut program, _) = Program::<Limits>::restored(|out| {
+    let (mut program, _) = Program::<Limits>::restored(&(), |out| {
         for id in 1..=1_500 {
             out.restore::<Sink>(
                 SinkId(id),
@@ -880,7 +881,7 @@ fn a_door_message_to_every_machine_does_not_count_toward_the_step_limit() {
         }
     });
     program.cap_steps(1_000);
-    let report = program.send(Event::NoteAll);
+    let report = program.send(&(), Event::NoteAll);
     assert!(report.stopped.is_none(), "{:?}", report.stopped);
     assert_eq!(report.steps, 1_501);
 }
@@ -890,7 +891,7 @@ fn the_step_limit_is_a_setting_and_names_a_send_not_yet_turned_into_messages() {
     let mut program = crowd(3);
     program.cap_steps(4);
     program.cap_repeats(1_000_000);
-    let report = program.send(Event::PokeRing);
+    let report = program.send(&(), Event::PokeRing);
     let why = report.stopped.as_deref().unwrap_or("not stopped");
     assert!(
         why.starts_with("cap_steps: one event caused 4 steps; the last was Ring RingId("),
@@ -904,7 +905,7 @@ fn a_handler_that_adds_many_items_names_the_first_one_over_the_limit() {
     // with a limit of zero the first item a handler adds is refused, and the rest are not looked at
     let mut program = latches(2);
     program.cap_steps(0);
-    let report = program.send(Event::Poke(LatchId(1)));
+    let report = program.send(&(), Event::Poke(LatchId(1)));
     let why = report.stopped.as_deref().unwrap_or("not stopped");
     assert!(
         why.contains("Latch LatchId(1) sending Poke to Latch LatchId(2)"),

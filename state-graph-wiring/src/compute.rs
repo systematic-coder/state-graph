@@ -435,7 +435,7 @@ where
     fn words(_: &mut Vec<ReadWord>) {}
 }
 
-impl<A, Me: Who, R> Read<A, Me> for MayBeMissing<R>
+impl<A: crate::Door, Me: Who, R> Read<A, Me> for MayBeMissing<R>
 where
     (): NotInNeedsMayBeMissing<Self>,
 {
@@ -450,7 +450,7 @@ where
 }
 impl<R> Needable for MayBeMissing<R> where (): NotInNeedsMayBeMissing<Self> {}
 
-impl<A, Me: Who, C> Read<A, Me> for Computed<C>
+impl<A: crate::Door, Me: Who, C> Read<A, Me> for Computed<C>
 where
     (): NotInNeedsComputed<Self>,
 {

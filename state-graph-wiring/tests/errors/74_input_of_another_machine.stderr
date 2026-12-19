@@ -1,7 +1,7 @@
 error[E0308]: mismatched types
-  --> tests/errors/74_input_of_another_machine.rs:77:40
+  --> tests/errors/74_input_of_another_machine.rs:78:40
    |
-77 |         out.send_to::<Hall>(HallId(1), hall_machine::Close, Gone::Ignore("no such hall"));
+78 |         out.send_to::<Hall>(HallId(1), hall_machine::Close, Gone::Ignore("no such hall"));
    |             ---------------            ^^^^^^^^^^^^^^^^^^^ expected `Input`, found `Close`
    |             |
    |             arguments to this method are incorrect
@@ -13,13 +13,13 @@ note: method defined here
    |            ^^^^^^^
 help: try wrapping the expression in `hall_machine::Input::Close`
    |
-77 |         out.send_to::<Hall>(HallId(1), hall_machine::Input::Close(hall_machine::Close), Gone::Ignore("no such hall"));
+78 |         out.send_to::<Hall>(HallId(1), hall_machine::Input::Close(hall_machine::Close), Gone::Ignore("no such hall"));
    |                                        +++++++++++++++++++++++++++                   +
 
 error[E0308]: mismatched types
-   --> tests/errors/74_input_of_another_machine.rs:104:41
+   --> tests/errors/74_input_of_another_machine.rs:105:41
     |
-104 |                 out.send::<Every<Hall>>(room_machine::Input::Flip(room_machine::Flip))
+105 |                 out.send::<Every<Hall>>(room_machine::Input::Flip(room_machine::Flip))
     |                     ------------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `hall_machine::Input`, found `room_machine::Input`
     |                     |
     |                     arguments to this method are incorrect

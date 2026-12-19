@@ -269,6 +269,7 @@ enum Event {
 }
 
 impl Door for App {
+    type Facts = ();
     type Event = Event;
     type Out = Output;
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
@@ -328,32 +329,35 @@ impl Door for App {
 
 fn halls_and_rooms() -> Program<App> {
     let mut program = Program::<App>::new();
-    let _ = program.send(Event::Batch(vec![
-        Event::Hall(HallId(1)),
-        Event::Hall(HallId(2)),
-        Event::Room(RoomId(1), Some(HallId(1))),
-        Event::Room(RoomId(2), Some(HallId(1))),
-        Event::Room(RoomId(3), Some(HallId(2))),
-        Event::Room(RoomId(4), None),
-    ]));
+    let _ = program.send(
+        &(),
+        Event::Batch(vec![
+            Event::Hall(HallId(1)),
+            Event::Hall(HallId(2)),
+            Event::Room(RoomId(1), Some(HallId(1))),
+            Event::Room(RoomId(2), Some(HallId(1))),
+            Event::Room(RoomId(3), Some(HallId(2))),
+            Event::Room(RoomId(4), None),
+        ]),
+    );
     program
 }
 
 #[test]
 fn parent_id_is_asked_once_for_a_start_and_once_for_a_restore() {
     let mut program = Program::<App>::new();
-    let _ = program.send(Event::Hall(HallId(1)));
+    let _ = program.send(&(), Event::Hall(HallId(1)));
     ASKS.with(|asks| asks.set(0));
-    let report = program.send(Event::Room(RoomId(1), Some(HallId(1))));
+    let report = program.send(&(), Event::Room(RoomId(1), Some(HallId(1))));
     assert_eq!(report.added::<Room>(), [RoomId(1)]);
     assert_eq!(ASKS.with(Cell::get), 1);
     // a refused start is asked once too, and nothing later asks again
     ASKS.with(|asks| asks.set(0));
-    let _ = program.send(Event::Room(RoomId(2), Some(HallId(9))));
-    let _ = program.send(Event::CloseHall(HallId(1)));
+    let _ = program.send(&(), Event::Room(RoomId(2), Some(HallId(9))));
+    let _ = program.send(&(), Event::CloseHall(HallId(1)));
     assert_eq!(ASKS.with(Cell::get), 1);
     ASKS.with(|asks| asks.set(0));
-    let _ = program.send(Event::RestoreRoom(RoomId(3), None));
+    let _ = program.send(&(), Event::RestoreRoom(RoomId(3), None));
     assert_eq!(ASKS.with(Cell::get), 1);
 }
 
@@ -361,25 +365,28 @@ fn parent_id_is_asked_once_for_a_start_and_once_for_a_restore() {
 fn a_child_without_a_parent_lives_on() {
     let mut program = halls_and_rooms();
     assert_eq!(program.app().rooms.len(), 4);
-    let _ = program.send(Event::CloseHall(HallId(1)));
-    let _ = program.send(Event::CloseHall(HallId(2)));
+    let _ = program.send(&(), Event::CloseHall(HallId(1)));
+    let _ = program.send(&(), Event::CloseHall(HallId(2)));
     assert!(program.app().rooms.contains(&RoomId(4)));
     assert_eq!(program.app().rooms.len(), 1);
-    assert!(program.audit().is_ok());
+    assert!(program.audit(&()).is_ok());
 }
 
 #[test]
 fn lives_while_gets_none_only_when_there_is_no_parent() {
     let mut program = Program::<App>::new();
     let _ = asked();
-    let _ = program.send(Event::Batch(vec![
-        Event::Hall(HallId(1)),
-        Event::Room(RoomId(1), Some(HallId(1))),
-    ]));
+    let _ = program.send(
+        &(),
+        Event::Batch(vec![
+            Event::Hall(HallId(1)),
+            Event::Room(RoomId(1), Some(HallId(1))),
+        ]),
+    );
     let with_parent = asked();
     assert!(!with_parent.is_empty());
     assert!(with_parent.iter().all(|(_, hall)| *hall), "{with_parent:?}");
-    let _ = program.send(Event::Room(RoomId(2), None));
+    let _ = program.send(&(), Event::Room(RoomId(2), None));
     let without = asked();
     assert!(!without.is_empty());
     assert!(without.iter().all(|(_, hall)| !*hall), "{without:?}");
@@ -388,7 +395,7 @@ fn lives_while_gets_none_only_when_there_is_no_parent() {
 #[test]
 fn a_child_ends_in_the_same_sweep_as_its_parent_and_before_it() {
     let mut program = halls_and_rooms();
-    let report = program.send(Event::CloseHall(HallId(1)));
+    let report = program.send(&(), Event::CloseHall(HallId(1)));
     assert_eq!(report.removed::<Room>(), [RoomId(2), RoomId(1)]);
     assert_eq!(report.removed::<Hall>(), [HallId(1)]);
     // children go before the parent: the room type needs the hall type
@@ -402,15 +409,15 @@ fn a_child_ends_in_the_same_sweep_as_its_parent_and_before_it() {
     );
     // nothing else is sent: the machines are gone after this one round
     assert!(program.app().rooms.get(&RoomId(1)).is_none());
-    assert!(program.audit().is_ok());
+    assert!(program.audit(&()).is_ok());
 }
 
 #[test]
 fn three_levels_end_in_one_sweep_deepest_first() {
     let mut program = halls_and_rooms();
-    let _ = program.send(Event::Stack(RoomId(1)));
+    let _ = program.send(&(), Event::Stack(RoomId(1)));
     assert_eq!(program.app().shelves.len(), 1);
-    let report = program.send(Event::CloseHall(HallId(1)));
+    let report = program.send(&(), Event::CloseHall(HallId(1)));
     assert_eq!(report.removed::<Shelf>(), [ShelfId(1)]);
     assert_eq!(
         report.out,
@@ -427,7 +434,7 @@ fn three_levels_end_in_one_sweep_deepest_first() {
 #[test]
 fn a_child_is_refused_at_start_when_its_named_parent_is_not_there() {
     let mut program = Program::<App>::new();
-    let report = program.send(Event::Room(RoomId(1), Some(HallId(9))));
+    let report = program.send(&(), Event::Room(RoomId(1), Some(HallId(9))));
     assert_eq!(
         report.refused::<Room>(),
         [(RoomId(1), Refused::Start(StartRefusal::ParentMissing))]
@@ -439,33 +446,39 @@ fn a_child_is_refused_at_start_when_its_named_parent_is_not_there() {
 #[test]
 fn a_parent_that_was_just_removed_is_not_a_parent() {
     let mut program = halls_and_rooms();
-    let report = program.send(Event::CloseHall(HallId(2)));
+    let report = program.send(&(), Event::CloseHall(HallId(2)));
     assert_eq!(report.removed::<Hall>(), [HallId(2)]);
-    let report = program.send(Event::Room(RoomId(5), Some(HallId(2))));
+    let report = program.send(&(), Event::Room(RoomId(5), Some(HallId(2))));
     assert_eq!(
         report.refused::<Room>(),
         [(RoomId(5), Refused::Start(StartRefusal::ParentMissing))]
     );
     // a restore names it anyway, and the sweep ends the room
-    let report = program.send(Event::RestoreRoom(RoomId(6), Some(HallId(2))));
+    let report = program.send(&(), Event::RestoreRoom(RoomId(6), Some(HallId(2))));
     assert_eq!(report.restored::<Room>(), [RoomId(6)]);
     assert_eq!(report.removed::<Room>(), [RoomId(6)]);
-    assert!(program.audit().is_ok());
+    assert!(program.audit(&()).is_ok());
 }
 
 #[test]
 fn a_parent_in_the_same_round_is_there_for_a_spawn_after_it() {
     let mut program = Program::<App>::new();
-    let report = program.send(Event::Batch(vec![
-        Event::Hall(HallId(1)),
-        Event::Room(RoomId(1), Some(HallId(1))),
-    ]));
+    let report = program.send(
+        &(),
+        Event::Batch(vec![
+            Event::Hall(HallId(1)),
+            Event::Room(RoomId(1), Some(HallId(1))),
+        ]),
+    );
     assert_eq!(report.added::<Room>(), [RoomId(1)]);
     // a hall that is started after its room is not there yet
-    let report = program.send(Event::Batch(vec![
-        Event::Room(RoomId(2), Some(HallId(7))),
-        Event::Hall(HallId(7)),
-    ]));
+    let report = program.send(
+        &(),
+        Event::Batch(vec![
+            Event::Room(RoomId(2), Some(HallId(7))),
+            Event::Hall(HallId(7)),
+        ]),
+    );
     assert_eq!(
         report.refused::<Room>(),
         [(RoomId(2), Refused::Start(StartRefusal::ParentMissing))]
@@ -474,19 +487,19 @@ fn a_parent_in_the_same_round_is_there_for_a_spawn_after_it() {
 
 #[test]
 fn children_may_be_restored_before_their_parent() {
-    let (program, report) = Program::<App>::restored(|out| {
+    let (program, report) = Program::<App>::restored(&(), |out| {
         App::door(out, Event::RestoreRoom(RoomId(2), Some(HallId(5))));
         App::door(out, Event::RestoreHall(HallId(5)));
     });
     assert_eq!(report.restored::<Room>(), [RoomId(2)]);
     assert!(report.removed::<Room>().is_empty());
     assert!(program.app().rooms.contains(&RoomId(2)));
-    assert!(program.audit().is_ok());
+    assert!(program.audit(&()).is_ok());
 }
 
 #[test]
 fn a_child_restored_without_its_parent_is_ended_by_the_sweep() {
-    let (program, report) = Program::<App>::restored(|out| {
+    let (program, report) = Program::<App>::restored(&(), |out| {
         App::door(out, Event::RestoreRoom(RoomId(2), Some(HallId(5))));
         App::door(out, Event::RestoreRoom(RoomId(3), None));
     });
@@ -501,15 +514,18 @@ fn a_child_restored_without_its_parent_is_ended_by_the_sweep() {
 fn an_edit_cannot_move_a_child_to_another_parent() {
     let mut program = halls_and_rooms();
     // room 1 sits in hall 1; its struct now says hall 2, and room 4 (no parent) says hall 1
-    let report = program.send(Event::Batch(vec![
-        Event::MoveRoom(RoomId(1), Some(HallId(2))),
-        Event::MoveRoom(RoomId(4), Some(HallId(1))),
-    ]));
+    let report = program.send(
+        &(),
+        Event::Batch(vec![
+            Event::MoveRoom(RoomId(1), Some(HallId(2))),
+            Event::MoveRoom(RoomId(4), Some(HallId(1))),
+        ]),
+    );
     assert_eq!(report.edited::<Room>(), [RoomId(1), RoomId(4)]);
     // hall 1 goes first, while the hall that room 1 names now is still there
-    let report = program.send(Event::CloseHall(HallId(1)));
+    let report = program.send(&(), Event::CloseHall(HallId(1)));
     assert_eq!(report.removed::<Room>(), [RoomId(2), RoomId(1)]);
-    let report = program.send(Event::CloseHall(HallId(2)));
+    let report = program.send(&(), Event::CloseHall(HallId(2)));
     assert_eq!(report.removed::<Room>(), [RoomId(3)]);
     assert!(program.app().rooms.contains(&RoomId(4)));
 }
@@ -517,7 +533,7 @@ fn an_edit_cannot_move_a_child_to_another_parent() {
 #[test]
 fn a_child_writes_to_its_parent() {
     let mut program = halls_and_rooms();
-    let report = program.send(Event::Knock(RoomId(3)));
+    let report = program.send(&(), Event::Knock(RoomId(3)));
     assert_eq!(report.moved::<Hall>(), [HallId(2)]);
     assert_eq!(report.removed::<Hall>(), [HallId(2)]);
     assert_eq!(report.removed::<Room>(), [RoomId(3)]);
@@ -526,7 +542,7 @@ fn a_child_writes_to_its_parent() {
 #[test]
 fn a_child_without_a_parent_follows_its_gone() {
     let mut program = halls_and_rooms();
-    let report = program.send(Event::Knock(RoomId(4)));
+    let report = program.send(&(), Event::Knock(RoomId(4)));
     assert_eq!(report.ignored::<Hall>(), [(None, "no hall")]);
     assert!(report.moved::<Hall>().is_empty());
 }
@@ -535,10 +551,10 @@ fn a_child_without_a_parent_follows_its_gone() {
 fn a_message_to_a_parent_that_went_in_the_same_round_follows_its_gone() {
     let mut program = halls_and_rooms();
     // the hall is told to close, then the room knocks: the hall is shut by then, and still there
-    let report = program.send(Event::Batch(vec![
-        Event::CloseHall(HallId(1)),
-        Event::Knock(RoomId(1)),
-    ]));
+    let report = program.send(
+        &(),
+        Event::Batch(vec![Event::CloseHall(HallId(1)), Event::Knock(RoomId(1))]),
+    );
     assert!(report.ignored::<Hall>().is_empty());
     assert_eq!(report.removed::<Hall>(), [HallId(1)]);
 }
@@ -547,15 +563,15 @@ fn a_message_to_a_parent_that_went_in_the_same_round_follows_its_gone() {
 fn a_cloned_program_keeps_the_links() {
     let program = halls_and_rooms();
     let mut copy = program.clone();
-    let report = copy.send(Event::CloseHall(HallId(1)));
+    let report = copy.send(&(), Event::CloseHall(HallId(1)));
     assert_eq!(report.removed::<Room>(), [RoomId(2), RoomId(1)]);
     // the first program is as it was, and has its own links
     assert_eq!(program.app().rooms.len(), 4);
     let mut program = program;
-    let report = program.send(Event::CloseHall(HallId(2)));
+    let report = program.send(&(), Event::CloseHall(HallId(2)));
     assert_eq!(report.removed::<Room>(), [RoomId(3)]);
-    assert!(program.audit().is_ok());
-    assert!(copy.audit().is_ok());
+    assert!(program.audit(&()).is_ok());
+    assert!(copy.audit(&()).is_ok());
 }
 
 #[test]
@@ -568,8 +584,8 @@ fn ending_one_parent_asks_only_its_own_children() {
             events.push(Event::Room(RoomId(hall * 10 + room), Some(HallId(hall))));
         }
     }
-    let _ = program.send(Event::Batch(events));
-    let report = program.send(Event::CloseHall(HallId(7)));
+    let _ = program.send(&(), Event::Batch(events));
+    let report = program.send(&(), Event::CloseHall(HallId(7)));
     assert_eq!(report.removed::<Room>().len(), 5);
     assert!(
         report.life_checks <= 12,
@@ -581,19 +597,19 @@ fn ending_one_parent_asks_only_its_own_children() {
 #[test]
 fn a_machine_that_may_outlive_its_starter_stays_when_it_goes() {
     let mut program = halls_and_rooms();
-    let report = program.send(Event::Stack(RoomId(1)));
+    let report = program.send(&(), Event::Stack(RoomId(1)));
     assert_eq!(report.added::<Gift>(), [GiftId(1)]);
-    let report = program.send(Event::CloseHall(HallId(1)));
+    let report = program.send(&(), Event::CloseHall(HallId(1)));
     assert_eq!(report.removed::<Room>(), [RoomId(2), RoomId(1)]);
     assert!(program.app().gifts.contains(&GiftId(1)));
     assert!(program.app().nooks.is_empty());
-    assert!(program.audit().is_ok());
+    assert!(program.audit(&()).is_ok());
 }
 
 #[test]
 fn a_start_with_the_right_parent_and_the_right_id_goes_in() {
     let mut program = halls_and_rooms();
-    let report = program.send(Event::Stack(RoomId(1)));
+    let report = program.send(&(), Event::Stack(RoomId(1)));
     assert_eq!(report.added::<Shelf>(), [ShelfId(1)]);
     assert_eq!(report.added::<Nook>(), [RoomId(1)]);
     assert!(report.refused::<Shelf>().is_empty());
@@ -603,7 +619,7 @@ fn a_start_with_the_right_parent_and_the_right_id_goes_in() {
 fn a_start_that_names_another_parent_than_its_starter_is_refused() {
     let mut program = halls_and_rooms();
     MISTAKE.with(|mistake| mistake.set(Mistake::NextRoom));
-    let report = program.send(Event::Stack(RoomId(1)));
+    let report = program.send(&(), Event::Stack(RoomId(1)));
     assert_eq!(
         report.refused::<Shelf>(),
         [(ShelfId(1), Refused::Start(StartRefusal::NotItsStarter))]
@@ -616,7 +632,7 @@ fn a_start_that_names_another_parent_than_its_starter_is_refused() {
 fn a_start_that_names_no_parent_is_refused() {
     let mut program = halls_and_rooms();
     MISTAKE.with(|mistake| mistake.set(Mistake::NoParent));
-    let report = program.send(Event::Stack(RoomId(1)));
+    let report = program.send(&(), Event::Stack(RoomId(1)));
     assert_eq!(
         report.refused::<Shelf>(),
         [(ShelfId(1), Refused::Start(StartRefusal::NotItsStarter))]
@@ -628,7 +644,7 @@ fn a_start_that_names_no_parent_is_refused() {
 fn a_start_with_another_id_than_its_starter_is_refused_for_same_id() {
     let mut program = halls_and_rooms();
     MISTAKE.with(|mistake| mistake.set(Mistake::NextRoom));
-    let report = program.send(Event::Stack(RoomId(1)));
+    let report = program.send(&(), Event::Stack(RoomId(1)));
     assert_eq!(
         report.refused::<Nook>(),
         [(RoomId(2), Refused::Start(StartRefusal::NotItsStarter))]
@@ -641,7 +657,7 @@ fn a_start_with_another_id_than_its_starter_is_refused_for_same_id() {
 
 #[test]
 fn a_restore_is_not_asked_who_started_it() {
-    let (program, report) = Program::<App>::restored(|out| {
+    let (program, report) = Program::<App>::restored(&(), |out| {
         App::door(out, Event::RestoreRoom(RoomId(1), None));
     });
     assert!(report.refused::<Room>().is_empty());
@@ -763,55 +779,59 @@ fn run_seed(seed: u64) -> Result<(), String> {
         let mut mistakes = Vec::new();
         let mut pairs: Vec<(Who, Who)> = Vec::new();
         let report =
-            program.send_all_watching([event.clone()], &mut |moment, app, so_far| match moment {
-                Moment::Item => {}
-                Moment::BeforeSweep => snapshot = Some(app.clone()),
-                Moment::AfterSweep => {
-                    let Some(world) = &snapshot else {
-                        mistakes.push("a sweep ended that did not start".to_string());
-                        return;
-                    };
-                    let expected = survivors(world, &shadow, so_far.added::<Room>());
-                    let found = standing(app);
-                    if expected != found {
-                        mistakes.push(format!(
-                            "a sweep left {found:?} where the rules leave {expected:?}"
-                        ));
-                    }
-                    let before = standing(world);
-                    let mut ended = BTreeSet::new();
-                    ended.extend(
-                        before
-                            .halls
-                            .difference(&found.halls)
-                            .map(|id| ("Hall", *id)),
-                    );
-                    ended.extend(
-                        before
-                            .rooms
-                            .difference(&found.rooms)
-                            .map(|id| ("Room", *id)),
-                    );
-                    ended.extend(
-                        before
-                            .shelves
-                            .difference(&found.shelves)
-                            .map(|id| ("Shelf", *id)),
-                    );
-                    // each machine that ended with the one it hangs from must go before it
-                    for (name, id) in &ended {
-                        let parent = match *name {
-                            "Room" => link_of(world, &shadow, so_far.added::<Room>(), *id)
-                                .map(|hall| ("Hall", hall)),
-                            "Shelf" => Some(("Room", *id)),
-                            _ => None,
+            program.send_all_watching(
+                &(),
+                [event.clone()],
+                &mut |moment, app, so_far| match moment {
+                    Moment::Item => {}
+                    Moment::BeforeSweep => snapshot = Some(app.clone()),
+                    Moment::AfterSweep => {
+                        let Some(world) = &snapshot else {
+                            mistakes.push("a sweep ended that did not start".to_string());
+                            return;
                         };
-                        if let Some(parent) = parent.filter(|parent| ended.contains(parent)) {
-                            pairs.push(((*name, *id), parent));
+                        let expected = survivors(world, &shadow, so_far.added::<Room>());
+                        let found = standing(app);
+                        if expected != found {
+                            mistakes.push(format!(
+                                "a sweep left {found:?} where the rules leave {expected:?}"
+                            ));
+                        }
+                        let before = standing(world);
+                        let mut ended = BTreeSet::new();
+                        ended.extend(
+                            before
+                                .halls
+                                .difference(&found.halls)
+                                .map(|id| ("Hall", *id)),
+                        );
+                        ended.extend(
+                            before
+                                .rooms
+                                .difference(&found.rooms)
+                                .map(|id| ("Room", *id)),
+                        );
+                        ended.extend(
+                            before
+                                .shelves
+                                .difference(&found.shelves)
+                                .map(|id| ("Shelf", *id)),
+                        );
+                        // each machine that ended with the one it hangs from must go before it
+                        for (name, id) in &ended {
+                            let parent = match *name {
+                                "Room" => link_of(world, &shadow, so_far.added::<Room>(), *id)
+                                    .map(|hall| ("Hall", hall)),
+                                "Shelf" => Some(("Room", *id)),
+                                _ => None,
+                            };
+                            if let Some(parent) = parent.filter(|parent| ended.contains(parent)) {
+                                pairs.push(((*name, *id), parent));
+                            }
                         }
                     }
-                }
-            });
+                },
+            );
         if let Some(why) = mistakes.first() {
             return Err(format!("step {step} {event:?}: {why}"));
         }
@@ -830,7 +850,7 @@ fn run_seed(seed: u64) -> Result<(), String> {
                 }
             }
         }
-        if let Err(why) = program.audit() {
+        if let Err(why) = program.audit(&()) {
             return Err(format!("step {step} {event:?}: {why}"));
         }
         // what the shadow remembers: the link of each room, for as long as it is the same start

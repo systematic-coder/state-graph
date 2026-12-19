@@ -1,7 +1,7 @@
 error[E0277]: `SameId<A>` and `Parent<A>` do not work from `state_graph_wiring::Outside`: the door (`Outside`) and `on_end` (`Nothing`) have no living machine to start from, and for any other sender the app `App` must have a field `Machines<A>`
-  --> tests/errors/42_same_id_at_the_door.rs:75:13
+  --> tests/errors/42_same_id_at_the_door.rs:76:13
    |
-75 |         out.send_maybe::<SameId<A>>(flip(), Gone::Ignore("gone"));
+76 |         out.send_maybe::<SameId<A>>(flip(), Gone::Ignore("gone"));
    |             ^^^^^^^^^^ at the door and in `on_end` write `send::<Every<A>>`, `send_to::<A>` with the id you hold, or `send_maybe::<Unique<A>>` when something names `Unique<A>`
    |
    = help: the trait `state_graph_wiring::__private::Facts<App, A>` is not implemented for `state_graph_wiring::Outside`

@@ -147,6 +147,10 @@ Words used in the code, the README and the diagrams.
   started without it, or started later in the same round. Listed in `report.broken::<T>()`.
 - **Door**: the trait of the app that turns each event from outside into starts,
   restores, messages and edits, and names what the app hands back (`Out`).
+- **Facts** (wiring): what the host knows that no machine holds, such as which window is on top. A plain
+  struct, `Door::Facts`, given with every call and never kept. A machine reads it by writing `Facts`
+  in `Needs`, and is asked whether it lives after every call. `program.settle(&facts)` is a call with
+  no event.
 - **Outside**: the marker for "started by an event from outside"; also the sender
   type of the door's outbox.
 - **Round**: one event run until nothing is left to do: the door, then the queue

@@ -15,9 +15,9 @@ help: the trait `Store<Job>` is not implemented for `App`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: the app struct `App` has no `Machines<Job>`: add a field `name: Machines<Job>`
-  --> tests/errors/03_missing_machines_field.rs:48:22
+  --> tests/errors/03_missing_machines_field.rs:49:22
    |
-48 |     type StartedBy = Job;
+49 |     type StartedBy = Job;
    |                      ^^^ unsatisfied trait bound
    |
 help: the trait `Store<Job>` is not implemented for `App`

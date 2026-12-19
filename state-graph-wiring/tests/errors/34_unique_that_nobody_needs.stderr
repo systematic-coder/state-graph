@@ -1,7 +1,7 @@
 error[E0277]: no machine has `Unique<Hall>` in its `Needs`, and no value has it in its `Reads`, so nothing keeps a second `Hall` out and `Unique<Hall>` would pick one of several
-   --> tests/errors/34_unique_that_nobody_needs.rs:104:21
+   --> tests/errors/34_unique_that_nobody_needs.rs:105:21
     |
-104 |                 out.send_maybe::<Unique<Hall>>(
+105 |                 out.send_maybe::<Unique<Hall>>(
     |                     ^^^^^^^^^^ put `Unique<Hall>` in the `Needs` of the machine that relies on there being one, or use `Every<Hall>` or `send_to`
     |
 help: the trait `state_graph_wiring::__private::OneIsKept<Hall>` is not implemented for `Is<0>`

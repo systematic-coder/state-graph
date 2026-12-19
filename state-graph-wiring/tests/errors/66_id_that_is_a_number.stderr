@@ -5,9 +5,9 @@ error: HoldsMachine: after `id =` goes a type, such as `CallId`: write a type fo
    |                ^
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:39:18
+  --> tests/errors/66_id_that_is_a_number.rs:40:18
    |
-39 |     type Needs = Nothing;
+40 |     type Needs = Nothing;
    |                  ^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -18,10 +18,10 @@ help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
 help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::Nothing`
   --> src/read.rs
    |
-   | impl<A, Me: Who> Read<A, Me> for Nothing {
-   | ^^^^^^^^^^^^---^^^^^^^^^^^^^^^^^^^^^^^^^
-   |             |
-   |             unsatisfied requirement introduced here: `Hall: state_graph_wiring::__private::Who`
+   | impl<A: Door, Me: Who> Read<A, Me> for Nothing {
+   | ^^^^^^^^^^^^^^^^^^---^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                   |
+   |                   unsatisfied requirement introduced here: `Hall: state_graph_wiring::__private::Who`
    = note: required for `Hall` to implement `state_graph_wiring::__private::Who`
    = note: required for `state_graph_wiring::Nothing` to implement `state_graph_wiring::__private::Read<App, Hall>`
 note: required by a bound in `state_graph_wiring::Wired::Needs`
@@ -33,9 +33,9 @@ note: required by a bound in `state_graph_wiring::Wired::Needs`
    |                 ^^^^^^^^^^^^^ required by this bound in `Wired::Needs`
 
 error[E0277]: the trait bound `Hall: state_graph_wiring::__private::Who` is not satisfied
-  --> tests/errors/66_id_that_is_a_number.rs:40:5
+  --> tests/errors/66_id_that_is_a_number.rs:41:5
    |
-40 |     fn lives_while(&self, (): ()) -> bool {
+41 |     fn lives_while(&self, (): ()) -> bool {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -46,17 +46,17 @@ help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
 help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::Nothing`
   --> src/read.rs
    |
-   | impl<A, Me: Who> Read<A, Me> for Nothing {
-   | ^^^^^^^^^^^^---^^^^^^^^^^^^^^^^^^^^^^^^^
-   |             |
-   |             unsatisfied requirement introduced here: `Hall: state_graph_wiring::__private::Who`
+   | impl<A: Door, Me: Who> Read<A, Me> for Nothing {
+   | ^^^^^^^^^^^^^^^^^^---^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                   |
+   |                   unsatisfied requirement introduced here: `Hall: state_graph_wiring::__private::Who`
    = note: required for `Hall` to implement `state_graph_wiring::__private::Who`
    = note: required for `state_graph_wiring::Nothing` to implement `state_graph_wiring::__private::Read<App, Hall>`
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:44:5
+  --> tests/errors/66_id_that_is_a_number.rs:45:5
    |
-44 |     fn on_effect(&self, _id: &HallId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+45 |     fn on_effect(&self, _id: &HallId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -66,9 +66,9 @@ help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
    | ^^^^^^^^^^^
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:38:21
+  --> tests/errors/66_id_that_is_a_number.rs:39:21
    |
-38 | impl Wired<App> for Hall {
+39 | impl Wired<App> for Hall {
    |                     ^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -83,9 +83,9 @@ note: required by a bound in `state_graph_wiring::Wired`
    |                           ^^^^^^^^^^^^ required by this bound in `Wired`
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:51:12
+  --> tests/errors/66_id_that_is_a_number.rs:52:12
    |
-51 |     halls: Machines<Hall>,
+52 |     halls: Machines<Hall>,
    |            ^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -100,9 +100,9 @@ note: required by a bound in `state_graph_wiring::Machines`
    |                        ^^^^^^^^^^^^ required by this bound in `Machines`
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:51:21
+  --> tests/errors/66_id_that_is_a_number.rs:52:21
    |
-51 |     halls: Machines<Hall>,
+52 |     halls: Machines<Hall>,
    |                     ^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -119,9 +119,9 @@ note: required by a bound in `state_graph_wiring::__private::Facts::Me`
    |              ^^^^^^^^^^^^^^^^^^^ required by this bound in `Facts::Me`
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:51:21
+  --> tests/errors/66_id_that_is_a_number.rs:52:21
    |
-51 |     halls: Machines<Hall>,
+52 |     halls: Machines<Hall>,
    |                     ^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -131,9 +131,9 @@ help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
    | ^^^^^^^^^^^
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:49:19
+  --> tests/errors/66_id_that_is_a_number.rs:50:19
    |
-49 | #[derive(Default, Wiring)]
+50 | #[derive(Default, Wiring)]
    |                   ^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -144,9 +144,9 @@ help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: the trait bound `Hall: state_graph_wiring::__private::Who` is not satisfied
-  --> tests/errors/66_id_that_is_a_number.rs:51:21
+  --> tests/errors/66_id_that_is_a_number.rs:52:21
    |
-51 |     halls: Machines<Hall>,
+52 |     halls: Machines<Hall>,
    |                     ^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -170,9 +170,9 @@ note: required by a bound in `state_graph_wiring::__private::Facts`
    |                        ^^^ required by this bound in `Facts`
 
 error[E0277]: the trait bound `Hall: state_graph_wiring::__private::Who` is not satisfied
-  --> tests/errors/66_id_that_is_a_number.rs:51:21
+  --> tests/errors/66_id_that_is_a_number.rs:52:21
    |
-51 |     halls: Machines<Hall>,
+52 |     halls: Machines<Hall>,
    |                     ^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -196,9 +196,9 @@ note: required by a bound in `state_graph_wiring::__private::UniqueParentFact`
    |                                   ^^^ required by this bound in `UniqueParentFact`
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:49:19
+  --> tests/errors/66_id_that_is_a_number.rs:50:19
    |
-49 | #[derive(Default, Wiring)]
+50 | #[derive(Default, Wiring)]
    |                   ^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -214,9 +214,9 @@ note: required by a bound in `state_graph_wiring::Machines`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:49:19
+  --> tests/errors/66_id_that_is_a_number.rs:50:19
    |
-49 | #[derive(Default, Wiring)]
+50 | #[derive(Default, Wiring)]
    |                   ^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -232,9 +232,9 @@ note: required by a bound in `state_graph_wiring::__private::Store`
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:44:50
+  --> tests/errors/66_id_that_is_a_number.rs:45:50
    |
-44 |     fn on_effect(&self, _id: &HallId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
+45 |     fn on_effect(&self, _id: &HallId, _out: &mut Outbox<App, Self>, effect: state_graph::NoEffect) {
    |                                                  ^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -258,12 +258,12 @@ note: required by a bound in `state_graph_wiring::Outbox`
    |                                ^^^ required by this bound in `Outbox`
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:51:5
+  --> tests/errors/66_id_that_is_a_number.rs:52:5
    |
-49 | #[derive(Default, Wiring)]
+50 | #[derive(Default, Wiring)]
    |          ------- in this derive macro expansion
-50 | struct App {
-51 |     halls: Machines<Hall>,
+51 | struct App {
+52 |     halls: Machines<Hall>,
    |     ^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`
@@ -278,9 +278,9 @@ note: required by a bound in `state_graph_wiring::Machines`
    |                        ^^^^^^^^^^^^ required by this bound in `Machines`
 
 error[E0277]: `Hall` is not a struct that holds a machine: name the struct, not its machine and not a word such as `Every<..>`, and write `#[derive(HoldsMachine)]` and `#[machine(id = ..)]` on it, with a field `machine: Locked<..>` (when they are there, the derive has an error of its own: fix that one first)
-  --> tests/errors/66_id_that_is_a_number.rs:55:13
+  --> tests/errors/66_id_that_is_a_number.rs:56:13
    |
-55 |     let _ = Program::<App>::new();
+56 |     let _ = Program::<App>::new();
    |             ^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::HoldsMachine` is not implemented for `Hall`

@@ -212,6 +212,7 @@ pub struct RowsOnly {
 }
 
 impl Door for RowsOnly {
+    type Facts = ();
     type Event = ();
     type Out = ();
     fn door(_: &mut Outbox<RowsOnly, Outside>, (): ()) {}
@@ -227,6 +228,7 @@ pub enum Event {
 }
 
 impl Door for App {
+    type Facts = ();
     type Event = Event;
     type Out = ();
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
@@ -256,7 +258,10 @@ impl Door for App {
 #[test]
 fn a_value_alone_keeps_a_second_machine_out() {
     let mut program = Program::<App>::new();
-    let report = program.send_all([Event::Beacon(1), Event::Beacon(2), Event::TurnTheBeacon]);
+    let report = program.send_all(
+        &(),
+        [Event::Beacon(1), Event::Beacon(2), Event::TurnTheBeacon],
+    );
     assert_eq!(
         report.refused::<Beacon>(),
         [(LampId(2), Refused::Start(StartRefusal::OnlyOne))]
@@ -264,29 +269,29 @@ fn a_value_alone_keeps_a_second_machine_out() {
     assert_eq!(report.moved::<Beacon>(), [LampId(1)]);
     assert_eq!(program.value::<Lit>(), &Some(true));
     // a type that no `Unique` names may have many
-    let report = program.send_all([Event::Lamp(1), Event::Lamp(2)]);
+    let report = program.send_all(&(), [Event::Lamp(1), Event::Lamp(2)]);
     assert!(report.refused::<Lamp>().is_empty());
 }
 
 #[test]
 fn every_read_of_a_tuple_comes_before_the_value() {
     let mut program = Program::<App>::new();
-    let _ = program.send_all([Event::Lamp(1), Event::Lamp(2), Event::Beacon(1)]);
+    let _ = program.send_all(&(), [Event::Lamp(1), Event::Lamp(2), Event::Beacon(1)]);
     assert_eq!(program.value::<Summary>(), "0 of 2 on, 1 beacon, true");
-    let _ = program.send(Event::TurnLamp(2));
+    let _ = program.send(&(), Event::TurnLamp(2));
     assert_eq!(program.value::<Summary>(), "1 of 2 on, 1 beacon, true");
 }
 
 #[test]
 fn values_with_one_short_name_and_generic_values_can_be_told_apart() {
     let mut program = Program::<App>::new();
-    let report = program.send(Event::Lamp(1));
+    let report = program.send(&(), Event::Lamp(1));
     let names: Vec<&str> = report.computed_changed.clone();
     assert_eq!(names.len(), 2, "{names:?}");
     assert!(names[0].starts_with("Count<") && names[0].ends_with("Lamp>"));
     assert_eq!(names[1], "Summary");
     assert!(format!("{report:?}").contains("Summary"), "{report:?}");
-    let report = program.send(Event::TurnLamp(1));
+    let report = program.send(&(), Event::TurnLamp(1));
     assert!(report.computed_changed[0].ends_with("indoors::On"));
 
     let text = Program::<App>::picture().text();
@@ -299,7 +304,7 @@ fn values_with_one_short_name_and_generic_values_can_be_told_apart() {
 #[test]
 fn a_value_of_each_machine_alone_keeps_a_second_machine_out() {
     let mut program = Program::<App>::new();
-    let report = program.send_all([Event::Gate(1), Event::Gate(2)]);
+    let report = program.send_all(&(), [Event::Gate(1), Event::Gate(2)]);
     assert_eq!(
         report.refused::<Gate>(),
         [(LampId(2), Refused::Start(StartRefusal::OnlyOne))]
@@ -310,13 +315,13 @@ fn a_value_of_each_machine_alone_keeps_a_second_machine_out() {
 #[test]
 fn a_value_of_each_machine_gets_every_read_of_its_tuple() {
     let mut program = Program::<App>::new();
-    let _ = program.send_all([Event::Lamp(1), Event::Gate(1)]);
+    let _ = program.send_all(&(), [Event::Lamp(1), Event::Gate(1)]);
     assert_eq!(
         program.value_of::<Flag>(&LampId(1)),
         Some(&(false, Some(false), 0))
     );
     // only the third read changes
-    let report = program.send(Event::Beacon(1));
+    let report = program.send(&(), Event::Beacon(1));
     assert_eq!(report.each_changed::<Flag>(), [LampId(1)]);
     assert_eq!(
         program.value_of::<Flag>(&LampId(1)),
@@ -332,7 +337,7 @@ fn a_value_of_each_machine_gets_every_read_of_its_tuple() {
 #[test]
 fn a_value_of_each_machine_and_a_whole_app_value_with_one_short_name_can_be_told_apart() {
     let mut program = Program::<App>::new();
-    let report = program.send_all([Event::Lamp(1), Event::Beacon(1)]);
+    let report = program.send_all(&(), [Event::Lamp(1), Event::Beacon(1)]);
     let text = format!("{report:?}");
     assert!(text.contains("by_lamp::Lit: [LampId(1)]"), "{text}");
     assert!(

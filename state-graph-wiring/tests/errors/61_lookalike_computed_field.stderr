@@ -1,14 +1,14 @@
 error[E0308]: mismatched types
-  --> tests/errors/61_lookalike_computed_field.rs:52:10
+  --> tests/errors/61_lookalike_computed_field.rs:53:10
    |
-52 | #[derive(Wiring)]
+53 | #[derive(Wiring)]
    |          ^^^^^^ expected `state_graph_wiring::Computed<HallCount>`, found `Computed<HallCount>`
    |
    = note: `Computed<HallCount>` and `state_graph_wiring::Computed<HallCount>` have similar names, but are actually distinct types
 note: `Computed<HallCount>` is defined in the current crate
-  --> tests/errors/61_lookalike_computed_field.rs:50:1
+  --> tests/errors/61_lookalike_computed_field.rs:51:1
    |
-50 | struct Computed<C>(C);
+51 | struct Computed<C>(C);
    | ^^^^^^^^^^^^^^^^^^
 note: `state_graph_wiring::Computed<HallCount>` is defined in crate `state_graph_wiring`
   --> src/compute.rs

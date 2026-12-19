@@ -262,28 +262,32 @@ fn run_seed(seed: u64) -> Result<(), String> {
         let mut mistakes: Vec<String> = Vec::new();
         let mut gone: Vec<(&'static str, u32)> = Vec::new();
         let report =
-            program.send_all_watching([event.clone()], &mut |moment, app, report| match moment {
-                Moment::Item => {
-                    if report.stopped.is_some() {
-                        mistakes.push("an item ran after the round had stopped".into());
+            program.send_all_watching(
+                &(),
+                [event.clone()],
+                &mut |moment, app, report| match moment {
+                    Moment::Item => {
+                        if report.stopped.is_some() {
+                            mistakes.push("an item ran after the round had stopped".into());
+                        }
                     }
-                }
-                Moment::BeforeSweep => snapshot = Some(app.clone()),
-                Moment::AfterSweep => {
-                    let Some(world) = &snapshot else {
-                        mistakes.push("a sweep ended that did not start".into());
-                        return;
-                    };
-                    let expected = model_survivors(world);
-                    let found = present(app);
-                    if expected != found {
-                        mistakes.push(format!(
-                            "a sweep left {found:?} where the rules leave {expected:?}"
-                        ));
+                    Moment::BeforeSweep => snapshot = Some(app.clone()),
+                    Moment::AfterSweep => {
+                        let Some(world) = &snapshot else {
+                            mistakes.push("a sweep ended that did not start".into());
+                            return;
+                        };
+                        let expected = model_survivors(world);
+                        let found = present(app);
+                        if expected != found {
+                            mistakes.push(format!(
+                                "a sweep left {found:?} where the rules leave {expected:?}"
+                            ));
+                        }
+                        gone.extend(removed_between(&present(world), &found));
                     }
-                    gone.extend(removed_between(&present(world), &found));
-                }
-            });
+                },
+            );
         if let Some(why) = mistakes.first() {
             return Err(format!("step {step} {event:?}: {why}"));
         }
@@ -310,7 +314,7 @@ fn run_seed(seed: u64) -> Result<(), String> {
                 return Err(format!("step {step} {event:?}: stopped: {why}"));
             }
         }
-        if let Err(why) = program.audit() {
+        if let Err(why) = program.audit(&()) {
             return Err(format!("step {step} {event:?}: {why}"));
         }
         // every value is what a plain loop over the machines gives, and the report lists the

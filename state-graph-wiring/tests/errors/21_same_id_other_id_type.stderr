@@ -12,7 +12,7 @@ help: the trait `state_graph_wiring::__private::SameIdType<RoomId>` is not imple
 help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::SameId<T>`
   --> src/read.rs
    |
-   | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
+   | / impl<A: Door + Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
    | | where
    | |     T::Id: SameIdType<Me::Id>,
    | |____________------------------^
@@ -22,9 +22,9 @@ help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally im
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `SameId` needs one id type on both machines, and here one has `RoomId` and the other `HallId`: name the same type in both `#[machine(id = ..)]`, or, for a machine with another id, write `Parent<..>` in `Needs` and `Every<..>` in `Reads`
-  --> tests/errors/21_same_id_other_id_type.rs:96:18
+  --> tests/errors/21_same_id_other_id_type.rs:97:18
    |
-96 |     type Needs = SameId<Hall>;
+97 |     type Needs = SameId<Hall>;
    |                  ^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::__private::SameIdType<RoomId>` is not implemented for `HallId`
@@ -35,7 +35,7 @@ help: the trait `state_graph_wiring::__private::SameIdType<RoomId>` is not imple
 help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::SameId<T>`
   --> src/read.rs
    |
-   | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
+   | / impl<A: Door + Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
    | | where
    | |     T::Id: SameIdType<Me::Id>,
    | |____________------------------^
@@ -51,9 +51,9 @@ note: required by a bound in `state_graph_wiring::Wired::Needs`
    |                 ^^^^^^^^^^^^^ required by this bound in `Wired::Needs`
 
 error[E0277]: `SameId` needs one id type on both machines, and here one has `RoomId` and the other `HallId`: name the same type in both `#[machine(id = ..)]`, or, for a machine with another id, write `Parent<..>` in `Needs` and `Every<..>` in `Reads`
-  --> tests/errors/21_same_id_other_id_type.rs:97:5
+  --> tests/errors/21_same_id_other_id_type.rs:98:5
    |
-97 |     fn lives_while(&self, _needs: &Hall) -> bool {
+98 |     fn lives_while(&self, _needs: &Hall) -> bool {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::__private::SameIdType<RoomId>` is not implemented for `HallId`
@@ -64,7 +64,7 @@ help: the trait `state_graph_wiring::__private::SameIdType<RoomId>` is not imple
 help: the trait `state_graph_wiring::__private::Read<A, Me>` is conditionally implemented for `state_graph_wiring::SameId<T>`
   --> src/read.rs
    |
-   | / impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
+   | / impl<A: Door + Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
    | | where
    | |     T::Id: SameIdType<Me::Id>,
    | |____________------------------^

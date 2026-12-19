@@ -7,6 +7,7 @@ mod computed_each;
 mod cost;
 mod cross_crate;
 mod errors;
+mod facts;
 mod levels;
 mod lifetimes;
 mod limits;

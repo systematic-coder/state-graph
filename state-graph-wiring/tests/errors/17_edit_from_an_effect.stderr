@@ -1,7 +1,7 @@
 error[E0277]: `edit` and `restore` exist only at the door: emit an output, and let the door do it when the host answers
-  --> tests/errors/17_edit_from_an_effect.rs:56:40
+  --> tests/errors/17_edit_from_an_effect.rs:57:40
    |
-56 |             Effect::Switched(_) => out.edit::<Room>(1, Gone::Ignore("no such room"), |_| ()),
+57 |             Effect::Switched(_) => out.edit::<Room>(1, Gone::Ignore("no such room"), |_| ()),
    |                                        ^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::__private::AtTheDoor` is not implemented for `Room`

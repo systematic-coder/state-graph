@@ -192,6 +192,7 @@ pub enum Event {
     CloseBoard(u32),
 }
 impl Door for App {
+    type Facts = ();
     type Event = Event;
     type Out = ();
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
@@ -226,13 +227,16 @@ impl Door for App {
 
 fn pinned() -> Program<App> {
     let mut program = Program::<App>::new();
-    let report = program.send_all([
-        Event::Board(1),
-        Event::Note(1),
-        Event::Note(2),
-        Event::PressNote(1),
-        Event::PressNote(2),
-    ]);
+    let report = program.send_all(
+        &(),
+        [
+            Event::Board(1),
+            Event::Note(1),
+            Event::Note(2),
+            Event::PressNote(1),
+            Event::PressNote(2),
+        ],
+    );
     assert_eq!(report.added::<Pin>(), [PinId(1), PinId(2)]);
     program
 }
@@ -240,18 +244,18 @@ fn pinned() -> Program<App> {
 #[test]
 fn a_machine_ends_with_either_of_its_two_parents() {
     let mut program = pinned();
-    let report = program.send(Event::CloseNote(1));
+    let report = program.send(&(), Event::CloseNote(1));
     assert_eq!(report.removed::<Pin>(), [PinId(1)]);
-    assert!(program.audit().is_ok());
-    let report = program.send(Event::CloseBoard(1));
+    assert!(program.audit(&()).is_ok());
+    let report = program.send(&(), Event::CloseBoard(1));
     assert_eq!(report.removed::<Pin>(), [PinId(2)]);
-    assert!(program.audit().is_ok());
+    assert!(program.audit(&()).is_ok());
 }
 
 #[test]
 fn a_parent_that_is_not_the_first_need_must_be_there_at_a_start() {
     let mut program = pinned();
-    let report = program.send_all([Event::Note(9), Event::PressNote(9)]);
+    let report = program.send_all(&(), [Event::Note(9), Event::PressNote(9)]);
     assert_eq!(
         report.refused::<Pin>(),
         [(PinId(9), Refused::Start(StartRefusal::ParentMissing))]
@@ -261,7 +265,7 @@ fn a_parent_that_is_not_the_first_need_must_be_there_at_a_start() {
 #[test]
 fn the_starter_that_is_the_last_need_must_be_the_one_named() {
     let mut program = pinned();
-    let report = program.send_all([Event::Note(8), Event::PressNote(8)]);
+    let report = program.send_all(&(), [Event::Note(8), Event::PressNote(8)]);
     assert_eq!(
         report.refused::<Pin>(),
         [(PinId(8), Refused::Start(StartRefusal::NotItsStarter))]
@@ -271,16 +275,16 @@ fn the_starter_that_is_the_last_need_must_be_the_one_named() {
 #[test]
 fn one_need_that_is_the_starter_is_enough() {
     let mut program = pinned();
-    let report = program.send(Event::PressBoard(1));
+    let report = program.send(&(), Event::PressBoard(1));
     assert_eq!(report.added::<Clip>(), [ClipId(1)], "{report:?}");
-    let report = program.send(Event::CloseBoard(1));
+    let report = program.send(&(), Event::CloseBoard(1));
     assert_eq!(report.removed::<Clip>(), [ClipId(1)]);
 }
 
 #[test]
 fn a_machine_writes_to_each_of_its_parents() {
     let mut program = pinned();
-    let report = program.send(Event::PressPin(2));
+    let report = program.send(&(), Event::PressPin(2));
     assert_eq!(report.moved::<Board>(), [BoardId(1)]);
     assert_eq!(report.moved::<Note>(), [NoteId(2)]);
 }
@@ -288,7 +292,7 @@ fn a_machine_writes_to_each_of_its_parents() {
 #[test]
 fn a_parent_in_needs_does_not_make_unique_needed() {
     let mut program = Program::<App>::new();
-    let report = program.send_all([Event::Tag(1, None), Event::PressTag(1)]);
+    let report = program.send_all(&(), [Event::Tag(1, None), Event::PressTag(1)]);
     assert_eq!(report.ignored::<Board>(), [(None, "no board at all")]);
 }
 

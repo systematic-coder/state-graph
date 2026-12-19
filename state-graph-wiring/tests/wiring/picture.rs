@@ -225,6 +225,7 @@ macro_rules! picture_app {
             }
 
             impl Door for App {
+                type Facts = ();
                 type Event = ();
                 type Out = Out;
                 fn door(out: &mut Outbox<App, Outside>, (): ()) {
@@ -239,7 +240,7 @@ macro_rules! picture_app {
             /// Everything the app has, one of each.
             pub fn everything() -> Program<App> {
                 let plain = || Locked::at(plain::State::Open(plain::Open), NoShared);
-                let (program, _) = Program::<App>::restored(|out| {
+                let (program, _) = Program::<App>::restored(&(), |out| {
                     out.restore::<Turn>(TurnId(1), Turn { machine: plain() });
                     out.restore::<Call>(CallId(1), Call { machine: plain() });
                     out.restore::<Approval>(CallId(1), Approval { machine: plain() });
@@ -337,7 +338,7 @@ fn a_forgotten_needs_entry_changes_exactly_that_machines_line() {
     assert_eq!(differing.len(), 1, "{differing:?}");
     // the forgotten entry leaves the order of removal as it was
     let mut again = forgetful::everything();
-    assert_eq!(again.send(()).out.len(), 6);
+    assert_eq!(again.send(&(), ()).out.len(), 6);
     let (left, right) = differing
         .iter()
         .find(|(a, _)| a.contains("Lease"))
@@ -365,7 +366,7 @@ fn order_line(text: &str) -> Vec<String> {
 #[test]
 fn the_order_line_is_the_order_the_sweep_removes_in() {
     let mut program = main_app::everything();
-    let report = program.send(());
+    let report = program.send(&(), ());
     let removed: Vec<String> = report
         .out
         .iter()
@@ -437,6 +438,7 @@ twin_wiring!(left);
 twin_wiring!(right);
 
 impl Door for Twins {
+    type Facts = ();
     type Event = ();
     type Out = ();
     fn door(_: &mut Outbox<Twins, Outside>, (): ()) {}

@@ -1,7 +1,7 @@
 error[E0277]: nothing says how `Hall` lives in the app: write `impl Wired<App> for Hall` with `type StartedBy`, `type Needs`, `fn lives_while` and `fn on_effect`
-  --> tests/errors/72_no_wired.rs:40:21
+  --> tests/errors/72_no_wired.rs:41:21
    |
-40 |     halls: Machines<Hall>,
+41 |     halls: Machines<Hall>,
    |                     ^^^^ unsatisfied trait bound
    |
 help: the trait `Wired<App>` is not implemented for `Hall`
@@ -11,12 +11,12 @@ help: the trait `Wired<App>` is not implemented for `Hall`
    | ^^^^^^^^^^^
 
 error[E0277]: nothing says how `Hall` lives in the app: write `impl Wired<App> for Hall` with `type StartedBy`, `type Needs`, `fn lives_while` and `fn on_effect`
-  --> tests/errors/72_no_wired.rs:40:21
+  --> tests/errors/72_no_wired.rs:41:21
    |
-38 | #[derive(Default, Wiring)]
+39 | #[derive(Default, Wiring)]
    |                   ------ required by a bound introduced by this call
-39 | struct App {
-40 |     halls: Machines<Hall>,
+40 | struct App {
+41 |     halls: Machines<Hall>,
    |                     ^^^^ unsatisfied trait bound
    |
 help: the trait `Wired<App>` is not implemented for `Hall`

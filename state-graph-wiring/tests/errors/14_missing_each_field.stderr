@@ -1,13 +1,13 @@
 error[E0277]: the app struct `App` does not list `ComputedEach<HallRow>`: add a field `name: ComputedEach<HallRow>`
-  --> tests/errors/14_missing_each_field.rs:66:21
+  --> tests/errors/14_missing_each_field.rs:67:21
    |
-66 |     let _ = program.value_of::<HallRow>(&HallId(1));
+67 |     let _ = program.value_of::<HallRow>(&HallId(1));
    |                     ^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::__private::HasComputedEach<HallRow>` is not implemented for `App`
-  --> tests/errors/14_missing_each_field.rs:50:1
+  --> tests/errors/14_missing_each_field.rs:51:1
    |
-50 | struct App {
+51 | struct App {
    | ^^^^^^^^^^
 note: required by a bound in `state_graph_wiring::Program::<A>::value_of`
   --> src/program.rs
@@ -20,15 +20,15 @@ note: required by a bound in `state_graph_wiring::Program::<A>::value_of`
    |            ^^^^^^^^^^^^^^^^^^ required by this bound in `Program::<A>::value_of`
 
 error[E0277]: the app struct `App` does not list `ComputedEach<HallRow>`: add a field `name: ComputedEach<HallRow>`
-  --> tests/errors/14_missing_each_field.rs:68:20
+  --> tests/errors/14_missing_each_field.rs:69:20
    |
-68 |     let _ = report.each_changed::<HallRow>();
+69 |     let _ = report.each_changed::<HallRow>();
    |                    ^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `state_graph_wiring::__private::HasComputedEach<HallRow>` is not implemented for `App`
-  --> tests/errors/14_missing_each_field.rs:50:1
+  --> tests/errors/14_missing_each_field.rs:51:1
    |
-50 | struct App {
+51 | struct App {
    | ^^^^^^^^^^
 note: required by a bound in `state_graph_wiring::Report::<A>::each_changed`
   --> src/report.rs

@@ -21,7 +21,7 @@ fn call_of(program: &Program<App>, id: u32) -> &Call {
 #[test]
 fn a_machine_starts_from_an_outside_event() {
     let mut program = Program::<App>::new();
-    let report = program.send(Event::Begin(TurnId(1)));
+    let report = program.send(&(), Event::Begin(TurnId(1)));
     assert_eq!(turn_state(&program, 1), &turn::State::Open(turn::Open));
     assert_eq!(report.added::<Turn>(), [TurnId(1)]);
 }
@@ -29,9 +29,9 @@ fn a_machine_starts_from_an_outside_event() {
 #[test]
 fn starting_an_id_that_exists_is_refused_and_reported() {
     let mut program = Program::<App>::new();
-    let _ = program.send(Event::NewJob(JobId(1)));
-    let _ = program.send(Event::NewJob(JobId(2)));
-    let report = program.send(Event::NewJob(JobId(1)));
+    let _ = program.send(&(), Event::NewJob(JobId(1)));
+    let _ = program.send(&(), Event::NewJob(JobId(2)));
+    let report = program.send(&(), Event::NewJob(JobId(1)));
     assert_eq!(
         report.refused::<Job>(),
         [(JobId(1), Refused::Start(StartRefusal::Duplicate))]
@@ -43,7 +43,10 @@ fn starting_an_id_that_exists_is_refused_and_reported() {
 #[test]
 fn starting_in_a_state_that_is_not_the_start_state_is_refused() {
     let mut program = Program::<App>::new();
-    let report = program.send(Event::BeginIn(TurnId(2), turn::State::Closed(turn::Closed)));
+    let report = program.send(
+        &(),
+        Event::BeginIn(TurnId(2), turn::State::Closed(turn::Closed)),
+    );
     assert_eq!(
         report.refused::<Turn>(),
         [(TurnId(2), Refused::Start(StartRefusal::WrongStartState))]
@@ -53,7 +56,7 @@ fn starting_in_a_state_that_is_not_the_start_state_is_refused() {
 
 #[test]
 fn restored_builds_a_program_from_saved_machines() {
-    let (program, report) = Program::<App>::restored(|out| {
+    let (program, report) = Program::<App>::restored(&(), |out| {
         out.restore::<Turn>(
             TurnId(1),
             Turn {
@@ -83,7 +86,7 @@ fn restored_builds_a_program_from_saved_machines() {
 
 #[test]
 fn restoring_an_id_twice_is_refused() {
-    let (program, report) = Program::<App>::restored(|out| {
+    let (program, report) = Program::<App>::restored(&(), |out| {
         for state in [
             turn::State::Ending(turn::Ending),
             turn::State::Closed(turn::Closed),
@@ -108,7 +111,10 @@ fn restoring_an_id_twice_is_refused() {
 #[test]
 fn restore_works_from_a_door_event_too() {
     let mut program = Program::<App>::new();
-    let report = program.send(Event::Restore(TurnId(7), turn::State::Ending(turn::Ending)));
+    let report = program.send(
+        &(),
+        Event::Restore(TurnId(7), turn::State::Ending(turn::Ending)),
+    );
     assert_eq!(report.restored::<Turn>(), [TurnId(7)]);
     assert_eq!(turn_state(&program, 7), &turn::State::Ending(turn::Ending));
 }
@@ -116,7 +122,7 @@ fn restore_works_from_a_door_event_too() {
 #[test]
 fn spawn_ignores_a_machine_made_elsewhere() {
     let mut program = Program::<App>::new();
-    let report = program.send(Event::BeginSwapped(TurnId(1)));
+    let report = program.send(&(), Event::BeginSwapped(TurnId(1)));
     assert_eq!(report.added::<Turn>(), [TurnId(1)]);
     assert_eq!(turn_state(&program, 1), &turn::State::Open(turn::Open));
 }
@@ -131,7 +137,7 @@ fn a_program_and_its_report_can_move_to_another_thread() {
 #[test]
 fn send_all_with_no_events_does_nothing() {
     let mut program = Program::<App>::new();
-    let report = program.send_all(Vec::new());
+    let report = program.send_all(&(), Vec::new());
     assert!(report.added::<Turn>().is_empty());
     assert!(report.out.is_empty());
     assert!(program.app().turns.is_empty());
@@ -142,21 +148,22 @@ fn an_app_with_no_machines_builds_and_runs() {
     #[derive(Default, Wiring)]
     struct Empty;
     impl Door for Empty {
+        type Facts = ();
         type Event = ();
         type Out = ();
         fn door(_out: &mut Outbox<Empty, Outside>, (): ()) {}
     }
     let mut program = Program::<Empty>::new();
-    let report = program.send(());
+    let report = program.send(&(), ());
     assert!(report.out.is_empty());
-    let (_program, report) = Program::<Empty>::restored(|_| {});
+    let (_program, report) = Program::<Empty>::restored(&(), |_| {});
     assert!(report.out.is_empty());
 }
 
 #[test]
 fn id_zero_is_a_normal_id() {
     let mut program = Program::<App>::new();
-    let report = program.send(Event::Begin(TurnId(0)));
+    let report = program.send(&(), Event::Begin(TurnId(0)));
     assert_eq!(report.added::<Turn>(), [TurnId(0)]);
     assert_eq!(turn_state(&program, 0), &turn::State::Open(turn::Open));
     assert!(program.app().turns.contains(&TurnId(0)));
@@ -165,7 +172,7 @@ fn id_zero_is_a_normal_id() {
 #[test]
 fn send_all_runs_each_event_to_the_end_before_the_next() {
     let mut program = Program::<App>::new();
-    let report = program.send_all([Event::NewJob(JobId(1)), Event::NewJob(JobId(2))]);
+    let report = program.send_all(&(), [Event::NewJob(JobId(1)), Event::NewJob(JobId(2))]);
     assert_eq!(report.added::<Job>(), [JobId(1), JobId(2)]);
     let ids: Vec<_> = program.app().jobs.iter().map(|(id, _)| *id).collect();
     assert_eq!(ids, [JobId(1), JobId(2)]);
@@ -174,9 +181,9 @@ fn send_all_runs_each_event_to_the_end_before_the_next() {
 #[test]
 fn a_program_can_be_cloned_and_the_clone_runs_alone() {
     let mut program = Program::<App>::new();
-    let _ = program.send(Event::NewJob(JobId(1)));
+    let _ = program.send(&(), Event::NewJob(JobId(1)));
     let mut clone = program.clone();
-    let _ = clone.send(Event::NewJob(JobId(2)));
+    let _ = clone.send(&(), Event::NewJob(JobId(2)));
     assert_eq!(clone.app().jobs.len(), 2);
     assert_eq!(program.app().jobs.len(), 1);
 }
@@ -193,8 +200,8 @@ fn holds_machine_gives_the_machine() {
 #[test]
 fn the_report_prints_every_list_that_is_not_empty() {
     let mut program = Program::<App>::new();
-    let _ = program.send(Event::Begin(TurnId(1)));
-    let report = program.send(Event::Begin(TurnId(1)));
+    let _ = program.send(&(), Event::Begin(TurnId(1)));
+    let report = program.send(&(), Event::Begin(TurnId(1)));
     let text = format!("{report:?}");
     assert!(text.contains("Turn"), "{text}");
     assert!(text.contains("Duplicate"), "{text}");

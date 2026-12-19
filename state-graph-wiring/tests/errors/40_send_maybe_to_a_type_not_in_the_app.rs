@@ -93,6 +93,7 @@ struct App {
 }
 
 impl Door for App {
+    type Facts = ();
     type Event = ();
     type Out = ();
     fn door(out: &mut Outbox<App, Outside>, (): ()) {

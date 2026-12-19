@@ -151,6 +151,7 @@ fn off() -> switch::State {
 }
 
 impl Door for Needed {
+    type Facts = ();
     type Event = Event;
     type Out = ();
     fn door(out: &mut Outbox<Needed, Outside>, event: Event) {
@@ -209,8 +210,8 @@ fn chief_on(program: &Program<Needed>, chief: u32) -> bool {
 #[test]
 fn an_answer_reaches_the_machine_with_my_id() {
     let mut program = Program::<Needed>::new();
-    let _ = program.send_all([Event::Hall(3), Event::Hall(4), Event::Room(3)]);
-    let report = program.send(Event::FlipRoom(3));
+    let _ = program.send_all(&(), [Event::Hall(3), Event::Hall(4), Event::Room(3)]);
+    let report = program.send(&(), Event::FlipRoom(3));
     assert!(on(&program, 3));
     assert!(!on(&program, 4));
     assert_eq!(report.moved::<Hall>(), [PlaceId(3)]);
@@ -220,8 +221,8 @@ fn an_answer_reaches_the_machine_with_my_id() {
 #[test]
 fn a_needed_unique_machine_gets_the_message() {
     let mut program = Program::<Needed>::new();
-    let _ = program.send_all([Event::Chief(1), Event::Guest(8)]);
-    let report = program.send(Event::FlipGuest(8));
+    let _ = program.send_all(&(), [Event::Chief(1), Event::Guest(8)]);
+    let report = program.send(&(), Event::FlipGuest(8));
     assert!(chief_on(&program, 1));
     assert_eq!(report.moved::<Chief>(), [ChiefId(1)]);
     assert!(report.broken::<Chief>().is_empty());
@@ -230,8 +231,8 @@ fn a_needed_unique_machine_gets_the_message() {
 #[test]
 fn send_maybe_reaches_the_machine_when_it_is_there() {
     let mut program = Program::<Needed>::new();
-    let _ = program.send_all([Event::Hall(3), Event::Chief(1), Event::Loner(3)]);
-    let report = program.send(Event::FlipLoner(3));
+    let _ = program.send_all(&(), [Event::Hall(3), Event::Chief(1), Event::Loner(3)]);
+    let report = program.send(&(), Event::FlipLoner(3));
     assert!(on(&program, 3));
     assert!(chief_on(&program, 1));
     assert!(report.ignored::<Hall>().is_empty());
@@ -241,8 +242,8 @@ fn send_maybe_reaches_the_machine_when_it_is_there() {
 #[test]
 fn send_maybe_follows_its_gone_when_it_is_not() {
     let mut program = Program::<Needed>::new();
-    let _ = program.send(Event::Loner(3));
-    let report = program.send(Event::FlipLoner(3));
+    let _ = program.send(&(), Event::Loner(3));
+    let report = program.send(&(), Event::FlipLoner(3));
     // the hall is named by the id the loner holds; the chief is one machine with no id to name
     assert_eq!(report.ignored::<Hall>(), [(Some(PlaceId(3)), "no hall")]);
     assert_eq!(report.gone::<Chief>().len(), 1);
@@ -257,12 +258,15 @@ fn a_send_to_what_is_not_there_is_broken_not_ignored() {
     let mut program = Program::<Needed>::new();
     // a room whose hall was never started, and a guest with no chief: each needs what is not
     // there, and each is told something before the sweep at the end of the round ends it
-    let report = program.send(Event::Batch(vec![
-        Event::Room(9),
-        Event::Guest(2),
-        Event::FlipRoom(9),
-        Event::FlipGuest(2),
-    ]));
+    let report = program.send(
+        &(),
+        Event::Batch(vec![
+            Event::Room(9),
+            Event::Guest(2),
+            Event::FlipRoom(9),
+            Event::FlipGuest(2),
+        ]),
+    );
     assert_eq!(report.broken::<Hall>(), [Some(PlaceId(9))]);
     assert_eq!(report.broken::<Chief>(), [None]);
     assert_eq!(report.removed::<Room>(), [PlaceId(9)]);
@@ -275,14 +279,14 @@ fn a_send_to_what_is_not_there_is_broken_not_ignored() {
 #[test]
 fn a_second_machine_of_a_type_read_through_unique_is_refused() {
     let mut program = Program::<Needed>::new();
-    let _ = program.send(Event::Chief(1));
-    let report = program.send(Event::Chief(2));
+    let _ = program.send(&(), Event::Chief(1));
+    let report = program.send(&(), Event::Chief(2));
     assert_eq!(
         report.refused::<Chief>(),
         [(ChiefId(2), Refused::Start(StartRefusal::OnlyOne))]
     );
     assert!(report.added::<Chief>().is_empty());
-    let report = program.send(Event::RestoreChief(3));
+    let report = program.send(&(), Event::RestoreChief(3));
     assert_eq!(
         report.refused::<Chief>(),
         [(ChiefId(3), Refused::Start(StartRefusal::OnlyOne))]
@@ -294,7 +298,7 @@ fn a_second_machine_of_a_type_read_through_unique_is_refused() {
 #[test]
 fn a_type_read_only_through_same_id_may_have_many() {
     let mut program = Program::<Needed>::new();
-    let report = program.send_all([Event::Hall(1), Event::Hall(2), Event::Hall(3)]);
+    let report = program.send_all(&(), [Event::Hall(1), Event::Hall(2), Event::Hall(3)]);
     assert_eq!(report.added::<Hall>().len(), 3);
     assert!(report.refused::<Hall>().is_empty());
 }

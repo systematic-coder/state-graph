@@ -1,7 +1,7 @@
 error[E0277]: `state_graph_wiring::ComputedEach<HallRow>` cannot stand in `Reads`: a value cannot read the value of each machine; read the machines it comes from with `Every<..>`, or a whole-app value with `Computed<..>`
-  --> tests/errors/13_each_reads_each.rs:49:19
+  --> tests/errors/13_each_reads_each.rs:50:19
    |
-49 | #[derive(Default, Wiring)]
+50 | #[derive(Default, Wiring)]
    |                   ^^^^^^ the trait `state_graph_wiring::compute::NoEachInReads<state_graph_wiring::ComputedEach<HallRow>>` is not implemented for `()`
    |
 help: the trait `state_graph_wiring::__private::ValueRead<A, Me>` is conditionally implemented for `state_graph_wiring::ComputedEach<C>`
@@ -17,9 +17,9 @@ help: the trait `state_graph_wiring::__private::ValueRead<A, Me>` is conditional
    = note: this error originates in the derive macro `Wiring` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `state_graph_wiring::ComputedEach<HallRow>` cannot stand in `Reads`: a value cannot read the value of each machine; read the machines it comes from with `Every<..>`, or a whole-app value with `Computed<..>`
-  --> tests/errors/13_each_reads_each.rs:69:18
+  --> tests/errors/13_each_reads_each.rs:70:18
    |
-69 |     type Reads = ComputedEach<HallRow>;
+70 |     type Reads = ComputedEach<HallRow>;
    |                  ^^^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::NoEachInReads<state_graph_wiring::ComputedEach<HallRow>>` is not implemented for `()`
    |
 help: the trait `state_graph_wiring::__private::ValueRead<A, Me>` is conditionally implemented for `state_graph_wiring::ComputedEach<C>`
@@ -41,9 +41,9 @@ note: required by a bound in `state_graph_wiring::ComputeEach::Reads`
    |                 ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `ComputeEach::Reads`
 
 error[E0277]: `state_graph_wiring::ComputedEach<HallRow>` cannot stand in `Reads`: a value cannot read the value of each machine; read the machines it comes from with `Every<..>`, or a whole-app value with `Computed<..>`
-  --> tests/errors/13_each_reads_each.rs:71:5
+  --> tests/errors/13_each_reads_each.rs:72:5
    |
-71 |     fn compute(_: &HallId, _: ()) -> usize {
+72 |     fn compute(_: &HallId, _: ()) -> usize {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `state_graph_wiring::compute::NoEachInReads<state_graph_wiring::ComputedEach<HallRow>>` is not implemented for `()`
    |
 help: the trait `state_graph_wiring::__private::ValueRead<A, Me>` is conditionally implemented for `state_graph_wiring::ComputedEach<C>`

@@ -106,6 +106,7 @@ impl Wired<Levels> for C {
 }
 
 impl Door for Levels {
+    type Facts = ();
     type Event = ();
     type Out = Seen;
     fn door(out: &mut Outbox<Levels, Outside>, (): ()) {
@@ -115,7 +116,7 @@ impl Door for Levels {
 }
 
 fn program() -> Program<Levels> {
-    let (program, _) = Program::<Levels>::restored(|out| {
+    let (program, _) = Program::<Levels>::restored(&(), |out| {
         for id in [1, 2] {
             let off = || toggle::State::Off(toggle::Off);
             out.restore::<A>(
@@ -143,7 +144,7 @@ fn program() -> Program<Levels> {
 
 #[test]
 fn what_a_message_causes_runs_after_everything_already_waiting() {
-    let report = program().send(());
+    let report = program().send(&(), ());
     // The queue is first in, first out. A1 and A2 run first, each queueing a send to every B
     // and a message to C1. Those sends run next: B1 and B2 queue a send to every C behind
     // everything that is still waiting, including A2's follow-ups. Written out, the queue

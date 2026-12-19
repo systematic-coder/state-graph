@@ -40,8 +40,8 @@ error[E0277]: `(state_graph_wiring::SameId<A1>, state_graph_wiring::SameId<A2>, 
 help: the following other types implement trait `state_graph_wiring::__private::Read<A, Me>`
    --> src/read.rs
     |
-    |         impl<A, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |         impl<A: Door, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |         |
     |         `(X, Y)`
     |         `(X, Y, Z)`
@@ -72,8 +72,8 @@ error[E0277]: `(state_graph_wiring::SameId<A1>, state_graph_wiring::SameId<A2>, 
 help: the following other types implement trait `state_graph_wiring::__private::Read<A, Me>`
    --> src/read.rs
     |
-    |         impl<A, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |         impl<A: Door, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |         |
     |         `(X, Y)`
     |         `(X, Y, Z)`
@@ -97,8 +97,8 @@ error[E0277]: `(state_graph_wiring::SameId<A1>, state_graph_wiring::SameId<A2>, 
 help: the following other types implement trait `state_graph_wiring::__private::Read<A, Me>`
    --> src/read.rs
     |
-    |         impl<A, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |         impl<A: Door, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |         |
     |         `(X, Y)`
     |         `(X, Y, Z)`

@@ -95,6 +95,7 @@ impl<A: Door> Core<'_, A> {
 pub(crate) fn run<A: Door>(
     plan: &Plan<A>,
     app: &mut A,
+    facts: &A::Facts,
     report: &mut Report<A>,
     caps: Caps,
     watch: &mut dyn FnMut(Moment, &A, &Report<A>),
@@ -121,7 +122,7 @@ pub(crate) fn run<A: Door>(
         }
         core.end_after_stop();
         watch(Moment::BeforeSweep, app, core.report);
-        plan.sweep(app, &mut core, &mut seen);
+        plan.sweep(app, facts, &mut core, &mut seen);
         watch(Moment::AfterSweep, app, core.report);
         core.end_after_stop();
         if core.report.stopped.is_some() || core.queue.is_empty() {

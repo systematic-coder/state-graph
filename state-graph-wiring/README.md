@@ -74,6 +74,7 @@ enum Event {
 
 // the door: every event enters here
 impl Door for App {
+    type Facts = ();
     type Event = Event;
     type Out = ();
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
@@ -94,18 +95,18 @@ impl Door for App {
 }
 
 let mut program = Program::<App>::new();
-let report = program.send(Event::Start(CallId(1), "one".into()));
+let report = program.send(&(), Event::Start(CallId(1), "one".into()));
 assert_eq!(report.added::<Call>(), [CallId(1)]);
 let call = program.app().calls.get(&CallId(1));
 assert!(call.is_some_and(|call| call.title == "one"));
 
 // the call moves to `Done`, `lives_while` says no, and the call is removed
-let report = program.send(Event::Finish(CallId(1)));
+let report = program.send(&(), Event::Finish(CallId(1)));
 assert_eq!(report.moved::<Call>(), [CallId(1)]);
 assert_eq!(report.removed::<Call>(), [CallId(1)]);
 
 // a late message finds nobody, and the report says so
-let report = program.send(Event::Finish(CallId(1)));
+let report = program.send(&(), Event::Finish(CallId(1)));
 assert_eq!(report.ignored::<Call>(), [(Some(CallId(1)), "the call is over")]);
 ```
 
@@ -215,6 +216,8 @@ without the word in `Needs`, does nothing.
 
 `Event` is what enters the app, `Out` is what the app hands back, and `door` turns one event into
 starts, messages, edits and restores. It sees the event and the outbox, not the machines.
+`Facts` is what the host knows that no machine holds (see "Facts from outside"); write `type Facts = ();`
+when the app has none.
 
 A start, `out.spawn::<T>(id, state, shared, make)`, takes the machine's start state, with any data
 it carries (`job::State::Running(job::Running { kind })`). `shared` is the first shared data, or
@@ -225,8 +228,9 @@ the effect of that move runs.
 
 ### 7. The program and the report
 
-`Program::<App>::new()` is an empty program. `program.send(event)` runs one event,
-`program.send_all(events)` runs several, each after the one before has ended, and both give one
+`Program::<App>::new()` is an empty program. Every call takes the facts first: `&()` when the app has
+none. `program.send(&(), event)` runs one event,
+`program.send_all(&(), events)` runs several, each after the one before has ended, and both give one
 `Report`. To put several things in one round, handle them in one door call. `program.app()` is
 for reading. A program can be cloned when the app struct can, and it and its reports can move to
 another thread. The lists of a report are slices:
@@ -278,7 +282,7 @@ The fields of a report are `out` (what was emitted, in order), `computed_changed
 lives), and `stopped`, `dropped` and `not_run` (see
 [When a round does not end](#when-a-round-does-not-end)).
 
-**Saved machines** come back with `Program::restored(|out| ..)`, which gives the program and a
+**Saved machines** come back with `Program::restored(&(), |out| ..)`, which gives the program and a
 report. Call `out.restore::<T>(id, value)` in it, in any order, with `Locked::at(state, shared)`
 for the machine. A restore takes any state and runs no effect. A taken id or a second `Unique` is
 still refused, and a machine whose need does not come back, or whose `lives_while` says no, ends at the end of that call. An event
@@ -368,9 +372,40 @@ The fields of such a struct must be `pub`, or it needs a function that builds it
 | `Every<T>` | all `T`, possibly none | yes, `&Machines<T>` | yes, `&Machines<T>` | always | no |
 | `Computed<C>` | no machine: the value `C` | no | yes, `&C::Out` | no | no |
 
-`Nothing` in `Needs` gives `()`, and a tuple gives a tuple in the same order. The door and `on_end`
+`Nothing` in `Needs` gives `()`, and a tuple gives a tuple in the same order. `Facts` in `Needs`
+gives `&A::Facts`, what the host gave with this call (see "Facts from outside"). The door and `on_end`
 are no living machine: there `SameId` and `Parent` do not build, `send` takes only `Every`, and
 `send_maybe` takes only `Unique`.
+
+## Facts from outside
+
+Some things a machine's life depends on are not machines: which window is on top, whether an
+input mode is open. The host knows them. Give them to the app as a plain struct:
+
+```rust,ignore
+struct Cover { covered: bool }
+
+impl Door for App {
+    type Facts = Cover;
+    // ..
+}
+
+impl Wired<App> for Question {
+    type Needs = Facts;
+    fn lives_while(&self, facts: &Cover) -> bool {
+        !facts.covered
+    }
+    // ..
+}
+```
+
+Every call takes them: `program.send(&facts, event)`, `send_all(&facts, events)`,
+`Program::restored(&facts, ..)`, `audit(&facts)`. They are read in that call and never kept, so
+there is no copy that can go stale, and a call cannot leave them out. A machine that writes `Facts`
+in `Needs` is asked whether it lives after every call, because the facts may be different; one that
+does not is not asked because of them. The app is not told when the host's facts change: after a
+change, make a call. `program.settle(&facts)` is a call with no event, for that. Rows do not read
+facts; an input carries what a row needs. `Facts` can stand in a tuple with the other words.
 
 ## The verbs
 
@@ -750,6 +785,7 @@ impl Code for NoSuchCall {
 }
 
 impl Door for App {
+    type Facts = ();
     type Event = Event;
     type Out = Out;
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
@@ -824,7 +860,7 @@ struct Host {
 
 impl Host {
     fn send(&mut self, event: Event) -> Report<App> {
-        let report = self.program.send(event);
+        let report = self.program.send(&(), event);
         // dropping a `Clock` stops it; a real host starts a thread or a timer here
         for id in self.clocks.follow(&self.program, &report) {
             if let Some(timer) = self.program.app().timers.get(&id) {
@@ -933,7 +969,7 @@ fn the_end_of_the_turn_ends_everything_that_needs_it() {
 
 fn a_timer_ends_its_call_and_no_other() {
     // saved machines, in any state
-    let (mut program, report) = Program::<App>::restored(|out| {
+    let (mut program, report) = Program::<App>::restored(&(), |out| {
         let working = Locked::at(turn::State::Working(turn::Working), NoShared);
         out.restore::<Turn>(TurnId(1), Turn { machine: working });
         for id in [7, 8] {
@@ -945,7 +981,7 @@ fn a_timer_ends_its_call_and_no_other() {
     assert!(report.removed::<Call>().is_empty());
     assert_eq!(program.value::<OpenCalls>(), &2);
 
-    let report = program.send_all([
+    let report = program.send_all(&(), [
         Event::Rename(CallId(8), "eight".into()),
         Event::AllowAll(TurnId(1)), // both calls answer `unchanged`
         Event::Watch(TimerId(1), CallId(7)),
@@ -1026,6 +1062,7 @@ Throw that program away and build one with `Program::restored` from what was sav
 | `Parent` | word: the machine I belong to |
 | `Every` | word: all machines of a type |
 | `Door` | trait of the app struct: how events enter, and what leaves |
+| `Facts` | word: what the host gave with this call, read in `Needs` |
 | `Outbox` | what the verbs are called on |
 | `Gone` | what happens when a message finds nobody |
 | `Code` | trait of a value for `Gone::Report` |

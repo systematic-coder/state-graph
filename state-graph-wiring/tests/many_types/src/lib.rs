@@ -701,6 +701,7 @@ pub struct App {
 }
 
 impl Door for App {
+    type Facts = ();
     type Event = u32;
     type Out = ();
     fn door(out: &mut Outbox<App, Outside>, id: u32) {
@@ -828,6 +829,6 @@ impl Door for App {
 }
 pub fn run() -> usize {
     let mut p = Program::<App>::new();
-    let r = p.send(1);
+    let r = p.send(&(), 1);
     r.added::<M0>().len()
 }

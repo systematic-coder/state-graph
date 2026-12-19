@@ -62,6 +62,7 @@ impl Wired<App> for Ledger {
 }
 
 impl Door for App {
+    type Facts = ();
     type Event = (LedgerId, String);
     type Out = ();
     fn door(out: &mut Outbox<App, Outside>, (id, title): (LedgerId, String)) {
@@ -77,8 +78,8 @@ impl Door for App {
 /// Starts one ledger, restores another, and counts what the program holds.
 pub fn go() -> usize {
     let mut program = Program::<App>::new();
-    let _ = program.send((LedgerId(1), String::from("first")));
-    let (restored, _) = Program::<App>::restored(|out| {
+    let _ = program.send(&(), (LedgerId(1), String::from("first")));
+    let (restored, _) = Program::<App>::restored(&(), |out| {
         out.restore::<Ledger>(
             LedgerId(2),
             Ledger {

@@ -1,0 +1,15 @@
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+  --> tests/errors/80_send_without_facts.rs:57:21
+   |
+57 |     let _ = program.send(());
+   |                     ^^^^ -- argument #1 of type `&()` is missing
+   |
+note: method defined here
+  --> src/program.rs
+   |
+   |     pub fn send(&mut self, facts: &A::Facts, event: A::Event) -> Report<A> {
+   |            ^^^^
+help: provide the argument
+   |
+57 |     let _ = program.send(/* &() */, ());
+   |                          ++++++++++

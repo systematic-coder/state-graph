@@ -12,14 +12,14 @@ fn entries(program: &Program<App>, id: u32) -> Option<u32> {
 #[test]
 fn spawn_keeps_the_shared_data_it_is_given() {
     let mut program = Program::<App>::new();
-    let report = program.send(Event::OpenLedger(LedgerId(1), Books { entries: 3 }));
+    let report = program.send(&(), Event::OpenLedger(LedgerId(1), Books { entries: 3 }));
     assert_eq!(report.added::<Ledger>(), [LedgerId(1)]);
     assert_eq!(entries(&program, 1), Some(3));
 }
 
 #[test]
 fn restore_keeps_the_shared_data_and_the_state() {
-    let (program, report) = Program::<App>::restored(|out| {
+    let (program, report) = Program::<App>::restored(&(), |out| {
         out.restore::<Ledger>(
             LedgerId(2),
             Ledger {
@@ -42,7 +42,7 @@ fn restore_keeps_the_shared_data_and_the_state() {
 #[test]
 fn a_clone_of_a_program_keeps_its_shared_data() {
     let mut program = Program::<App>::new();
-    let _ = program.send(Event::OpenLedger(LedgerId(1), Books { entries: 3 }));
+    let _ = program.send(&(), Event::OpenLedger(LedgerId(1), Books { entries: 3 }));
     let clone = program.clone();
     assert_eq!(entries(&clone, 1), Some(3));
 }
@@ -75,6 +75,7 @@ fn tuple_structs_work_for_the_machine_and_for_the_app() {
     struct Shelf(Machines<Wrapped>);
 
     impl Door for Shelf {
+        type Facts = ();
         type Event = u8;
         type Out = ();
         fn door(out: &mut Outbox<Shelf, Outside>, id: u8) {
@@ -88,7 +89,7 @@ fn tuple_structs_work_for_the_machine_and_for_the_app() {
     }
 
     let mut program = Program::<Shelf>::new();
-    let report = program.send(4);
+    let report = program.send(&(), 4);
     assert_eq!(report.added::<Wrapped>(), [4]);
     let held = program
         .app()

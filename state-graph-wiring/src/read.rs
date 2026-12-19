@@ -2,7 +2,7 @@
 //! writes the words (`SameId<Call>`, `Unique<Turn>`, `Nothing`, tuples of them) in `Needs`.
 use crate::private::Store;
 use crate::which::{Ender, Who};
-use crate::{Every, HasParent, HoldsMachine, Nothing, Parent, SameId, Unique};
+use crate::{Door, Every, HasParent, HoldsMachine, Nothing, Parent, SameId, Unique};
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
@@ -51,13 +51,15 @@ pub const fn merge(parts: &[Deps]) -> Deps {
 }
 
 /// What a reader can look at.
-pub struct Ctx<'a, A> {
+pub struct Ctx<'a, A: Door> {
     pub(crate) app: &'a A,
+    /// What the host gave with this call.
+    pub(crate) facts: &'a A::Facts,
     /// How far the reader has looked in the log of each machine type, by position in the app.
     pub(crate) seen: &'a [usize],
 }
 
-impl<A> Ctx<'_, A> {
+impl<A: Door> Ctx<'_, A> {
     /// The reader's place in the log of the type at `at`.
     pub(crate) fn from(&self, at: usize) -> usize {
         self.seen.get(at).copied().unwrap_or(0)
@@ -93,7 +95,7 @@ impl<I: Ord> Wake<I> {
     message = "`{Self}` cannot be read by `{Me}`",
     label = "`Needs` is `Nothing`, `SameId<..>`, `Unique<..>`, `Every<..>`, `Parent<..>`, or two to four of them in a tuple; one alone stands without a tuple"
 )]
-pub trait Read<A, Me: Who> {
+pub trait Read<A: Door, Me: Who> {
     /// What it reads, as numbers for the build.
     const DEPS: Deps = [None; 4];
     type Item<'a>
@@ -124,7 +126,7 @@ pub trait Read<A, Me: Who> {
 }
 
 /// Whether anything of type `T` was touched since the reader last looked.
-fn touched<A: Store<T>, T: HoldsMachine>(ctx: &Ctx<'_, A>) -> bool {
+fn touched<A: Door + Store<T>, T: HoldsMachine>(ctx: &Ctx<'_, A>) -> bool {
     !ctx.window::<T>().is_empty()
 }
 
@@ -135,12 +137,13 @@ fn touched<A: Store<T>, T: HoldsMachine>(ctx: &Ctx<'_, A>) -> bool {
 )]
 pub trait Needable {}
 impl Needable for Nothing {}
+impl Needable for Facts {}
 impl<T> Needable for SameId<T> {}
 impl<T> Needable for Unique<T> {}
 impl<T> Needable for Every<T> {}
 impl<T> Needable for Parent<T> {}
 
-impl<A, Me: Who> Read<A, Me> for Nothing {
+impl<A: Door, Me: Who> Read<A, Me> for Nothing {
     fn words(_: &mut Vec<(&'static str, &'static str)>) {}
     type Item<'a>
         = ()
@@ -148,6 +151,27 @@ impl<A, Me: Who> Read<A, Me> for Nothing {
         A: 'a;
     fn fetch<'a>(_: &Ctx<'a, A>, _: &Me::MyId, _: &Me) -> Option<()> {
         Some(())
+    }
+}
+
+/// The facts the host gave with this call. A machine that writes `Facts` in `Needs` is asked
+/// whether it lives again after every call, since the host may have given other facts. It never
+/// keeps them: they are read at that call.
+pub struct Facts;
+
+impl<A: Door, Me: Who> Read<A, Me> for Facts {
+    fn words(out: &mut Vec<(&'static str, &'static str)>) {
+        out.push(("Facts", core::any::type_name::<A::Facts>()));
+    }
+    type Item<'a>
+        = &'a A::Facts
+    where
+        A: 'a;
+    fn fetch<'a>(ctx: &Ctx<'a, A>, _: &Me::MyId, _: &Me) -> Option<&'a A::Facts> {
+        Some(ctx.facts)
+    }
+    fn wake(_: &Ctx<'_, A>, wake: &mut Wake<Me::MyId>) {
+        wake.all = true;
     }
 }
 
@@ -168,7 +192,7 @@ impl<I: Clone> SameIdType<I> for I {
     }
 }
 
-impl<A: Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
+impl<A: Door + Store<T>, T: HoldsMachine, Me: HoldsMachine> Read<A, Me> for SameId<T>
 where
     T::Id: SameIdType<Me::Id>,
 {
@@ -202,7 +226,7 @@ where
     }
 }
 
-impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
+impl<A: Door + Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
     fn words(out: &mut Vec<(&'static str, &'static str)>) {
         out.push(("Unique", core::any::type_name::<T>()));
     }
@@ -233,7 +257,7 @@ impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Unique<T> {
     }
 }
 
-impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Every<T> {
+impl<A: Door + Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Every<T> {
     fn words(out: &mut Vec<(&'static str, &'static str)>) {
         out.push(("Every", core::any::type_name::<T>()));
     }
@@ -261,7 +285,7 @@ impl<A: Store<T>, T: HoldsMachine, Me: Who> Read<A, Me> for Every<T> {
 /// The parent is of another type, so it is read from the link the program keeps for this
 /// machine. A machine with no parent has nothing to read and lives on; one whose parent is gone
 /// ends.
-impl<A: Store<P> + Store<Me>, P: HoldsMachine, Me: HasParent<P>> Read<A, Me> for Parent<P> {
+impl<A: Door + Store<P> + Store<Me>, P: HoldsMachine, Me: HasParent<P>> Read<A, Me> for Parent<P> {
     fn words(out: &mut Vec<(&'static str, &'static str)>) {
         out.push(("Parent", core::any::type_name::<P>()));
     }
@@ -315,7 +339,7 @@ impl<A: Store<P> + Store<Me>, P: HoldsMachine, Me: HasParent<P>> Read<A, Me> for
 
 macro_rules! tuples {
     ($($x:ident)+) => {
-        impl<A, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
+        impl<A: Door, Me: Who, $($x: Read<A, Me>),+> Read<A, Me> for ($($x,)+) {
             const DEPS: Deps = merge(&[$($x::DEPS),+]);
             type Item<'a> = ($($x::Item<'a>,)+) where A: 'a;
             fn fetch<'a>(ctx: &Ctx<'a, A>, id: &Me::MyId, me: &Me) -> Option<Self::Item<'a>> {

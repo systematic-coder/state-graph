@@ -1,7 +1,7 @@
 error[E0277]: `state_graph_wiring::Parent<Hall>` cannot be used with `send`, which takes only a word that always finds its machine. A `Parent<..>` may be missing: use `send_maybe` and say what happens when it is gone
-   --> tests/errors/53_send_to_a_parent.rs:107:28
+   --> tests/errors/53_send_to_a_parent.rs:108:28
     |
-107 |                 out.send::<Parent<Hall>>(hall_machine::Input::Close(hall_machine::Close))
+108 |                 out.send::<Parent<Hall>>(hall_machine::Input::Close(hall_machine::Close))
     |                     ----   ^^^^^^^^^^^^ the trait `state_graph_wiring::__private::NeverMissing<App, Room>` is not implemented for `state_graph_wiring::Parent<Hall>`
     |                     |
     |                     required by a bound introduced by this call

@@ -36,6 +36,7 @@ enum Event {
 }
 
 impl Door for Site {
+    type Facts = ();
     type Event = Event;
     type Out = u32;
     fn door(out: &mut Outbox<Site, Outside>, event: Event) {
@@ -73,7 +74,7 @@ fn gate_state(program: &Program<Site>, id: u32) -> &gate::State {
 #[test]
 fn a_machine_starts_from_an_outside_event() {
     let mut program = Program::<Site>::new();
-    let report = program.send(Event::Spawn(7));
+    let report = program.send(&(), Event::Spawn(7));
     assert_eq!(report.added::<Gate>(), [7]);
     assert_eq!(gate_state(&program, 7), &gate::State::Shut(gate::Shut));
 }
@@ -81,9 +82,9 @@ fn a_machine_starts_from_an_outside_event() {
 #[test]
 fn send_send_to_edit_and_emit_work_on_a_struct_from_another_crate() {
     let mut program = Program::<Site>::new();
-    let _ = program.send(Event::Spawn(1));
-    let _ = program.send(Event::Spawn(2));
-    let report = program.send(Event::Push(1));
+    let _ = program.send(&(), Event::Spawn(1));
+    let _ = program.send(&(), Event::Spawn(2));
+    let report = program.send(&(), Event::Push(1));
     // gate 1 opens, tells every gate to open (gate 2 does), and each opening says its id
     assert_eq!(report.out, [1, 2]);
     assert_eq!(report.moved::<Gate>(), [1, 2]);
@@ -93,7 +94,7 @@ fn send_send_to_edit_and_emit_work_on_a_struct_from_another_crate() {
     );
     assert_eq!(gate_state(&program, 2), &gate::State::Open(gate::Open));
 
-    let report = program.send(Event::Label(2, "north"));
+    let report = program.send(&(), Event::Label(2, "north"));
     assert_eq!(report.edited::<Gate>(), [2]);
     let label = program.app().gates.get(&2).map(|gate| gate.label.clone());
     assert_eq!(label.as_deref(), Some("north"));

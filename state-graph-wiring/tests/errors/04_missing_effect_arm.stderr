@@ -1,7 +1,7 @@
 error[E0004]: non-exhaustive patterns: `Effect::Switched(_)` not covered
-  --> tests/errors/04_missing_effect_arm.rs:55:15
+  --> tests/errors/04_missing_effect_arm.rs:56:15
    |
-55 |         match effect {}
+56 |         match effect {}
    |               ^^^^^^ pattern `Effect::Switched(_)` not covered
    |
 note: `Effect` defined here
@@ -29,7 +29,7 @@ note: `Effect` defined here
    = note: this error originates in the macro `state_graph::machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
    |
-55 ~         match effect {
-56 +             Effect::Switched(_) => todo!(),
-57 ~         }
+56 ~         match effect {
+57 +             Effect::Switched(_) => todo!(),
+58 ~         }
    |

@@ -1,14 +1,14 @@
 error[E0308]: mismatched types
-  --> tests/errors/62_lookalike_computed_each_field.rs:52:10
+  --> tests/errors/62_lookalike_computed_each_field.rs:53:10
    |
-52 | #[derive(Wiring)]
+53 | #[derive(Wiring)]
    |          ^^^^^^ expected `ComputedEach<HallRow>`, found a different `ComputedEach<HallRow>`
    |
    = note: `ComputedEach<HallRow>` and `ComputedEach<HallRow>` have similar names, but are actually distinct types
 note: `ComputedEach<HallRow>` is defined in the current crate
-  --> tests/errors/62_lookalike_computed_each_field.rs:50:1
+  --> tests/errors/62_lookalike_computed_each_field.rs:51:1
    |
-50 | struct ComputedEach<C>(C);
+51 | struct ComputedEach<C>(C);
    | ^^^^^^^^^^^^^^^^^^^^^^
 note: `ComputedEach<HallRow>` is defined in crate `state_graph_wiring`
   --> src/compute.rs

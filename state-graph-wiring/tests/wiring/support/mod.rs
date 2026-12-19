@@ -682,6 +682,7 @@ pub enum Event {
 }
 
 impl Door for App {
+    type Facts = ();
     type Event = Event;
     type Out = Output;
     fn door(out: &mut Outbox<App, Outside>, event: Event) {
